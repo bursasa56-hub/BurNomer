@@ -1,0 +1,36 @@
+import Fastify from 'fastify';
+import cors from '@fastify/cors';
+import fastifyStatic from '@fastify/static';
+import fs from 'node:fs';
+import { config } from './config.js';
+import { registerApi } from './api.js';
+import { createBot, startBot } from './bot.js';
+
+const app = Fastify({ logger: true });
+
+await app.register(cors, { origin: true });
+registerApi(app);
+
+// Bot webhook: POST /bot/<secret>
+const bot = createBot();
+if (bot) {
+  app.post(`/bot/${config.webhookSecret}`, async (request, reply) => {
+    await bot.handleUpdate(request.body as never);
+    return reply.code(200).send({ ok: true });
+  });
+}
+
+// Serve built mini app in production
+if (fs.existsSync(config.staticDir)) {
+  await app.register(fastifyStatic, { root: config.staticDir, prefix: '/app/' });
+  app.setNotFoundHandler((request, reply) => {
+    if (request.url.startsWith('/app')) {
+      return reply.sendFile('index.html', config.staticDir);
+    }
+    return reply.code(404).send({ error: 'Not found' });
+  });
+}
+
+const mode = bot ? await startBot(bot) : 'disabled';
+await app.listen({ port: config.port, host: '0.0.0.0' });
+console.log(`[server] listening on :${config.port}, bot: ${mode}, devMode: ${config.devMode}`);

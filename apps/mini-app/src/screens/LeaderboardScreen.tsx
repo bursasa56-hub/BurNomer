@@ -1,0 +1,40 @@
+import { useEffect, useState } from 'react';
+import { formatMoney } from '@burnomer/shared';
+import { api } from '../api';
+
+interface Entry {
+  rank: number;
+  username: string;
+  balance: number;
+  collectionValue: number;
+}
+
+export function LeaderboardScreen() {
+  const [entries, setEntries] = useState<Entry[]>([]);
+
+  useEffect(() => {
+    api
+      .leaderboard()
+      .then((r) => setEntries(r.entries))
+      .catch(() => setEntries([]));
+  }, []);
+
+  return (
+    <div className="screen">
+      <div className="screen-title">ТОП ИГРОКОВ</div>
+      {entries.length === 0 && <div className="empty-note">Пока пусто</div>}
+      <div className="leaderboard">
+        {entries.map((e) => (
+          <div className={`lb-row ${e.rank <= 3 ? `lb-top lb-${e.rank}` : ''}`} key={e.rank}>
+            <span className="lb-rank">{e.rank <= 3 ? ['🥇', '🥈', '🥉'][e.rank - 1] : e.rank}</span>
+            <span className="lb-name">{e.username}</span>
+            <span className="lb-value">
+              {formatMoney(e.balance)}
+              <small>коллекция {formatMoney(e.collectionValue)}</small>
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

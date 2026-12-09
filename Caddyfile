@@ -1,0 +1,12 @@
+# Замените на свой домен — Caddy сам получит SSL-сертификат
+your-domain.com {
+    # Мини-апп
+    handle /app/* {
+        reverse_proxy app:3000
+    }
+
+    # Webhook бота и API
+    handle {
+        reverse_proxy app:3000
+    }
+}

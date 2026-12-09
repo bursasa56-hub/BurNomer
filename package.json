@@ -1,0 +1,16 @@
+{
+  "name": "burnomer",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:server": "npm run dev -w @burnomer/server",
+    "dev:mini-app": "npm run dev -w @burnomer/mini-app",
+    "build": "npm run build -w @burnomer/shared && npm run build -w @burnomer/mini-app",
+    "typecheck": "npm run typecheck -w @burnomer/shared && npm run typecheck -w @burnomer/server && npm run typecheck -w @burnomer/mini-app",
+    "test": "npm run test -w @burnomer/shared"
+  }
+}
