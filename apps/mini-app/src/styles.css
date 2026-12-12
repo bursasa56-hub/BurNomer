@@ -953,6 +953,55 @@ body {
   }
 }
 
+/* Secret — rainbow animated label + cycling plate glow */
+.rarity-secret {
+  background: linear-gradient(
+    90deg,
+    #ff5757,
+    #ffbc57,
+    #f8ff57,
+    #57ff6e,
+    #57d7ff,
+    #a157ff,
+    #ff57c7,
+    #ff5757
+  );
+  background-size: 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: rainbow-shift 3s linear infinite;
+}
+
+@keyframes rainbow-shift {
+  from {
+    background-position: 0% 0;
+  }
+  to {
+    background-position: 300% 0;
+  }
+}
+
+.plate.rarity-secret {
+  animation: secret-hue 5s linear infinite;
+}
+
+@keyframes secret-hue {
+  from {
+    filter: hue-rotate(0deg);
+  }
+  to {
+    filter: hue-rotate(360deg);
+  }
+}
+
+/* Keep both the reveal pop and the rainbow glow on secret plates */
+.result-card.revealed .plate.rarity-secret {
+  animation:
+    plate-reveal 0.55s cubic-bezier(0.22, 1.4, 0.36, 1),
+    secret-hue 5s linear infinite;
+}
+
 .chance-badge {
   background: var(--surface-2);
   border: 1px solid var(--border);

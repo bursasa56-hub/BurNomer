@@ -42,11 +42,12 @@ test('luck increases rare spawns', () => {
   assert.ok(lucky > base * 1.3, `luck should boost rares: base=${base} lucky=${lucky}`);
 });
 
-test('six rarity tiers exist', () => {
-  assert.equal(RARITY_ORDER.length, 6);
+test('seven rarity tiers exist', () => {
+  assert.equal(RARITY_ORDER.length, 7);
   assert.equal(RARITIES.mythic.name, 'Мифический');
-  assert.ok(RARITIES.mythic.basePrice > RARITIES.epic.basePrice);
+  assert.equal(RARITIES.secret.name, 'Секрет');
   assert.ok(RARITIES.legendary.basePrice > RARITIES.mythic.basePrice);
+  assert.ok(RARITIES.secret.basePrice > RARITIES.legendary.basePrice);
 });
 
 test('bumpRarity caps at legendary', () => {
@@ -123,16 +124,62 @@ test('plain combos never roll above common', () => {
   assert.ok(found > 0, 'expected at least one plain plate in 8000 rolls');
 });
 
-test('legendary plate is expensive', () => {
-  let found = false;
-  for (let seed = 0; seed < 5000 && !found; seed++) {
+test('legendary and secret are pattern-based', () => {
+  // А111АА — legendary
+  const rolls = randomRolls(mulberry32(9));
+  rolls.letter1 = 0;
+  rolls.letter2 = 0;
+  rolls.letter3 = 0;
+  rolls.digit1 = 0.1;
+  rolls.digit2 = 0.1;
+  rolls.digit3 = 0.1;
+  const plate = generatePlate(0, rolls);
+  assert.equal(plate.chars, 'A111AA');
+  assert.equal(plate.rarity, 'legendary');
+  assert.ok(plate.price >= RARITIES.legendary.basePrice * 0.3);
+
+  // О000ОО — secret (О looks like 0)
+  const o = randomRolls(mulberry32(9));
+  o.letter1 = 0.5;
+  o.letter2 = 0.5;
+  o.letter3 = 0.5;
+  o.digit1 = 0.04;
+  o.digit2 = 0.04;
+  o.digit3 = 0.04;
+  const secretPlate = generatePlate(0, o);
+  assert.equal(secretPlate.chars, 'O000OO');
+  assert.equal(secretPlate.rarity, 'secret');
+
+  // В888ВВ — secret (В looks like 8)
+  const b = randomRolls(mulberry32(9));
+  b.letter1 = 1 / 12;
+  b.letter2 = 1 / 12;
+  b.letter3 = 1 / 12;
+  b.digit1 = 0.85;
+  b.digit2 = 0.85;
+  b.digit3 = 0.85;
+  const secretB = generatePlate(0, b);
+  assert.equal(secretB.chars, 'B888BB');
+  assert.equal(secretB.rarity, 'secret');
+
+  // Rolled legendary without the pattern downgrades to mythic
+  let checked = 0;
+  for (let seed = 0; seed < 30000 && checked < 300; seed++) {
     const p = generatePlate(0, randomRolls(mulberry32(seed)));
-    if (p.rarity === 'legendary') {
-      assert.ok(p.price >= RARITIES.legendary.basePrice * 0.3);
-      found = true;
+    const sameLetters = p.chars[0] === p.chars[4] && p.chars[4] === p.chars[5];
+    const sameDigits = p.chars[1] === p.chars[2] && p.chars[2] === p.chars[3];
+    if (sameLetters && sameDigits) {
+      checked++;
+      assert.ok(
+        p.rarity === 'legendary' || p.rarity === 'secret',
+        `${p.chars} pattern got ${p.rarity}`,
+      );
+    } else {
+      assert.notEqual(p.rarity, 'legendary', `${p.chars} rolled legendary without pattern`);
+      assert.notEqual(p.rarity, 'secret', `${p.chars} rolled secret without lookalike`);
     }
   }
-  assert.ok(found, 'legendary should appear in 5000 rolls (with bumps)');
+  assert.ok(checked > 0, 'expected at least one pattern plate in 30000 rolls');
 });
 
 test('computeStats aggregates purchases', () => {

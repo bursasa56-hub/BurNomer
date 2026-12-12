@@ -49,10 +49,12 @@ export function PlateCard({
     >
       <div className="result-head">
         {showMeta ? (
-          <span className={`rarity-label rarity-${rarity}`}>
-            <span className="rarity-icon">{rarity === 'legendary' ? '✷' : rarity === 'epic' ? '✦' : '✧'}</span>
-            {meta.name}
-          </span>
+            <span className={`rarity-label rarity-${rarity}`}>
+              <span className="rarity-icon">
+                {rarity === 'secret' ? '🌈' : rarity === 'legendary' ? '✷' : rarity === 'epic' ? '✦' : '✧'}
+              </span>
+              {meta.name}
+            </span>
         ) : (
           <span className="rarity-label mystery">✦ ???</span>
         )}

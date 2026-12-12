@@ -238,7 +238,7 @@ export function PlateView({ chars, region, rarity, reel, reelDuration = 2600, re
   return (
     <div className="plate-wrap" ref={wrapRef} style={{ height: fit.height }}>
       <div
-        className={`plate ${small ? 'plate-small' : ''} ${zoom ? 'plate-zoom' : ''}`}
+        className={`plate ${small ? 'plate-small' : ''} ${zoom ? 'plate-zoom' : ''} ${rarity ? `rarity-${rarity}` : ''}`}
         ref={plateRef}
         style={{ ...style, '--fit-scale': fit.scale } as React.CSSProperties}
       >

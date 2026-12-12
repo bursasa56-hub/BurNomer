@@ -220,6 +220,29 @@ export function generatePlate(luck: number, rolls: GenerateRolls): GeneratedPlat
   } else if (mods.threeDigits || mods.straight) {
     rarity = bumpRarity(rarity);
   }
+
+  // Pattern-based top tiers. Letters that look like digits (О↔0, В↔8) with
+  // the matching identical digits are the secret rainbow rarity — e.g. О000ОО.
+  const d1 = Number(chars[1]);
+  const d2 = Number(chars[2]);
+  const d3 = Number(chars[3]);
+  const sameLetters = chars[0] === chars[4] && chars[4] === chars[5];
+  const sameDigits = d1 === d2 && d2 === d3;
+  const SECRET_LOOKALIKE: Record<string, string> = { O: '0', B: '8' };
+  const lookalikeDigit = SECRET_LOOKALIKE[chars[0]!];
+  const isSecret =
+    sameLetters && sameDigits && lookalikeDigit !== undefined && String(d1) === lookalikeDigit;
+
+  if (isSecret) {
+    rarity = 'secret';
+  } else if (sameLetters && sameDigits) {
+    // Легендарный — только когда и буквы, и цифры все одинаковые (А111АА)
+    rarity = 'legendary';
+  } else if (rarity === 'legendary') {
+    // Rolled legendary without the pattern downgrades to mythic
+    rarity = 'mythic';
+  }
+
   const price = computePrice(rarity, mods, quality, region.mult);
   return {
     chars,

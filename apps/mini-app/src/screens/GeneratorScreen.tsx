@@ -82,8 +82,12 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
       results[0]!,
     );
     setBurst((n) => n + 1);
-    if (best.plate.rarity === 'legendary' || best.plate.rarity === 'epic') {
-      setFlash({ n: keyRef.current, kind: best.plate.rarity === 'legendary' ? 'legendary' : 'epic' });
+    if (
+      best.plate.rarity === 'legendary' ||
+      best.plate.rarity === 'epic' ||
+      best.plate.rarity === 'secret'
+    ) {
+      setFlash({ n: keyRef.current, kind: best.plate.rarity === 'epic' ? 'epic' : 'legendary' });
       haptic('success');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -126,7 +130,8 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
     if (!best) return cur;
     return RARITIES[cur].basePrice > RARITIES[best].basePrice ? cur : best;
   }, null);
-  const megaBurst = bestRarity === 'legendary' || bestRarity === 'epic' ? 'mega' : 'normal';
+  const megaBurst =
+    bestRarity === 'legendary' || bestRarity === 'epic' || bestRarity === 'secret' ? 'mega' : 'normal';
 
   return (
     <div className="screen generator-screen">

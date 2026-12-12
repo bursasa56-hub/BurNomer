@@ -1,11 +1,12 @@
-export type Rarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'mythic' | 'legendary';
+export type Rarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'mythic' | 'legendary' | 'secret';
 
 export interface RarityInfo {
   id: Rarity;
   name: string;
-  /** Chance 1 in N */
+  /** Chance 1 in N (display only) */
   oneIn: number;
-  /** Base weight for the roll (1 / oneIn) */
+  /** Base weight for the roll (1 / oneIn). Secret is never rolled —
+   *  it is assigned by the letter/digit lookalike pattern */
   weight: number;
   basePrice: number;
   color: string;
@@ -61,40 +62,61 @@ export const RARITIES: Record<Rarity, RarityInfo> = {
   legendary: {
     id: 'legendary',
     name: 'Легендарный',
-    oneIn: 2000,
-    weight: 1 / 2000,
+    oneIn: 172800,
+    weight: 0,
     basePrice: 1000000,
     color: '#fbbf24',
     glowColor: 'rgba(251, 191, 36, 0.8)',
   },
+  secret: {
+    id: 'secret',
+    name: 'Секрет',
+    oneIn: 864000,
+    weight: 0,
+    basePrice: 5000000,
+    color: '#ffffff',
+    glowColor: 'rgba(255, 85, 85, 0.75)',
+  },
 };
 
-export const RARITY_ORDER: Rarity[] = ['common', 'uncommon', 'rare', 'epic', 'mythic', 'legendary'];
+/** Sorted low → high; `secret` sits on top but is never rolled randomly */
+export const RARITY_ORDER: Rarity[] = [
+  'common',
+  'uncommon',
+  'rare',
+  'epic',
+  'mythic',
+  'legendary',
+  'secret',
+];
 
 /** Luck boosts weights of every tier above common: weight *= 1 + luck * LUCK_FACTOR */
 export const LUCK_FACTOR = 0.2;
 
 /**
  * Roll a rarity. `roll` is a uniform random number in [0, 1).
- * Luck shifts probability towards rare tiers.
+ * Luck shifts probability towards rare tiers. `secret` is excluded —
+ * it can only come from the letter/digit lookalike pattern.
  */
 export function rollRarity(luck: number, roll: number): Rarity {
-  const weights = RARITY_ORDER.map((id) => {
+  const rollable = RARITY_ORDER.filter((id) => id !== 'secret');
+  const weights = rollable.map((id) => {
     const info = RARITIES[id];
     if (id === 'common') return info.weight;
     return info.weight * (1 + luck * LUCK_FACTOR);
   });
   const total = weights.reduce((a, b) => a + b, 0);
   let x = roll * total;
-  for (let i = 0; i < RARITY_ORDER.length; i++) {
+  for (let i = 0; i < rollable.length; i++) {
     x -= weights[i]!;
-    if (x < 0) return RARITY_ORDER[i]!;
+    if (x < 0) return rollable[i]!;
   }
   return 'common';
 }
 
-/** Bump rarity up by `tiers`, capped at legendary */
+/** Bump rarity up by `tiers`, capped at legendary (secret is pattern-only) */
 export function bumpRarity(r: Rarity, tiers = 1): Rarity {
   const idx = RARITY_ORDER.indexOf(r);
-  return RARITY_ORDER[Math.min(idx + tiers, RARITY_ORDER.length - 1)]!;
+  const cap = RARITY_ORDER.indexOf('legendary');
+  return RARITY_ORDER[Math.min(idx + tiers, cap)]!;
 }
