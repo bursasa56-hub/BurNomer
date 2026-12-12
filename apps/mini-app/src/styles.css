@@ -460,6 +460,10 @@ body {
   width: 100%;
   display: flex;
   justify-content: center;
+  /* The plate must keep its natural layout height — stretching it to the
+     wrapper height (which is derived from the measurement) creates a
+     feedback loop that collapses the plate into a thin strip */
+  align-items: flex-start;
 }
 
 .plate {
