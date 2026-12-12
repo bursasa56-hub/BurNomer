@@ -124,10 +124,10 @@ export function PlatesScreen() {
   const [collecting, setCollecting] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
 
+  // The grid shows only free plates — equipped ones live in the slots panel
   const plates = useMemo(() => {
     if (!state) return [];
-    const all = [...state.equipped, ...state.inventory];
-    const filtered = rarityFilter === 'all' ? all : all.filter((p) => p.rarity === rarityFilter);
+    const filtered = rarityFilter === 'all' ? state.inventory : state.inventory.filter((p) => p.rarity === rarityFilter);
     const sorted = [...filtered];
     if (rarityFilter !== 'all') sorted.sort((a, b) => b.price - a.price);
     else sorted.sort((a, b) => b.createdAt - a.createdAt);
@@ -298,7 +298,7 @@ export function PlatesScreen() {
           </button>
           {RARITY_ORDER.map((r) => {
             const meta = RARITIES[r];
-            const count = allPlates.filter((p) => p.rarity === r).length;
+            const count = state.inventory.filter((p) => p.rarity === r).length;
             return (
               <button
                 key={r}
@@ -325,8 +325,10 @@ export function PlatesScreen() {
 
       {plates.length === 0 ? (
         <div className="empty-note">
-          {allPlates.length === 0
-            ? 'Пока нет номеров — крути генератор!'
+          {state.inventory.length === 0
+            ? allPlates.length === 0
+              ? 'Пока нет номеров — крути генератор!'
+              : 'Свободных номеров нет — все в слотах'
             : 'Нет номеров с выбранной редкостью'}
         </div>
       ) : (
