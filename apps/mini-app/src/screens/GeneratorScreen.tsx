@@ -19,6 +19,7 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
   const [results, setResults] = useState<ResultCard[]>([]);
   const [spinning, setSpinning] = useState(false);
   const [selling, setSelling] = useState<number | null>(null);
+  const [sellingAll, setSellingAll] = useState(false);
   const [multi, setMulti] = useState(1);
   const [now, setNow] = useState(Date.now());
   const [burst, setBurst] = useState(0);
@@ -139,6 +140,26 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
     if (!best) return cur;
     return RARITIES[cur].basePrice > RARITIES[best].basePrice ? cur : best;
   }, null);
+
+  const sellableIds = results.filter((r) => !r.sold && r.plateId !== null).map((r) => r.plateId!);
+  const sellAllTotal = results.filter((r) => !r.sold).reduce((s, r) => s + r.plate.price, 0);
+
+  const sellAll = async () => {
+    if (sellableIds.length === 0) return;
+    setSellingAll(true);
+    try {
+      const res = await api.sellBulk(sellableIds);
+      haptic('success');
+      markPlatesSold(sellableIds);
+      setResults((rs) => rs.map((r) => ({ ...r, sold: true })));
+      setError(`Продано ${res.sold} шт. на ${formatMoney(res.total)}`);
+      await refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Ошибка продажи');
+    } finally {
+      setSellingAll(false);
+    }
+  };
   const megaBurst =
     bestRarity === 'legendary' || bestRarity === 'epic' || bestRarity === 'secret' ? 'mega' : 'normal';
 
@@ -229,6 +250,15 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
                 : `КРУТИТЬ${multi > 1 ? ` ×${multi}` : ''} · ${formatMoney(SPIN_COST * multi)}`}
           </button>
         </div>
+        {results.length > 1 && !spinning && sellableIds.length > 0 && (
+          <button
+            className={`btn btn-keep btn-sell-all ${sellingAll ? 'is-loading' : ''}`}
+            disabled={sellingAll}
+            onClick={() => void sellAll()}
+          >
+            ПРОДАТЬ ВСЕ ({sellableIds.length}) · {formatMoney(sellAllTotal)}
+          </button>
+        )}
       </div>
     </div>
   );

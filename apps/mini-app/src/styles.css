@@ -1927,6 +1927,11 @@ body {
   flex: none;
 }
 
+/* Sell-all under the spin button after multi-spins */
+.btn-sell-all {
+  width: 100%;
+}
+
 .branch-max {
   padding: 8px 0;
   text-align: center;
