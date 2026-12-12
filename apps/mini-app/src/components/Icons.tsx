@@ -152,3 +152,16 @@ export function IconWallet(props: IconProps) {
 export function IconPlus(props: IconProps) {
   return svg(<path d="M12 5v14M5 12h14" />, props);
 }
+
+export function IconGift(props: IconProps) {
+  return svg(
+    <>
+      <rect x="3" y="8" width="18" height="4" rx="1" />
+      <path d="M5 12v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8" />
+      <path d="M12 8v13" />
+      <path d="M12 8c-1.5 0-4.5-.5-4.5-3a2 2 0 0 1 4-1c.3.6.5 2 .5 4z" />
+      <path d="M12 8c1.5 0 4.5-.5 4.5-3a2 2 0 0 0-4-1c-.3.6-.5 2-.5 4z" />
+    </>,
+    props,
+  );
+}

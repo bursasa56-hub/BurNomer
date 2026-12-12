@@ -4,15 +4,17 @@ import { api } from '../api';
 import { useStore } from '../state';
 import { UpgradesScreen } from './UpgradesScreen';
 import { LeaderboardScreen } from './LeaderboardScreen';
+import { RewardsScreen } from './RewardsScreen';
 import {
   IconArrowLeft,
   IconArrowRight,
   IconBolt,
+  IconGift,
   IconTrophy,
   IconWallet,
 } from '../components/Icons';
 
-export type ProfileSection = 'overview' | 'upgrades' | 'top';
+export type ProfileSection = 'overview' | 'rewards' | 'upgrades' | 'top';
 
 interface ProfileScreenProps {
   section: ProfileSection;
@@ -40,7 +42,9 @@ export function ProfileScreen({ section, setSection }: ProfileScreenProps) {
           <IconArrowLeft size={16} />
           В профиль
         </button>
-        {section === 'upgrades' ? <UpgradesScreen /> : <LeaderboardScreen />}
+        {section === 'rewards' && <RewardsScreen />}
+        {section === 'upgrades' && <UpgradesScreen />}
+        {section === 'top' && <LeaderboardScreen />}
       </div>
     );
   }
@@ -96,6 +100,19 @@ export function ProfileScreen({ section, setSection }: ProfileScreenProps) {
       </div>
 
       <div className="menu-list">
+        <button className="menu-item" onClick={() => setSection('rewards')}>
+          <span className="menu-icon menu-icon-gold">
+            <IconGift size={18} />
+          </span>
+          <span className="menu-text">
+            <span className="menu-title">Награды</span>
+            <span className="menu-sub">Ежедневные награды за вход</span>
+          </span>
+          {state.daily && !state.daily.claimedToday && state.daily.reward !== null && (
+            <span className="menu-badge">+{formatMoney(state.daily.reward)}</span>
+          )}
+          <IconArrowRight size={16} className="menu-arrow" />
+        </button>
         <button className="menu-item" onClick={() => setSection('upgrades')}>
           <span className="menu-icon menu-icon-green">
             <IconBolt size={18} />

@@ -9,6 +9,7 @@ import {
 } from './auth.js';
 import {
   buyUpgrade,
+  claimDaily,
   collect,
   getHistory,
   getLeaderboard,
@@ -100,6 +101,13 @@ export function registerApi(app: FastifyInstance): void {
   app.post('/api/collect', async (request) => {
     const user = (request as unknown as { user: UserRow }).user;
     return collect(user);
+  });
+
+  app.post('/api/daily', async (request, reply) => {
+    const user = (request as unknown as { user: UserRow }).user;
+    const result = claimDaily(user);
+    if (!result.ok) return reply.code(400).send({ error: result.error });
+    return result;
   });
 
   app.post('/api/upgrades/:nodeId', async (request, reply) => {

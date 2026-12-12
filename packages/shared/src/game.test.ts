@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { rollRarity, bumpRarity, RARITIES, RARITY_ORDER } from './rarity';
 import { generatePlate, computePrice, detectModifiers, randomRolls, REGIONS, MODIFIER_LABELS } from './plate';
 import { computeStats, canBuyNode, plateIncomePerHour, BASE_COOLDOWN_MS } from './upgrades';
+import { dailyDayToClaim, dailyStateFor } from './daily';
 import { START_BALANCE, SPIN_COST } from './economy';
 
 function mulberry32(seed: number): { next(): number } {
@@ -144,4 +145,27 @@ test('economy constants', () => {
   assert.equal(SPIN_COST, 2500);
   assert.equal(plateIncomePerHour(10000), 50000);
   assert.equal(Object.keys(MODIFIER_LABELS).length, 6);
+});
+
+test('daily rewards: first claim starts at day 1', () => {
+  assert.equal(dailyDayToClaim(null, '2026-01-10', 0), 1);
+  // skipped days reset the cycle
+  assert.equal(dailyDayToClaim('2026-01-08', '2026-01-10', 5), 1);
+});
+
+test('daily rewards: consecutive day continues the streak', () => {
+  assert.equal(dailyDayToClaim('2026-01-09', '2026-01-10', 3), 4);
+  // day 7 done yesterday → cycle starts over at day 1
+  assert.equal(dailyDayToClaim('2026-01-09', '2026-01-10', 7), 1);
+});
+
+test('daily rewards: already claimed today', () => {
+  assert.equal(dailyDayToClaim('2026-01-10', '2026-01-10', 3), null);
+});
+
+test('daily rewards: state resets reported streak on cycle restart', () => {
+  const s = dailyStateFor(Date.parse('2026-01-08T12:00:00Z'), Date.parse('2026-01-10T12:00:00Z'), 5);
+  assert.deepEqual(s, { streak: 0, claimedToday: false, day: 1, reward: 10000 });
+  const t = dailyStateFor(Date.parse('2026-01-10T08:00:00Z'), Date.parse('2026-01-10T12:00:00Z'), 3);
+  assert.deepEqual(t, { streak: 3, claimedToday: true, day: null, reward: null });
 });

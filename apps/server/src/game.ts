@@ -8,6 +8,10 @@ import {
   plateIncomePerHour,
   UPGRADE_NODES_BY_ID,
   canBuyNode,
+  DAILY_REWARDS,
+  dailyDateKey,
+  dailyDayToClaim,
+  dailyStateFor,
   type GameState,
   type PublicPlate,
   type PublicUser,
@@ -66,6 +70,37 @@ function levelFromSpins(spins: number): number {
   return Math.floor(spins / 50) + 1;
 }
 
+export function getDailyState(user: UserRow) {
+  return dailyStateFor(user.daily_last_claim, Date.now(), user.daily_streak);
+}
+
+/** Claim today's daily login reward (once per calendar day) */
+export function claimDaily(
+  user: UserRow,
+): { ok: true; reward: number; day: number; balance: number } | { ok: false; error: string } {
+  const now = Date.now();
+  const day = dailyDayToClaim(
+    user.daily_last_claim === null ? null : dailyDateKey(user.daily_last_claim),
+    dailyDateKey(now),
+    user.daily_streak,
+  );
+  if (day === null) return { ok: false, error: 'Награда за сегодня уже получена' };
+  const reward = DAILY_REWARDS[day - 1]!;
+  const tx = db.transaction(() => {
+    db.prepare('UPDATE users SET balance = balance + ?, daily_streak = ?, daily_last_claim = ? WHERE id = ?').run(
+      reward,
+      day,
+      now,
+      user.id,
+    );
+  });
+  tx();
+  user.balance += reward;
+  user.daily_streak = day;
+  user.daily_last_claim = now;
+  return { ok: true, reward, day, balance: user.balance };
+}
+
 export function getState(user: UserRow): GameState {
   const purchased = getUpgrades(user.id);
   const stats = computeStats(purchased);
@@ -96,6 +131,7 @@ export function getState(user: UserRow): GameState {
     equipped: equipped.map(toPublicPlate),
     upgrades: purchased,
     lastSpinAt: user.last_spin_at,
+    daily: getDailyState(user),
   };
 }
 

@@ -55,6 +55,17 @@ CREATE INDEX IF NOT EXISTS idx_plates_user ON plates(user_id);
 CREATE INDEX IF NOT EXISTS idx_spins_user ON spins(user_id);
 `);
 
+function addColumnIfMissing(table: string, definition: string): void {
+  const column = definition.split(/\s+/)[0]!;
+  const cols = (db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).map((c) => c.name);
+  if (!cols.includes(column)) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${definition}`);
+  }
+}
+
+addColumnIfMissing('users', 'daily_streak INTEGER NOT NULL DEFAULT 0');
+addColumnIfMissing('users', 'daily_last_claim INTEGER');
+
 export interface UserRow {
   id: number;
   tg_id: number;
@@ -64,6 +75,8 @@ export interface UserRow {
   last_collect_at: number;
   last_spin_at: number | null;
   created_at: number;
+  daily_streak: number;
+  daily_last_claim: number | null;
 }
 
 export interface PlateRow {

@@ -62,4 +62,6 @@ export const api = {
     request<{ purchased: string[]; balance: number }>(`/api/upgrades/${nodeId}`, 'POST'),
   leaderboard: () => request<{ entries: LeaderboardEntry[] }>('/api/leaderboard'),
   history: () => request<{ items: HistoryItem[] }>('/api/history'),
+  claimDaily: () =>
+    request<{ reward: number; day: number; balance: number }>('/api/daily', 'POST'),
 };

@@ -1,5 +1,6 @@
 import type { GeneratedPlate } from './plate';
 import type { PlayerStats } from './upgrades';
+import type { DailyRewardState } from './daily';
 
 /** Outcome of a single spin row in history. `auto_sold` — legacy rows
  *  from before the auto-sell feature was removed */
@@ -48,6 +49,7 @@ export interface GameState {
   equipped: PublicPlate[];
   upgrades: string[];
   lastSpinAt: number | null;
+  daily: DailyRewardState;
 }
 
 export interface SpinRequest {
