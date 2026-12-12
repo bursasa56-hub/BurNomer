@@ -12,7 +12,6 @@ interface ResultCard {
   plate: GeneratedPlate;
   plateId: number | null;
   sold: boolean;
-  kept: boolean;
 }
 
 export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
@@ -59,7 +58,6 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
           plate: s.plate,
           plateId: s.plateId,
           sold: false,
-          kept: false,
         }));
         setResults(cards);
         // Local cooldown (immune to server clock skew): next spin is allowed
@@ -123,11 +121,6 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
     }
   };
 
-  const keep = (card: ResultCard) => {
-    haptic('light');
-    setResults((rs) => rs.map((r) => (r.key === card.key ? { ...r, kept: true } : r)));
-  };
-
   const bestRarity = results.reduce<Rarity | null>((best, r) => {
     const cur = r.plate.rarity as Rarity;
     if (!best) return cur;
@@ -171,11 +164,9 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
                 reelDuration={stats?.cooldownMs ?? 10000}
                 reelDelay={i * 150}
                 onReelDone={i === results.length - 1 ? onReelDone : undefined}
-                onSell={card.sold || card.kept ? undefined : () => void sell(card)}
-                onKeep={card.sold || card.kept ? undefined : () => keep(card)}
+                onSell={card.sold ? undefined : () => void sell(card)}
                 selling={selling === card.plateId}
                 sold={card.sold || (card.plateId !== null && soldPlateIds.has(card.plateId))}
-                kept={card.kept}
               />
             ))}
           </div>

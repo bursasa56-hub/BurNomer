@@ -109,6 +109,20 @@ test('beautiful combos bump rarity', () => {
   assert.ok(bumped, 'straight plates should bump rarity at least once');
 });
 
+test('plain combos never roll above common', () => {
+  let found = 0;
+  for (let seed = 0; seed < 8000 && found < 50; seed++) {
+    const p = generatePlate(0, randomRolls(mulberry32(seed)));
+    const m = p.modifiers;
+    const plain = !m.doubleLetters && !m.twoDigits && !m.threeDigits && !m.palindrome && !m.straight;
+    if (plain) {
+      found++;
+      assert.equal(p.rarity, 'common', `${p.chars} rolled ${p.rarity} without any feature`);
+    }
+  }
+  assert.ok(found > 0, 'expected at least one plain plate in 8000 rolls');
+});
+
 test('legendary plate is expensive', () => {
   let found = false;
   for (let seed = 0; seed < 5000 && !found; seed++) {

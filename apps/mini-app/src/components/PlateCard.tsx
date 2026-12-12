@@ -17,12 +17,9 @@ interface PlateCardProps {
   revealed?: boolean;
   onReelDone?(): void;
   onSell?(): void;
-  onKeep?(): void;
   selling?: boolean;
   /** Player sold it manually */
   sold?: boolean;
-  /** Player chose to keep it — no more actions */
-  kept?: boolean;
 }
 
 export function PlateCard({
@@ -33,10 +30,8 @@ export function PlateCard({
   revealed = true,
   onReelDone,
   onSell,
-  onKeep,
   selling,
   sold,
-  kept,
 }: PlateCardProps) {
   const rarity = plate.rarity as Rarity;
   const meta = RARITIES[rarity] ?? RARITIES.common;
@@ -113,8 +108,6 @@ export function PlateCard({
 
       {sold ? (
         <div className="autosold-note">Продано · +{formatMoney(plate.price)}</div>
-      ) : kept ? (
-        <div className="kept-note">Сохранено в коллекцию</div>
       ) : showMeta ? (
         <div className="card-actions">
           <button
@@ -123,9 +116,6 @@ export function PlateCard({
             disabled={selling || !onSell}
           >
             ПРОДАТЬ
-          </button>
-          <button className="btn btn-keep" onClick={onKeep} disabled={!onKeep}>
-            ОСТАВИТЬ
           </button>
         </div>
       ) : (

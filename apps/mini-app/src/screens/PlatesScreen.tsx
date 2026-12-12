@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   RARITIES,
   RARITY_ORDER,
@@ -114,7 +114,7 @@ function PlateDetailModal({
 }
 
 export function PlatesScreen() {
-  const { state, setError, refresh, markPlatesSold } = useStore();
+  const { state, setError, refresh, markPlatesSold, stateAt } = useStore();
   const [rarityFilter, setRarityFilter] = useState<Rarity | 'all'>('all');
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState<Set<number>>(new Set());
@@ -143,6 +143,17 @@ export function PlatesScreen() {
   const total = allPlates.reduce((s, p) => s + p.price, 0);
   const selectedTotal = plates.filter((p) => selected.has(p.id)).reduce((s, p) => s + p.price, 0);
   const pickerPlates = [...state.inventory].sort((a, b) => b.price - a.price);
+
+  // Live per-second accrual of slot income
+  const [, setIncomeTick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setIncomeTick((n) => n + 1), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const pendingLive = Math.max(
+    0,
+    user.pendingIncome + (incomePerHour / 3600) * ((Date.now() - stateAt) / 1000),
+  );
 
   const toggle = (id: number) => {
     haptic('light');
@@ -210,7 +221,7 @@ export function PlatesScreen() {
         </div>
         <div className="income-row">
           <span>Накоплено</span>
-          <b className="income-pending">{formatMoney(user.pendingIncome)}</b>
+          <b className="income-pending">{formatMoney(pendingLive)}</b>
         </div>
         <div className="income-row">
           <span>Вся коллекция ({allPlates.length} шт.)</span>
@@ -219,9 +230,9 @@ export function PlatesScreen() {
         <button
           className={`btn btn-primary btn-collect ${collecting ? 'is-loading' : ''}`}
           onClick={() => void collect()}
-          disabled={collecting || user.pendingIncome <= 0}
+          disabled={collecting || pendingLive < 1}
         >
-          ЗАБРАТЬ {formatMoney(user.pendingIncome)}
+          ЗАБРАТЬ {formatMoney(pendingLive)}
         </button>
       </div>
 

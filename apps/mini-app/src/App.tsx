@@ -47,11 +47,18 @@ function useAnimatedNumber(target: number, duration = 650): number {
 }
 
 function Header() {
-  const { state } = useStore();
+  const { state, stateAt } = useStore();
   const [showStats, setShowStats] = useState(false);
   const [pulse, setPulse] = useState<'up' | 'down' | null>(null);
   const balanceRef = useRef<number | null>(null);
   const balance = useAnimatedNumber(state?.user.balance ?? 0);
+
+  // Live per-second accrual of slot income
+  const [, setIncomeTick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setIncomeTick((n) => n + 1), 1000);
+    return () => clearInterval(t);
+  }, []);
 
   useEffect(() => {
     const target = state?.user.balance;
@@ -68,6 +75,8 @@ function Header() {
   const user = state.user;
   const name = user.username ?? 'Игрок';
   const initial = (name[0] ?? 'И').toUpperCase();
+  const ratePerSec = state.equipped.reduce((s, p) => s + p.incomePerHour, 0) / 3600;
+  const pendingLive = Math.max(0, user.pendingIncome + ratePerSec * ((Date.now() - stateAt) / 1000));
 
   return (
     <header className="app-header">
@@ -82,7 +91,7 @@ function Header() {
         <div className={`balance-pill ${pulse ? `pulse-${pulse}` : ''}`}>
           <IconCoin size={16} className="balance-coin" />
           <b>{formatMoney(balance)}</b>
-          {user.pendingIncome > 0 && <span className="pending">+{formatMoney(user.pendingIncome)}</span>}
+          {pendingLive >= 1 && <span className="pending">+{formatMoney(pendingLive)}</span>}
         </div>
       </div>
       {showStats && (

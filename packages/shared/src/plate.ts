@@ -210,8 +210,14 @@ export function generatePlate(luck: number, rolls: GenerateRolls): GeneratedPlat
   const region = REGIONS[Math.floor(rolls.region * REGIONS.length) % REGIONS.length]!;
   const quality = 0.5 + rolls.quality * 0.5;
   const mods = detectModifiers(chars, quality);
-  // Beautiful combinations raise the rarity one tier (777, 123, 321…)
-  if (mods.threeDigits || mods.straight) {
+  // Rarity must be backed by something notable on the plate: a plain plate
+  // with no features can never roll above common. Beautiful combinations
+  // (777, 123, 321…) additionally bump the rolled rarity one tier.
+  const hasFeature =
+    mods.doubleLetters || mods.twoDigits || mods.palindrome || mods.straight || mods.threeDigits;
+  if (!hasFeature) {
+    rarity = 'common';
+  } else if (mods.threeDigits || mods.straight) {
     rarity = bumpRarity(rarity);
   }
   const price = computePrice(rarity, mods, quality, region.mult);

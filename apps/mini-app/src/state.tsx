@@ -4,6 +4,8 @@ import type { GameState } from '@burnomer/shared';
 
 interface Store {
   state: GameState | null;
+  /** When state was fetched — used for live per-second income ticking */
+  stateAt: number;
   error: string | null;
   /** Ids of plates sold anywhere in the app (generator cards react to it) */
   soldPlateIds: ReadonlySet<number>;
@@ -17,6 +19,7 @@ const StoreContext = createContext<Store | null>(null);
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<GameState | null>(null);
+  const [stateAt, setStateAt] = useState(Date.now());
   const [error, setError] = useState<string | null>(null);
   const [soldPlateIds, setSoldPlateIds] = useState<ReadonlySet<number>>(new Set());
 
@@ -37,6 +40,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const refresh = async () => {
     try {
       setState(await api.state());
+      setStateAt(Date.now());
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Ошибка загрузки');
     }
@@ -58,7 +62,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   return (
     <StoreContext.Provider
-      value={{ state, error, soldPlateIds, markPlatesSold, setError, refresh, retry }}
+      value={{ state, stateAt, error, soldPlateIds, markPlatesSold, setError, refresh, retry }}
     >
       {children}
     </StoreContext.Provider>
