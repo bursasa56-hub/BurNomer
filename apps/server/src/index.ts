@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import { config } from './config.js';
 import { registerApi } from './api.js';
 import { createBot, startBot } from './bot.js';
+import { setNotifyBot } from './notify.js';
 
 const app = Fastify({ logger: true });
 
@@ -13,6 +14,7 @@ registerApi(app);
 
 // Bot webhook: POST /bot/<secret>
 const bot = createBot();
+setNotifyBot(bot);
 if (bot) {
   app.post(`/bot/${config.webhookSecret}`, async (request, reply) => {
     await bot.handleUpdate(request.body as never);

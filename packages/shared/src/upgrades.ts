@@ -169,7 +169,7 @@ export function canBuyNode(purchased: string[], nodeId: string): boolean {
 }
 
 /** Rate of passive income per hour as a fraction of plate price */
-export const PASSIVE_RATE_PER_HOUR = 5;
+export const PASSIVE_RATE_PER_HOUR = 1;
 
 /** Passive income per hour for one plate */
 export function plateIncomePerHour(price: number): number {

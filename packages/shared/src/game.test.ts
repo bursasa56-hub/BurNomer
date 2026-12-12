@@ -178,7 +178,7 @@ test('upgrade tree requires previous node', () => {
 test('economy constants', () => {
   assert.equal(START_BALANCE, 50000);
   assert.equal(SPIN_COST, 2500);
-  assert.equal(plateIncomePerHour(10000), 50000);
+  assert.equal(plateIncomePerHour(10000), 10000);
   assert.equal(Object.keys(MODIFIER_LABELS).length, 6);
 });
 

@@ -20,6 +20,7 @@ import {
   type HistoryItem,
 } from '@burnomer/shared';
 import { db, type PlateRow, type UserRow, type SpinRow } from './db/index.js';
+import { broadcastRarePlate } from './notify.js';
 
 function rngNext(): number {
   return randomBytes(4).readUInt32LE(0) / 0x1_0000_0000;
@@ -170,6 +171,7 @@ export function spin(user: UserRow, count: number): { ok: true; result: SpinResu
     const info = insertPlate.run(user.id, plate.chars, plate.region, plate.rarity, plate.quality, plate.price, now);
     spins.push({ plate, plateId: Number(info.lastInsertRowid) });
     insertSpin.run(user.id, plate.chars, plate.region, plate.rarity, plate.price, SPIN_COST, 'kept', now);
+    broadcastRarePlate(user.username, user.tg_id, plate);
   }
 
   db.prepare('UPDATE users SET balance = ?, last_spin_at = ? WHERE id = ?').run(balance, now, user.id);

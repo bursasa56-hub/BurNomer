@@ -1263,7 +1263,7 @@ body {
 }
 
 .toolbar-title {
-  flex: 1;
+  flex: none;
   font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.08em;
