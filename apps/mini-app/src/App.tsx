@@ -169,7 +169,12 @@ function Shell() {
             {/* Generator stays mounted while other tabs are open so a running
                 reel animation keeps going and finishes instead of resetting */}
             <div className={tab === 'generator' ? 'tab-page' : 'tab-page tab-page-hidden'}>
-              <GeneratorScreen />
+              <GeneratorScreen
+                onOpenRewards={() => {
+                  setTab('profile');
+                  setProfileSection('rewards');
+                }}
+              />
             </div>
             {tab === 'plates' && <PlatesScreen />}
             {tab === 'history' && <HistoryScreen />}

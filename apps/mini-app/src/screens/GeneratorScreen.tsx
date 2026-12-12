@@ -4,7 +4,7 @@ import { api } from '../api';
 import { useStore } from '../state';
 import { PlateCard } from '../components/PlateCard';
 import { Confetti, Flash } from '../components/Confetti';
-import { IconSlot, IconLock } from '../components/Icons';
+import { IconSlot, IconLock, IconGift, IconArrowRight } from '../components/Icons';
 import { haptic } from '../telegram';
 
 interface ResultCard {
@@ -15,7 +15,7 @@ interface ResultCard {
   kept: boolean;
 }
 
-export function GeneratorScreen() {
+export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
   const { state, setError, refresh, soldPlateIds, markPlatesSold } = useStore();
   const [results, setResults] = useState<ResultCard[]>([]);
   const [spinning, setSpinning] = useState(false);
@@ -139,6 +139,21 @@ export function GeneratorScreen() {
     <div className="screen generator-screen">
       <Confetti burst={burst} intensity={megaBurst} />
       {flash && <Flash trigger={flash.n} kind={flash.kind} />}
+
+      {state?.daily && !state.daily.claimedToday && state.daily.reward !== null && (
+        <button className="daily-banner" onClick={onOpenRewards}>
+          <span className="menu-icon menu-icon-gold">
+            <IconGift size={18} />
+          </span>
+          <span className="daily-banner-text">
+            <b>ДНЕВНАЯ НАГРАДА</b>
+            <span>
+              +{formatMoney(state.daily.reward)} — забрать самому
+            </span>
+          </span>
+          <IconArrowRight size={16} className="menu-arrow" />
+        </button>
+      )}
 
       <div className="generator-stage">
         <div className="stage-head">

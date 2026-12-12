@@ -655,6 +655,64 @@ body {
 
 /* ---------- Generator ---------- */
 
+/* Reminder: the daily reward is never given automatically — it waits
+   for manual collection on the rewards screen */
+.daily-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 14px;
+  margin-bottom: 12px;
+  background: linear-gradient(100deg, rgba(251, 191, 36, 0.16), rgba(251, 191, 36, 0.05));
+  border: 1.5px solid rgba(251, 191, 36, 0.5);
+  border-radius: var(--r-md);
+  color: var(--text);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.12s ease;
+  animation: banner-glow 2.4s ease-in-out infinite;
+}
+
+.daily-banner:active {
+  transform: scale(0.98);
+}
+
+@keyframes banner-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 10px rgba(251, 191, 36, 0.18);
+  }
+  50% {
+    box-shadow: 0 0 22px rgba(251, 191, 36, 0.35);
+  }
+}
+
+.daily-banner-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.daily-banner-text b {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--gold);
+}
+
+.daily-banner-text span {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .generator-stage {
   background: linear-gradient(180deg, rgba(27, 32, 44, 0.72), rgba(21, 25, 36, 0.9));
   border: 1px solid var(--border);
