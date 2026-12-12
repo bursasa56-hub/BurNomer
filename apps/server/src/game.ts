@@ -192,11 +192,25 @@ export function sellPlate(user: UserRow, plateId: number): { ok: true; balance: 
       plate.price,
       user.id,
     );
+    // Mark the matching history row as sold so the earned stats stay true
+    markHistorySold(user.id, plate);
   });
   sell();
   user.balance += plate.price;
   user.total_sold += plate.price;
   return { ok: true, balance: user.balance };
+}
+
+/** Flip the newest matching "kept" history row to "sold_later" */
+function markHistorySold(userId: number, plate: PlateRow): void {
+  db.prepare(
+    `UPDATE spins SET outcome = 'sold_later'
+     WHERE id = (
+       SELECT id FROM spins
+       WHERE user_id = ? AND chars = ? AND region = ? AND price = ? AND outcome = 'kept'
+       ORDER BY id DESC LIMIT 1
+     )`,
+  ).run(userId, plate.chars, plate.region, plate.price);
 }
 
 export function sellBulk(
@@ -214,6 +228,7 @@ export function sellBulk(
       db.prepare('DELETE FROM plates WHERE id = ?').run(plate.id);
       total += plate.price;
       sold++;
+      markHistorySold(user.id, plate);
     }
     if (sold === 0) return { ok: false as const, error: 'Номера не найдены' };
     db.prepare('UPDATE users SET balance = balance + ?, total_sold = total_sold + ? WHERE id = ?').run(

@@ -26,6 +26,9 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
   const [localCooldownEnd, setLocalCooldownEnd] = useState<number | null>(null);
   const keyRef = useRef(0);
   const spinInFlight = useRef(false);
+  /** True only after a successful spin whose reels are still spinning —
+   *  celebration effects fire exclusively on the fresh reveal */
+  const revealPendingRef = useRef(false);
 
   const user = state?.user;
   const stats = user?.stats;
@@ -60,12 +63,14 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
           sold: false,
         }));
         setResults(cards);
+        revealPendingRef.current = true;
         // Local cooldown (immune to server clock skew): next spin is allowed
         // exactly when the reel animation ends
         setLocalCooldownEnd(Date.now() + (stats.cooldownMs ?? 10000));
         // Update balance + lastSpinAt locally, then re-sync in background
         await refresh();
       } catch (e) {
+        revealPendingRef.current = false;
         setError(e instanceof Error ? e.message : 'Ошибка прокрутки');
         setSpinning(false);
         spinInFlight.current = false;
@@ -74,9 +79,13 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
     [stats, setError, refresh],
   );
 
-  // Confetti + flash fire when the reels finish and the loot is revealed
+  // Confetti + flash fire when the reels finish and the loot is revealed.
+  // Guarded by revealPendingRef so error paths (spinning off with stale
+  // results) never trigger a premature celebration.
   useEffect(() => {
     if (spinning || results.length === 0) return;
+    if (!revealPendingRef.current) return;
+    revealPendingRef.current = false;
     const best = results.reduce(
       (a, b) => (RARITIES[b.plate.rarity].basePrice > RARITIES[a.plate.rarity].basePrice ? b : a),
       results[0]!,
