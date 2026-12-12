@@ -80,7 +80,7 @@ function buildNodes(): UpgradeNode[] {
     prev = id;
   }
 
-  // Luck branch: 8 × "+0.3"
+  // Luck branch: 8 × "+0.3" — luck boosts plate quality (and through it the price)
   prev = null;
   for (let i = 1; i <= 8; i++) {
     const id = `luck_${i}`;
@@ -88,7 +88,7 @@ function buildNodes(): UpgradeNode[] {
       id,
       branch: 'luck',
       title: 'Удача +0.3',
-      subtitle: 'Шанс редких ↑',
+      subtitle: 'Качество номеров ↑',
       icon: '🍀',
       cost: Math.round(15000 * Math.pow(1.9, i - 1)),
       requires: prev,

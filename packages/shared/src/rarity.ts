@@ -17,8 +17,8 @@ export const RARITIES: Record<Rarity, RarityInfo> = {
   common: {
     id: 'common',
     name: 'Обычный',
-    oneIn: 1.3,
-    weight: 1 / 1.3,
+    oneIn: 2,
+    weight: 1 / 2,
     basePrice: 1500,
     color: '#9aa4b2',
     glowColor: 'rgba(154, 164, 178, 0.5)',
@@ -26,8 +26,8 @@ export const RARITIES: Record<Rarity, RarityInfo> = {
   uncommon: {
     id: 'uncommon',
     name: 'Необычный',
-    oneIn: 5,
-    weight: 1 / 5,
+    oneIn: 4,
+    weight: 1 / 4,
     basePrice: 4000,
     color: '#4ade80',
     glowColor: 'rgba(74, 222, 128, 0.6)',
@@ -35,8 +35,8 @@ export const RARITIES: Record<Rarity, RarityInfo> = {
   rare: {
     id: 'rare',
     name: 'Редкий',
-    oneIn: 25,
-    weight: 1 / 25,
+    oneIn: 6,
+    weight: 1 / 6,
     basePrice: 20000,
     color: '#38bdf8',
     glowColor: 'rgba(56, 189, 248, 0.6)',
@@ -44,8 +44,8 @@ export const RARITIES: Record<Rarity, RarityInfo> = {
   epic: {
     id: 'epic',
     name: 'Эпический',
-    oneIn: 100,
-    weight: 1 / 100,
+    oneIn: 74,
+    weight: 1 / 74,
     basePrice: 80000,
     color: '#c084fc',
     glowColor: 'rgba(192, 132, 252, 0.7)',
@@ -53,8 +53,8 @@ export const RARITIES: Record<Rarity, RarityInfo> = {
   mythic: {
     id: 'mythic',
     name: 'Мифический',
-    oneIn: 500,
-    weight: 1 / 500,
+    oneIn: 379,
+    weight: 1 / 379,
     basePrice: 300000,
     color: '#f87171',
     glowColor: 'rgba(248, 113, 113, 0.7)',
@@ -62,7 +62,7 @@ export const RARITIES: Record<Rarity, RarityInfo> = {
   legendary: {
     id: 'legendary',
     name: 'Легендарный',
-    oneIn: 172800,
+    oneIn: 17280,
     weight: 0,
     basePrice: 1000000,
     color: '#fbbf24',
@@ -89,34 +89,3 @@ export const RARITY_ORDER: Rarity[] = [
   'legendary',
   'secret',
 ];
-
-/** Luck boosts weights of every tier above common: weight *= 1 + luck * LUCK_FACTOR */
-export const LUCK_FACTOR = 0.2;
-
-/**
- * Roll a rarity. `roll` is a uniform random number in [0, 1).
- * Luck shifts probability towards rare tiers. `secret` is excluded —
- * it can only come from the letter/digit lookalike pattern.
- */
-export function rollRarity(luck: number, roll: number): Rarity {
-  const rollable = RARITY_ORDER.filter((id) => id !== 'secret');
-  const weights = rollable.map((id) => {
-    const info = RARITIES[id];
-    if (id === 'common') return info.weight;
-    return info.weight * (1 + luck * LUCK_FACTOR);
-  });
-  const total = weights.reduce((a, b) => a + b, 0);
-  let x = roll * total;
-  for (let i = 0; i < rollable.length; i++) {
-    x -= weights[i]!;
-    if (x < 0) return rollable[i]!;
-  }
-  return 'common';
-}
-
-/** Bump rarity up by `tiers`, capped at legendary (secret is pattern-only) */
-export function bumpRarity(r: Rarity, tiers = 1): Rarity {
-  const idx = RARITY_ORDER.indexOf(r);
-  const cap = RARITY_ORDER.indexOf('legendary');
-  return RARITY_ORDER[Math.min(idx + tiers, cap)]!;
-}

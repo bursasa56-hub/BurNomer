@@ -1,4 +1,4 @@
-import { RARITIES, Rarity, rollRarity, bumpRarity } from './rarity';
+import { RARITIES, type Rarity } from './rarity';
 
 /** Letters allowed on Russian plates (A B E K M H O P C T Y X) */
 export const PLATE_LETTERS = ['A', 'B', 'E', 'K', 'M', 'H', 'O', 'P', 'C', 'T', 'Y', 'X'] as const;
@@ -193,11 +193,50 @@ export interface GenerateRolls {
 }
 
 /**
+ * Rarity is fully determined by the plate combination:
+ * - common: no pattern at all
+ * - uncommon: repeated digits or letters (pair)
+ * - rare: digits or letters mirrored (В101ОВ, А123ВА)
+ * - epic: ALL digits identical or ALL letters identical (В241ВВ, К777КМ)
+ * - mythic: identical digits + a pair of letters (М777КК), or the reverse
+ *   (all letters + a pair of digits: К747КК)
+ * - legendary: identical letters AND identical digits (А111АА)
+ * - secret: legendary with letters that look like their digits (О000ОО, В888ВВ)
+ */
+export function comboRarity(chars: string): Rarity {
+  const L1 = chars[0]!;
+  const L2 = chars[4]!;
+  const L3 = chars[5]!;
+  const d1 = Number(chars[1]);
+  const d2 = Number(chars[2]);
+  const d3 = Number(chars[3]);
+  const lettersAllSame = L1 === L2 && L2 === L3;
+  const doubleLetters = L2 === L3;
+  const letterMirror = L1 === L3 && !lettersAllSame;
+  const threeDigits = d1 === d2 && d2 === d3;
+  const digitPalindrome = d1 === d3 && !threeDigits;
+  const twoDigits = !threeDigits && (d1 === d2 || d2 === d3 || d1 === d3);
+
+  const SECRET_LOOKALIKE: Record<string, string> = { O: '0', B: '8' };
+  const lookalikeDigit = SECRET_LOOKALIKE[L1];
+
+  if (lettersAllSame && threeDigits && lookalikeDigit !== undefined && String(d1) === lookalikeDigit) {
+    return 'secret';
+  }
+  if (lettersAllSame && threeDigits) return 'legendary';
+  if ((threeDigits && doubleLetters) || (lettersAllSame && twoDigits)) return 'mythic';
+  if (threeDigits || lettersAllSame) return 'epic';
+  if (letterMirror || digitPalindrome) return 'rare';
+  if (doubleLetters || twoDigits) return 'uncommon';
+  return 'common';
+}
+
+/**
  * Generate a plate from explicit rolls (server sends rolls to the client so the
- * animation can replay deterministically).
+ * animation can replay deterministically). Luck boosts the quality roll,
+ * which multiplies the price.
  */
 export function generatePlate(luck: number, rolls: GenerateRolls): GeneratedPlate {
-  let rarity = rollRarity(luck, rolls.rarityRoll);
   const letter = (i: number) => PLATE_LETTERS[Math.floor(i * PLATE_LETTERS.length) % PLATE_LETTERS.length];
   const digit = (i: number) => Math.floor(i * 10) % 10;
   const chars =
@@ -208,41 +247,10 @@ export function generatePlate(luck: number, rolls: GenerateRolls): GeneratedPlat
     letter(rolls.letter2) +
     letter(rolls.letter3);
   const region = REGIONS[Math.floor(rolls.region * REGIONS.length) % REGIONS.length]!;
-  const quality = 0.5 + rolls.quality * 0.5;
+  const quality = Math.min(1, 0.5 + rolls.quality * 0.5 + luck * 0.1);
   const mods = detectModifiers(chars, quality);
-  // Rarity must be backed by something notable on the plate: a plain plate
-  // with no features can never roll above common. Beautiful combinations
-  // (777, 123, 321…) additionally bump the rolled rarity one tier.
-  const hasFeature =
-    mods.doubleLetters || mods.twoDigits || mods.palindrome || mods.straight || mods.threeDigits;
-  if (!hasFeature) {
-    rarity = 'common';
-  } else if (mods.threeDigits || mods.straight) {
-    rarity = bumpRarity(rarity);
-  }
-
-  // Pattern-based top tiers. Letters that look like digits (О↔0, В↔8) with
-  // the matching identical digits are the secret rainbow rarity — e.g. О000ОО.
-  const d1 = Number(chars[1]);
-  const d2 = Number(chars[2]);
-  const d3 = Number(chars[3]);
-  const sameLetters = chars[0] === chars[4] && chars[4] === chars[5];
-  const sameDigits = d1 === d2 && d2 === d3;
-  const SECRET_LOOKALIKE: Record<string, string> = { O: '0', B: '8' };
-  const lookalikeDigit = SECRET_LOOKALIKE[chars[0]!];
-  const isSecret =
-    sameLetters && sameDigits && lookalikeDigit !== undefined && String(d1) === lookalikeDigit;
-
-  if (isSecret) {
-    rarity = 'secret';
-  } else if (sameLetters && sameDigits) {
-    // Легендарный — только когда и буквы, и цифры все одинаковые (А111АА)
-    rarity = 'legendary';
-  } else if (rarity === 'legendary') {
-    // Rolled legendary without the pattern downgrades to mythic
-    rarity = 'mythic';
-  }
-
+  // Rarity is fully determined by the combination pattern
+  const rarity = comboRarity(chars);
   const price = computePrice(rarity, mods, quality, region.mult);
   return {
     chars,

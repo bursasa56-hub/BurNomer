@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rollRarity, bumpRarity, RARITIES, RARITY_ORDER } from './rarity';
-import { generatePlate, computePrice, detectModifiers, randomRolls, REGIONS, MODIFIER_LABELS } from './plate';
+import { RARITIES, RARITY_ORDER } from './rarity';
+import { generatePlate, computePrice, detectModifiers, randomRolls, REGIONS, MODIFIER_LABELS, comboRarity } from './plate';
 import { computeStats, canBuyNode, plateIncomePerHour, BASE_COOLDOWN_MS } from './upgrades';
 import { dailyDayToClaim, dailyStateFor } from './daily';
 import { START_BALANCE, SPIN_COST } from './economy';
@@ -18,43 +18,12 @@ function mulberry32(seed: number): { next(): number } {
   return { next };
 }
 
-test('rollRarity without luck is mostly common', () => {
-  const rng = mulberry32(1);
-  const counts: Record<string, number> = {};
-  for (let i = 0; i < 10000; i++) {
-    const r = rollRarity(0, rng.next());
-    counts[r] = (counts[r] ?? 0) + 1;
-  }
-  assert.ok(counts['common']! > 6500, `common expected >65%, got ${counts['common']}`);
-  assert.ok((counts['uncommon'] ?? 0) > 1500, `uncommon expected >15%, got ${counts['uncommon']}`);
-  assert.ok((counts['legendary'] ?? 0) < 12, `legendary expected <0.12%, got ${counts['legendary']}`);
-});
-
-test('luck increases rare spawns', () => {
-  const rng = mulberry32(2);
-  let lucky = 0;
-  let base = 0;
-  for (let i = 0; i < 20000; i++) {
-    const roll = rng.next();
-    if (rollRarity(0, roll) !== 'common') base++;
-    if (rollRarity(3, roll) !== 'common') lucky++;
-  }
-  assert.ok(lucky > base * 1.3, `luck should boost rares: base=${base} lucky=${lucky}`);
-});
-
 test('seven rarity tiers exist', () => {
   assert.equal(RARITY_ORDER.length, 7);
   assert.equal(RARITIES.mythic.name, 'Мифический');
   assert.equal(RARITIES.secret.name, 'Секрет');
   assert.ok(RARITIES.legendary.basePrice > RARITIES.mythic.basePrice);
   assert.ok(RARITIES.secret.basePrice > RARITIES.legendary.basePrice);
-});
-
-test('bumpRarity caps at legendary', () => {
-  assert.equal(bumpRarity('common'), 'uncommon');
-  assert.equal(bumpRarity('epic'), 'mythic');
-  assert.equal(bumpRarity('mythic'), 'legendary');
-  assert.equal(bumpRarity('legendary'), 'legendary');
 });
 
 test('detectModifiers finds pairs and sequences', () => {
@@ -90,38 +59,43 @@ test('generatePlate is deterministic given rolls', () => {
   assert.ok(a.quality >= 0.5 && a.quality <= 1);
 });
 
-test('beautiful combos bump rarity', () => {
-  let bumped = false;
-  for (let seed = 0; seed < 4000 && !bumped; seed++) {
-    const rng = mulberry32(seed);
-    const rolls = randomRolls(rng);
-    // Force straight digits: 0.1 0.2 0.3 → digits 1,2,0? digit(i)=floor(i*10)%10 → 1,2,3
-    rolls.digit1 = 0.1;
-    rolls.digit2 = 0.2;
-    rolls.digit3 = 0.3;
-    const plate = generatePlate(0, rolls);
-    assert.equal(plate.chars[1] === '1' && plate.chars[2] === '2' && plate.chars[3] === '3', true);
-    // Without the bump this roll's rarity would be whatever, with straight it's >= uncommon
-    // (bump applies unless already legendary)
-    if (plate.rarity !== 'common') bumped = plate.modifiers.straight;
-    assert.equal(plate.modifiers.straight, true);
-    bumped = bumped || plate.rarity !== 'common';
-  }
-  assert.ok(bumped, 'straight plates should bump rarity at least once');
+test('combo rarity follows the pattern ladder', () => {
+  // No pattern → common
+  assert.equal(comboRarity('T287KY'), 'common');
+  assert.equal(comboRarity('M436OX'), 'common');
+  // A pair of digits or letters → uncommon
+  assert.equal(comboRarity('K744KA'), 'uncommon');
+  assert.equal(comboRarity('A224AB'), 'uncommon');
+  // Mirror digits (101) or mirror letters (А##ВА) → rare
+  assert.equal(comboRarity('B101OB'), 'rare');
+  assert.equal(comboRarity('P010PB'), 'rare');
+  assert.equal(comboRarity('A123BA'), 'rare');
+  // ALL digits identical or ALL letters identical → epic
+  assert.equal(comboRarity('B241BB'), 'epic');
+  assert.equal(comboRarity('B841BB'), 'epic');
+  assert.equal(comboRarity('K777KM'), 'epic');
+  // Identical digits + pair of letters, or the reverse → mythic
+  assert.equal(comboRarity('M777KK'), 'mythic');
+  assert.equal(comboRarity('K747KK'), 'mythic');
+  // Identical letters AND identical digits → legendary
+  assert.equal(comboRarity('A111AA'), 'legendary');
+  assert.equal(comboRarity('K777KK'), 'legendary');
+  // Lookalike twins (О↔0, В↔8) → secret
+  assert.equal(comboRarity('O000OO'), 'secret');
+  assert.equal(comboRarity('B888BB'), 'secret');
 });
 
-test('plain combos never roll above common', () => {
-  let found = 0;
-  for (let seed = 0; seed < 8000 && found < 50; seed++) {
-    const p = generatePlate(0, randomRolls(mulberry32(seed)));
-    const m = p.modifiers;
-    const plain = !m.doubleLetters && !m.twoDigits && !m.threeDigits && !m.palindrome && !m.straight;
-    if (plain) {
-      found++;
-      assert.equal(p.rarity, 'common', `${p.chars} rolled ${p.rarity} without any feature`);
-    }
-  }
-  assert.ok(found > 0, 'expected at least one plain plate in 8000 rolls');
+test('generated plates follow the combo ladder', () => {
+  // B241BB-style: all three letters same → epic, never common
+  const rolls = randomRolls(mulberry32(9));
+  rolls.letter1 = 1 / 12;
+  rolls.letter2 = 1 / 12;
+  rolls.letter3 = 1 / 12;
+  const plate = generatePlate(0, rolls);
+  assert.equal(plate.chars[0], 'B');
+  assert.equal(plate.chars[4], 'B');
+  assert.equal(plate.chars[5], 'B');
+  assert.equal(plate.rarity, 'epic');
 });
 
 test('legendary and secret are pattern-based', () => {
