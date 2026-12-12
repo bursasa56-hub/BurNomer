@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { DAILY_CYCLE, DAILY_REWARDS, formatMoney } from '@burnomer/shared';
 import { api } from '../api';
 import { useStore } from '../state';
@@ -6,12 +6,49 @@ import { Confetti } from '../components/Confetti';
 import { IconCheck } from '../components/Icons';
 import { haptic } from '../telegram';
 
+function nextUtcMidnight(nowMs: number): number {
+  const d = new Date(nowMs);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1);
+}
+
+/** Countdown to the next UTC midnight — when the server rolls the day over */
+function timeToNextUtcDay(nowMs: number): string {
+  const remain = Math.max(0, nextUtcMidnight(nowMs) - nowMs);
+  const hh = Math.floor(remain / 3_600_000);
+  const mm = Math.floor((remain % 3_600_000) / 60_000);
+  const ss = Math.floor((remain % 60_000) / 1000);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(hh)}:${pad(mm)}:${pad(ss)}`;
+}
+
 export function RewardsScreen() {
   const { state, setError, refresh } = useStore();
   const [busy, setBusy] = useState(false);
   const [burst, setBurst] = useState(0);
+  const [nowMs, setNowMs] = useState(Date.now());
+
+  // 1s ticker for the countdown timer
+  useEffect(() => {
+    const t = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+
+  const claimedToday = state?.daily.claimedToday ?? false;
+
+  // Auto-refresh right after the UTC day rolls over so the claim unlocks
+  useEffect(() => {
+    if (!claimedToday) return;
+    const delay = Math.max(1000, nextUtcMidnight(Date.now()) - Date.now()) + 1000;
+    const t = setTimeout(() => void refresh(), delay);
+    return () => clearTimeout(t);
+  }, [claimedToday, refresh]);
+
   if (!state) return null;
   const daily = state.daily;
+  const timer = timeToNextUtcDay(nowMs);
+
+  // Reward for tomorrow: next day of the cycle after the claimed one
+  const nextAfterClaim = daily.streak >= DAILY_CYCLE ? DAILY_REWARDS[0]! : DAILY_REWARDS[daily.streak]!;
 
   const claim = async () => {
     setBusy(true);
@@ -26,9 +63,6 @@ export function RewardsScreen() {
       setBusy(false);
     }
   };
-
-  // Reward for tomorrow: next day of the cycle after the claimed one
-  const nextAfterClaim = daily.streak >= DAILY_CYCLE ? DAILY_REWARDS[0]! : DAILY_REWARDS[daily.streak]!;
 
   return (
     <div className="screen">
@@ -59,9 +93,14 @@ export function RewardsScreen() {
         </div>
 
         {daily.claimedToday ? (
-          <button className="btn btn-keep btn-daily-claim" disabled>
-            УЖЕ ПОЛУЧЕНО · ЗАВТРА +{formatMoney(nextAfterClaim)}
-          </button>
+          <>
+            <button className="btn btn-keep btn-daily-claim" disabled>
+              УЖЕ ПОЛУЧЕНО · ЗАВТРА +{formatMoney(nextAfterClaim)}
+            </button>
+            <div className="daily-timer">
+              Новая награда через <b>{timer}</b>
+            </div>
+          </>
         ) : (
           <button
             className={`btn btn-primary btn-daily-claim ${busy ? 'is-loading' : ''}`}

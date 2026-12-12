@@ -52,29 +52,31 @@ export function HistoryScreen() {
       {loading && <div className="empty-note">Загрузка…</div>}
       {!loading && items.length === 0 && <div className="empty-note">История пуста</div>}
 
-      <div className="history-list">
-        {items.map((h) => {
-          const meta = RARITIES[h.rarity as Rarity] ?? RARITIES.common;
-          return (
-            <div className="card history-row" key={h.id} style={{ '--rarity': meta.color } as React.CSSProperties}>
-              <span className="rarity-dot" style={{ background: meta.color }} />
-              <div className="history-plate">
-                <span className="history-chars">{h.chars}</span>
-                <span className="history-region">{h.region}</span>
+      <div className="history-scroll">
+        <div className="history-list">
+          {items.map((h) => {
+            const meta = RARITIES[h.rarity as Rarity] ?? RARITIES.common;
+            return (
+              <div className="card history-row" key={h.id} style={{ '--rarity': meta.color } as React.CSSProperties}>
+                <span className="rarity-dot" style={{ background: meta.color }} />
+                <div className="history-plate">
+                  <span className="history-chars">{h.chars}</span>
+                  <span className="history-region">{h.region}</span>
+                </div>
+                <div className="history-meta">
+                  <span className="history-rarity">{meta.name}</span>
+                  <span className={`history-badge ${OUTCOME_CLASS[h.outcome] ?? ''}`}>
+                    {OUTCOME_LABEL[h.outcome] ?? h.outcome}
+                  </span>
+                </div>
+                <div className="history-money">
+                  <b>{formatMoney(h.price)}</b>
+                  <small>−{formatMoney(h.spent)}</small>
+                </div>
               </div>
-              <div className="history-meta">
-                <span className="history-rarity">{meta.name}</span>
-                <span className={`history-badge ${OUTCOME_CLASS[h.outcome] ?? ''}`}>
-                  {OUTCOME_LABEL[h.outcome] ?? h.outcome}
-                </span>
-              </div>
-              <div className="history-money">
-                <b>{formatMoney(h.price)}</b>
-                <small>−{formatMoney(h.spent)}</small>
-              </div>
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
       </div>
     </div>
   );

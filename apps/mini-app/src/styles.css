@@ -1416,6 +1416,18 @@ body {
   font-size: 13px;
 }
 
+.history-scroll {
+  max-height: calc(100dvh - 330px);
+  min-height: 180px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  padding-right: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
 .history-list {
   display: flex;
   flex-direction: column;
@@ -1839,6 +1851,20 @@ body {
 .daily-progress-hint b {
   color: var(--green-bright);
   font-weight: 800;
+}
+
+.daily-timer {
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-dim);
+}
+
+.daily-timer b {
+  color: var(--gold);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
 }
 
 /* ---------- Upgrades (compact branches) ---------- */
