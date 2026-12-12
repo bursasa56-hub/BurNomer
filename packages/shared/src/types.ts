@@ -1,6 +1,10 @@
 import type { GeneratedPlate } from './plate';
 import type { PlayerStats } from './upgrades';
 
+/** Outcome of a single spin row in history. `auto_sold` — legacy rows
+ *  from before the auto-sell feature was removed */
+export type SpinOutcome = 'kept' | 'auto_sold';
+
 /** Plate as stored in DB / sent to client */
 export interface PlateRecord {
   id: number;
@@ -23,6 +27,7 @@ export interface PublicPlate {
   price: number;
   equipped: boolean;
   incomePerHour: number;
+  createdAt: number;
 }
 
 export interface PublicUser {
@@ -33,6 +38,8 @@ export interface PublicUser {
   pendingIncome: number;
   stats: PlayerStats;
   totalSold: number;
+  spins: number;
+  level: number;
 }
 
 export interface GameState {
@@ -48,9 +55,21 @@ export interface SpinRequest {
 }
 
 export interface SpinResult {
-  spins: Array<{ plate: GeneratedPlate; autoSold: boolean; plateId: number | null }>;
+  spins: Array<{ plate: GeneratedPlate; plateId: number | null }>;
   balance: number;
   lastSpinAt: number;
+}
+
+export interface HistoryItem {
+  id: number;
+  chars: string;
+  region: string;
+  rarity: string;
+  price: number;
+  /** Money spent on this spin */
+  spent: number;
+  outcome: SpinOutcome | 'sold_later';
+  createdAt: number;
 }
 
 export interface LeaderboardEntry {

@@ -1,5 +1,5 @@
 import { getInitData } from './telegram';
-import type { GameState, LeaderboardEntry, SpinResult } from '@burnomer/shared';
+import type { GameState, HistoryItem, LeaderboardEntry, SpinResult } from '@burnomer/shared';
 
 const TOKEN_KEY = 'burnomer_token';
 
@@ -9,7 +9,8 @@ async function request<T>(path: string, method = 'GET', body?: unknown): Promise
   const res = await fetch(path, {
     method,
     headers: {
-      'Content-Type': 'application/json',
+      // Content-Type only when there IS a body: Fastify rejects empty JSON bodies
+      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -19,30 +20,46 @@ async function request<T>(path: string, method = 'GET', body?: unknown): Promise
   return data;
 }
 
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 export async function authenticate(): Promise<void> {
   if (token) {
-    // Verify the old token still works
     try {
       await request('/api/state');
       return;
     } catch {
       token = null;
+      sessionStorage.removeItem(TOKEN_KEY);
     }
   }
   const initData = getInitData() || 'dev';
-  const res = await request<{ token: string }>('/api/auth', 'POST', { initData });
-  token = res.token;
-  sessionStorage.setItem(TOKEN_KEY, res.token);
+  // Retry a few times in case the dev server is still starting
+  let lastError: unknown = null;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      const res = await request<{ token: string }>('/api/auth', 'POST', { initData });
+      token = res.token;
+      sessionStorage.setItem(TOKEN_KEY, res.token);
+      return;
+    } catch (e) {
+      lastError = e;
+      await sleep(900);
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error('Auth failed');
 }
 
 export const api = {
   state: () => request<GameState>('/api/state'),
   spin: (count: number) => request<SpinResult>('/api/spin', 'POST', { count }),
   sell: (id: number) => request<{ balance: number }>(`/api/plates/${id}/sell`, 'POST'),
+  sellBulk: (ids: number[]) =>
+    request<{ sold: number; total: number; balance: number }>('/api/plates/sell-bulk', 'POST', { ids }),
   equip: (id: number) => request<{ ok: boolean }>(`/api/plates/${id}/equip`, 'POST'),
   unequip: (id: number) => request<{ ok: boolean }>(`/api/plates/${id}/unequip`, 'POST'),
   collect: () => request<{ collected: number; balance: number }>('/api/collect', 'POST'),
   upgrade: (nodeId: string) =>
     request<{ purchased: string[]; balance: number }>(`/api/upgrades/${nodeId}`, 'POST'),
   leaderboard: () => request<{ entries: LeaderboardEntry[] }>('/api/leaderboard'),
+  history: () => request<{ items: HistoryItem[] }>('/api/history'),
 };

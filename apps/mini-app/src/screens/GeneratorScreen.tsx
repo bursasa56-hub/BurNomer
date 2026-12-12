@@ -4,18 +4,19 @@ import { api } from '../api';
 import { useStore } from '../state';
 import { PlateCard } from '../components/PlateCard';
 import { Confetti, Flash } from '../components/Confetti';
+import { IconSlot, IconLock } from '../components/Icons';
 import { haptic } from '../telegram';
 
 interface ResultCard {
   key: number;
   plate: GeneratedPlate;
-  autoSold: boolean;
   plateId: number | null;
   sold: boolean;
+  kept: boolean;
 }
 
 export function GeneratorScreen() {
-  const { state, setError, refresh } = useStore();
+  const { state, setError, refresh, soldPlateIds, markPlatesSold } = useStore();
   const [results, setResults] = useState<ResultCard[]>([]);
   const [spinning, setSpinning] = useState(false);
   const [selling, setSelling] = useState<number | null>(null);
@@ -23,7 +24,7 @@ export function GeneratorScreen() {
   const [now, setNow] = useState(Date.now());
   const [burst, setBurst] = useState(0);
   const [flash, setFlash] = useState<{ n: number; kind: 'epic' | 'legendary' } | null>(null);
-  const [autoSpinOn, setAutoSpinOn] = useState(false);
+  const [localCooldownEnd, setLocalCooldownEnd] = useState<number | null>(null);
   const keyRef = useRef(0);
   const spinInFlight = useRef(false);
 
@@ -40,10 +41,8 @@ export function GeneratorScreen() {
     return () => clearInterval(t);
   }, []);
 
-  const cooldownEnd = (state?.lastSpinAt ?? 0) + (stats?.cooldownMs ?? 0);
+  const cooldownEnd = localCooldownEnd ?? (state?.lastSpinAt ?? 0) + (stats?.cooldownMs ?? 0);
   const cooldownRemaining = Math.max(0, cooldownEnd - now);
-  const cooldownProgress =
-    stats?.cooldownMs ? Math.min(1, Math.max(0, 1 - cooldownRemaining / stats.cooldownMs)) : 1;
   const canSpin = !!stats && !spinning && cooldownRemaining === 0 && (user?.balance ?? 0) >= SPIN_COST * multi;
 
   const doSpin = useCallback(
@@ -58,21 +57,14 @@ export function GeneratorScreen() {
         const cards = result.spins.map((s, i) => ({
           key: keyRef.current * 10 + i,
           plate: s.plate,
-          autoSold: s.autoSold,
           plateId: s.plateId,
           sold: false,
+          kept: false,
         }));
         setResults(cards);
-        setBurst((n) => n + 1);
-        const best = cards.reduce(
-          (a, b) => (RARITIES[b.plate.rarity].basePrice > RARITIES[a.plate.rarity].basePrice ? b : a),
-          cards[0]!,
-        );
-        const bestRarity = best.plate.rarity;
-        if (bestRarity === 'legendary' || bestRarity === 'epic') {
-          setFlash({ n: keyRef.current, kind: bestRarity === 'legendary' ? 'legendary' : 'epic' });
-          haptic('success');
-        }
+        // Local cooldown (immune to server clock skew): next spin is allowed
+        // exactly when the reel animation ends
+        setLocalCooldownEnd(Date.now() + (stats.cooldownMs ?? 10000));
         // Update balance + lastSpinAt locally, then re-sync in background
         await refresh();
       } catch (e) {
@@ -84,30 +76,36 @@ export function GeneratorScreen() {
     [stats, setError, refresh],
   );
 
+  // Confetti + flash fire when the reels finish and the loot is revealed
+  useEffect(() => {
+    if (spinning || results.length === 0) return;
+    const best = results.reduce(
+      (a, b) => (RARITIES[b.plate.rarity].basePrice > RARITIES[a.plate.rarity].basePrice ? b : a),
+      results[0]!,
+    );
+    setBurst((n) => n + 1);
+    if (best.plate.rarity === 'legendary' || best.plate.rarity === 'epic') {
+      setFlash({ n: keyRef.current, kind: best.plate.rarity === 'legendary' ? 'legendary' : 'epic' });
+      haptic('success');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [spinning]);
+
   const onReelDone = useCallback(() => {
     setSpinning(false);
     spinInFlight.current = false;
   }, []);
 
-  // Safety: if reels never report completion (tab switch etc.), reset state
+  // Safety: if reels never report completion (tab switch etc.), reset state.
+  // The reel can legitimately take the whole cooldown, so add headroom.
   useEffect(() => {
     if (!spinning) return;
     const t = setTimeout(() => {
       setSpinning(false);
       spinInFlight.current = false;
-    }, 8000);
+    }, (stats?.cooldownMs ?? 10000) + 6000);
     return () => clearTimeout(t);
-  }, [spinning]);
-
-  // Auto-spin loop: schedule from cooldown end, independent of the `now` ticker
-  useEffect(() => {
-    if (!autoSpinOn || !stats?.autoSpin || spinning) return;
-    const wait = Math.max(0, cooldownEnd - Date.now()) + 250;
-    const t = setTimeout(() => {
-      if ((user?.balance ?? 0) >= SPIN_COST) void doSpin(1);
-    }, wait);
-    return () => clearTimeout(t);
-  }, [autoSpinOn, stats?.autoSpin, spinning, cooldownEnd, user?.balance, doSpin]);
+  }, [spinning, stats?.cooldownMs]);
 
   const sell = async (card: ResultCard) => {
     if (card.plateId === null) return;
@@ -115,6 +113,7 @@ export function GeneratorScreen() {
     try {
       await api.sell(card.plateId);
       haptic('success');
+      markPlatesSold([card.plateId]);
       setResults((rs) => rs.map((r) => (r.key === card.key ? { ...r, sold: true } : r)));
       await refresh();
     } catch (e) {
@@ -122,6 +121,11 @@ export function GeneratorScreen() {
     } finally {
       setSelling(null);
     }
+  };
+
+  const keep = (card: ResultCard) => {
+    haptic('light');
+    setResults((rs) => rs.map((r) => (r.key === card.key ? { ...r, kept: true } : r)));
   };
 
   const bestRarity = results.reduce<Rarity | null>((best, r) => {
@@ -136,37 +140,44 @@ export function GeneratorScreen() {
       <Confetti burst={burst} intensity={megaBurst} />
       {flash && <Flash trigger={flash.n} kind={flash.kind} />}
 
-      <div className="generator-header">
-        <div className="region-pill">🌐 Любой регион</div>
+      <div className="generator-stage">
+        <div className="stage-head">
+          <span className="stage-title">ГЕНЕРАТОР НОМЕРОВ</span>
+        </div>
+
+        {results.length > 0 ? (
+          <div className={`results-grid results-${results.length}`}>
+            {results.map((card, i) => (
+              <PlateCard
+                key={card.key}
+                plate={card.plate}
+                reel={spinning ? { chars: card.plate.chars, region: card.plate.region } : null}
+                revealed={!spinning}
+                reelDuration={stats?.cooldownMs ?? 10000}
+                reelDelay={i * 150}
+                onReelDone={i === results.length - 1 ? onReelDone : undefined}
+                onSell={card.sold || card.kept ? undefined : () => void sell(card)}
+                onKeep={card.sold || card.kept ? undefined : () => keep(card)}
+                selling={selling === card.plateId}
+                sold={card.sold || (card.plateId !== null && soldPlateIds.has(card.plateId))}
+                kept={card.kept}
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="generator-empty">
+            <div className="generator-empty-icon">
+              <IconSlot size={26} />
+            </div>
+            <div className="generator-empty-title">КРУТИ И ЗАРАБАТЫВАЙ</div>
+            <p>Чем реже номер — тем дороже он стоит.</p>
+            <p>Нажми «КРУТИТЬ», чтобы начать.</p>
+          </div>
+        )}
       </div>
 
-      {results.length > 0 && (
-        <div className={`results-grid results-${results.length}`}>
-          {results.map((card, i) => (
-            <PlateCard
-              key={card.key}
-              plate={card.plate}
-              reel={spinning ? { chars: card.plate.chars, region: card.plate.region } : null}
-              reelDelay={i * 150}
-              onReelDone={i === results.length - 1 ? onReelDone : undefined}
-              onSell={card.sold ? undefined : () => void sell(card)}
-              selling={selling === card.plateId}
-              autoSold={card.autoSold || card.sold}
-            />
-          ))}
-        </div>
-      )}
-
-      {results.length === 0 && (
-        <div className="generator-empty">
-          <div className="generator-empty-title">🎰 ГЕНЕРАТОР НОМЕРОВ</div>
-          <p>Крути номерные знаки. Чем реже номер — тем дороже.</p>
-          <p>Нажми «Крутить», чтобы начать.</p>
-        </div>
-      )}
-
       <div className="generator-controls">
-        <div className="spin-multi">
+        <div className="multi-row">
           {Array.from({ length: stats?.maxSpins ?? 1 }, (_, i) => i + 1).map((n) => (
             <button
               key={n}
@@ -174,39 +185,29 @@ export function GeneratorScreen() {
               onClick={() => setMulti(n)}
               disabled={spinning}
             >
-              ×{n}
+              <span>×{n}</span>
+              <small>{formatMoney(SPIN_COST * n)}</small>
             </button>
           ))}
           {Array.from({ length: 4 - (stats?.maxSpins ?? 1) }, (_, i) => (
             <button key={`lock${i}`} className="multi-btn locked" disabled>
-              ×{stats!.maxSpins + i + 1} 🔒
+              <span>×{stats!.maxSpins + i + 1}</span>
+              <IconLock size={13} />
             </button>
           ))}
         </div>
         <div className="spin-row">
           <button
-            className="btn btn-spin"
+            className={`btn btn-primary btn-spin ${spinning ? 'is-loading' : ''}`}
             disabled={!canSpin}
             onClick={() => void doSpin(multi)}
           >
             {spinning
               ? 'КРУТИМ…'
               : cooldownRemaining > 0
-                ? `ЖДИ ${(cooldownRemaining / 1000).toFixed(1)} с`
-                : `КРУТИТЬ ${multi > 1 ? `×${multi}` : ''} · ${formatMoney(SPIN_COST * multi)}`}
+                ? `ОЖИДАНИЕ ${(cooldownRemaining / 1000).toFixed(1)} С`
+                : `КРУТИТЬ${multi > 1 ? ` ×${multi}` : ''} · ${formatMoney(SPIN_COST * multi)}`}
           </button>
-          {stats?.autoSpin && (
-            <button
-              className={`btn btn-autospin ${autoSpinOn ? 'active' : ''}`}
-              onClick={() => setAutoSpinOn((v) => !v)}
-              title="Автопрокрутка"
-            >
-              {autoSpinOn ? '🔄 ВКЛ' : '🔄 ВЫКЛ'}
-            </button>
-          )}
-        </div>
-        <div className="cooldown-bar">
-          <div className="cooldown-fill" style={{ width: `${cooldownProgress * 100}%` }} />
         </div>
       </div>
     </div>

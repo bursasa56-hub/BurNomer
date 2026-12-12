@@ -1,6 +1,5 @@
 import { RARITIES, formatMoney, type PlateModifiersDetail, type Rarity } from '@burnomer/shared';
 import { PlateView } from './Plate';
-import { MODIFIER_ICONS } from '../icons';
 
 interface PlateCardProps {
   plate: {
@@ -12,68 +11,125 @@ interface PlateCardProps {
     modifiersDetail: PlateModifiersDetail[];
   };
   reel?: { chars: string; region: string } | null;
+  reelDuration?: number;
   reelDelay?: number;
+  /** Rarity/price/modifiers are hidden until the reel finishes */
+  revealed?: boolean;
   onReelDone?(): void;
   onSell?(): void;
+  onKeep?(): void;
   selling?: boolean;
-  autoSold?: boolean;
+  /** Player sold it manually */
+  sold?: boolean;
+  /** Player chose to keep it — no more actions */
+  kept?: boolean;
 }
 
-const CHANCE_BADGE: Record<string, string> = {
-  common: 'ШАНС 1 К 1.3',
-  uncommon: 'ШАНС 1 К 5',
-  rare: 'ШАНС 1 К 25',
-  epic: 'ШАНС 1 К 150',
-  legendary: 'ШАНС 1 К 1000',
-};
-
-export function PlateCard({ plate, reel, reelDelay, onReelDone, onSell, selling, autoSold }: PlateCardProps) {
+export function PlateCard({
+  plate,
+  reel,
+  reelDuration,
+  reelDelay,
+  revealed = true,
+  onReelDone,
+  onSell,
+  onKeep,
+  selling,
+  sold,
+  kept,
+}: PlateCardProps) {
   const rarity = plate.rarity as Rarity;
   const meta = RARITIES[rarity] ?? RARITIES.common;
+  const showMeta = revealed || !reel;
 
   return (
-    <div className="card plate-card" style={{ '--rarity': meta.color, '--rarity-glow': meta.glowColor } as React.CSSProperties}>
-      <div className="plate-card-head">
-        <span className={`rarity-label rarity-${rarity}`}>
-          <span className="rarity-icon">{rarity === 'legendary' ? '✷' : rarity === 'epic' ? '✦' : '✧'}</span>
-          {meta.name}
-        </span>
-        <span className="chance-badge">{CHANCE_BADGE[rarity] ?? ''}</span>
-        <span className="plate-price">{formatMoney(plate.price)}</span>
+    <div
+      className={`card result-card ${showMeta ? 'revealed' : ''}`}
+      style={
+        {
+          '--rarity': showMeta ? meta.color : '#3a4157',
+          '--rarity-glow': showMeta ? meta.glowColor : 'transparent',
+        } as React.CSSProperties
+      }
+    >
+      <div className="result-head">
+        {showMeta ? (
+          <span className={`rarity-label rarity-${rarity}`}>
+            <span className="rarity-icon">{rarity === 'legendary' ? '✷' : rarity === 'epic' ? '✦' : '✧'}</span>
+            {meta.name}
+          </span>
+        ) : (
+          <span className="rarity-label mystery">✦ ???</span>
+        )}
       </div>
 
-      <div className="plate-card-plate">
+      <div className="result-plate">
         <PlateView
           chars={plate.chars}
           region={plate.region}
-          rarity={rarity}
+          rarity={showMeta ? rarity : undefined}
+          quality={showMeta ? plate.quality : undefined}
           reel={reel}
+          reelDuration={reelDuration}
           reelDelay={reelDelay}
           onReelDone={onReelDone}
         />
       </div>
 
-      <div className="plate-mods">
-        {plate.modifiersDetail.map((m) => {
-          const positive = m.mult >= 1;
-          return (
-            <div className="mod-row" key={m.id}>
-              <span className="mod-icon">{MODIFIER_ICONS[m.id] ?? '✦'}</span>
-              <span className="mod-label">{m.label}</span>
-              <span className={`mod-mult ${positive ? 'mod-up' : 'mod-down'}`}>
-                ×{m.mult.toFixed(2).replace(/0$/, '')}
-              </span>
-            </div>
-          );
-        })}
-      </div>
+      {showMeta && (
+        <div className="result-info">
+          <div className="info-chip">
+            <span className="info-chip-label">Шанс</span>
+            <span className="info-chip-value">1 : {meta.oneIn}</span>
+          </div>
+          <div className="info-chip">
+            <span className="info-chip-label">Цена</span>
+            <span className="info-chip-value">{formatMoney(plate.price)}</span>
+          </div>
+          <div className="info-chip">
+            <span className="info-chip-label">Качество</span>
+            <span className="info-chip-value">×{plate.quality.toFixed(2)}</span>
+          </div>
+        </div>
+      )}
 
-      {autoSold ? (
-        <div className="autosold-note">💰 Продано автоматически · +{formatMoney(plate.price)}</div>
+      {showMeta && plate.modifiersDetail.some((m) => m.id !== 'quality') && (
+        <div className="mod-chips">
+          {plate.modifiersDetail
+            .filter((m) => m.id !== 'quality')
+            .map((m) => {
+              const positive = m.mult >= 1;
+              return (
+                <div className="info-chip" key={m.id}>
+                  <span className="info-chip-label">{m.label}</span>
+                  <span className={`info-chip-value ${positive ? 'mod-up' : 'mod-down'}`}>
+                    ×{Number(m.mult.toFixed(2))}
+                  </span>
+                </div>
+              );
+            })}
+        </div>
+      )}
+
+      {sold ? (
+        <div className="autosold-note">Продано · +{formatMoney(plate.price)}</div>
+      ) : kept ? (
+        <div className="kept-note">Сохранено в коллекцию</div>
+      ) : showMeta ? (
+        <div className="card-actions">
+          <button
+            className={`btn btn-primary ${selling ? 'is-loading' : ''}`}
+            onClick={onSell}
+            disabled={selling || !onSell}
+          >
+            ПРОДАТЬ
+          </button>
+          <button className="btn btn-keep" onClick={onKeep} disabled={!onKeep}>
+            ОСТАВИТЬ
+          </button>
+        </div>
       ) : (
-        <button className="btn btn-sell" onClick={onSell} disabled={selling || !onSell}>
-          ПРОДАТЬ · {formatMoney(plate.price)}
-        </button>
+        <div className="reveal-hint">Раскрутка…</div>
       )}
     </div>
   );

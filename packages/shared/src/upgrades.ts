@@ -1,4 +1,4 @@
-export type UpgradeEffectType = 'cooldown' | 'luck' | 'multiSpin' | 'autoSpin' | 'autoSell' | 'slot';
+export type UpgradeEffectType = 'cooldown' | 'luck' | 'multiSpin' | 'slot';
 
 export interface UpgradeEffect {
   type: UpgradeEffectType;
@@ -16,7 +16,7 @@ export interface UpgradeNode {
   effect: UpgradeEffect;
 }
 
-export type BranchId = 'speed' | 'luck' | 'autoSpin' | 'autoSell' | 'slots';
+export type BranchId = 'speed' | 'luck' | 'multi' | 'slots';
 
 export interface BranchInfo {
   id: BranchId;
@@ -28,8 +28,7 @@ export interface BranchInfo {
 export const BRANCHES: BranchInfo[] = [
   { id: 'speed', name: 'Скорость', icon: '⚡', color: '#fbbf24' },
   { id: 'luck', name: 'Удача', icon: '🍀', color: '#4ade80' },
-  { id: 'autoSpin', name: 'Автопрокрутка', icon: '🔄', color: '#38bdf8' },
-  { id: 'autoSell', name: 'Автопродажа', icon: '💰', color: '#f472b6' },
+  { id: 'multi', name: 'Мультипрокрутка', icon: '🎲', color: '#38bdf8' },
   { id: 'slots', name: 'Слоты', icon: '🔢', color: '#c084fc' },
 ];
 
@@ -41,35 +40,39 @@ export const MAX_MULTI_SPIN = 4;
 function buildNodes(): UpgradeNode[] {
   const nodes: UpgradeNode[] = [];
 
-  // Speed branch: 10 × "Быстрее 3%", then multi-spin ×2 ×3 ×4
+  // Speed branch: 10 × "Быстрее 5%"
+  // Each node shortens the whole spin cycle (animation + cooldown) by 5%
   let prev: string | null = null;
   for (let i = 1; i <= 10; i++) {
     const id = `speed_${i}`;
     nodes.push({
       id,
       branch: 'speed',
-      title: 'Быстрее 3%',
-      subtitle: 'Кулдаун −3%',
+      title: 'Быстрее 5%',
+      subtitle: 'Крутка быстрее',
       icon: '⚡',
       cost: Math.round(8000 * Math.pow(1.55, i - 1)),
       requires: prev,
-      effect: { type: 'cooldown', value: 0.97 },
+      effect: { type: 'cooldown', value: 0.95 },
     });
     prev = id;
   }
-  const multiSpins: Array<[number, number]> = [
-    [2, 600_000],
-    [3, 2_000_000],
-    [4, 6_000_000],
+
+  // Multi-spin branch: more plates per spin
+  prev = null;
+  const multiCosts: Array<[number, number]> = [
+    [2, 300_000],
+    [3, 1_200_000],
+    [4, 5_000_000],
   ];
-  for (const [count, cost] of multiSpins) {
-    const id = `multispin_x${count}`;
+  for (const [count, cost] of multiCosts) {
+    const id = `multi_x${count}`;
     nodes.push({
       id,
-      branch: 'speed',
-      title: `×${count} прокрутка`,
+      branch: 'multi',
+      title: '+1 крутка за раз',
       subtitle: `${count} номера за раз`,
-      icon: '⚡',
+      icon: '🎲',
       cost,
       requires: prev,
       effect: { type: 'multiSpin', value: count },
@@ -93,28 +96,6 @@ function buildNodes(): UpgradeNode[] {
     });
     prev = id;
   }
-
-  nodes.push({
-    id: 'auto_spin',
-    branch: 'autoSpin',
-    title: 'Автопрокрутка',
-    subtitle: 'Крутит сама',
-    icon: '🔄',
-    cost: 100_000,
-    requires: null,
-    effect: { type: 'autoSpin', value: 1 },
-  });
-
-  nodes.push({
-    id: 'auto_sell',
-    branch: 'autoSell',
-    title: 'Автопродажа',
-    subtitle: 'Продаёт обычные и редкие',
-    icon: '💰',
-    cost: 20_000,
-    requires: null,
-    effect: { type: 'autoSell', value: 1 },
-  });
 
   // Slots branch: +1 slot ×4 (2 → 6)
   prev = null;
@@ -146,8 +127,7 @@ export const UPGRADE_NODES_BY_ID: Record<string, UpgradeNode> = Object.fromEntri
 export const UPGRADE_NODES_BY_BRANCH: Record<BranchId, UpgradeNode[]> = {
   speed: UPGRADE_NODES.filter((n) => n.branch === 'speed'),
   luck: UPGRADE_NODES.filter((n) => n.branch === 'luck'),
-  autoSpin: UPGRADE_NODES.filter((n) => n.branch === 'autoSpin'),
-  autoSell: UPGRADE_NODES.filter((n) => n.branch === 'autoSell'),
+  multi: UPGRADE_NODES.filter((n) => n.branch === 'multi'),
   slots: UPGRADE_NODES.filter((n) => n.branch === 'slots'),
 };
 
@@ -156,8 +136,6 @@ export interface PlayerStats {
   luck: number;
   maxSpins: number;
   slots: number;
-  autoSpin: boolean;
-  autoSell: boolean;
 }
 
 /** Derived player stats from the set of purchased node ids */
@@ -166,8 +144,6 @@ export function computeStats(purchased: string[]): PlayerStats {
   let luck = 0;
   let maxSpins = 1;
   let slots = START_SLOTS;
-  let autoSpin = false;
-  let autoSell = false;
   for (const id of purchased) {
     const node = UPGRADE_NODES_BY_ID[id];
     if (!node) continue;
@@ -176,16 +152,12 @@ export function computeStats(purchased: string[]): PlayerStats {
     else if (type === 'luck') luck += value;
     else if (type === 'multiSpin') maxSpins = Math.max(maxSpins, value);
     else if (type === 'slot') slots += value;
-    else if (type === 'autoSpin') autoSpin = true;
-    else if (type === 'autoSell') autoSell = true;
   }
   return {
     cooldownMs: Math.round(BASE_COOLDOWN_MS * cooldownMult),
     luck: Number(luck.toFixed(2)),
     maxSpins,
     slots: Math.min(slots, MAX_SLOTS),
-    autoSpin,
-    autoSell,
   };
 }
 
@@ -197,7 +169,7 @@ export function canBuyNode(purchased: string[], nodeId: string): boolean {
 }
 
 /** Rate of passive income per hour as a fraction of plate price */
-export const PASSIVE_RATE_PER_HOUR = 0.005;
+export const PASSIVE_RATE_PER_HOUR = 5;
 
 /** Passive income per hour for one plate */
 export function plateIncomePerHour(price: number): number {

@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   tg_id INTEGER UNIQUE NOT NULL,
   username TEXT,
-  balance INTEGER NOT NULL DEFAULT 30000,
+  balance INTEGER NOT NULL DEFAULT 50000,
   total_sold INTEGER NOT NULL DEFAULT 0,
   last_collect_at INTEGER NOT NULL,
   last_spin_at INTEGER,
@@ -39,7 +39,20 @@ CREATE TABLE IF NOT EXISTS upgrades (
   PRIMARY KEY (user_id, node_id)
 );
 
+CREATE TABLE IF NOT EXISTS spins (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  chars TEXT NOT NULL,
+  region TEXT NOT NULL,
+  rarity TEXT NOT NULL,
+  price INTEGER NOT NULL,
+  spent INTEGER NOT NULL,
+  outcome TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_plates_user ON plates(user_id);
+CREATE INDEX IF NOT EXISTS idx_spins_user ON spins(user_id);
 `);
 
 export interface UserRow {
@@ -62,5 +75,17 @@ export interface PlateRow {
   quality: number;
   price: number;
   equipped: number;
+  created_at: number;
+}
+
+export interface SpinRow {
+  id: number;
+  user_id: number;
+  chars: string;
+  region: string;
+  rarity: string;
+  price: number;
+  spent: number;
+  outcome: string;
   created_at: number;
 }

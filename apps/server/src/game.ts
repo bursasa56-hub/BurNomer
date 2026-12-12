@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import {
   SPIN_COST,
+  MAX_MULTI_SPIN,
   computeStats,
   generatePlate,
   randomRolls,
@@ -12,9 +13,9 @@ import {
   type PublicUser,
   type SpinResult,
   type LeaderboardEntry,
-  type Rarity,
+  type HistoryItem,
 } from '@burnomer/shared';
-import { db, type PlateRow, type UserRow } from './db/index.js';
+import { db, type PlateRow, type UserRow, type SpinRow } from './db/index.js';
 
 function rngNext(): number {
   return randomBytes(4).readUInt32LE(0) / 0x1_0000_0000;
@@ -39,23 +40,45 @@ function toPublicPlate(row: PlateRow): PublicPlate {
     price: row.price,
     equipped: row.equipped === 1,
     incomePerHour: plateIncomePerHour(row.price),
+    createdAt: row.created_at,
   };
 }
 
+/** Old multispin nodes lived at the end of the speed branch; they moved to
+ *  their own "multi" branch — translate legacy ids so players keep the effect */
+const LEGACY_NODE_IDS: Record<string, string> = {
+  multispin_x2: 'multi_x2',
+  multispin_x3: 'multi_x3',
+  multispin_x4: 'multi_x4',
+};
+
 export function getUpgrades(userId: number): string[] {
   const rows = db.prepare('SELECT node_id FROM upgrades WHERE user_id = ?').all(userId) as Array<{ node_id: string }>;
-  return rows.map((r) => r.node_id);
+  return [...new Set(rows.map((r) => LEGACY_NODE_IDS[r.node_id] ?? r.node_id))];
+}
+
+function getSpinsCount(userId: number): number {
+  const row = db.prepare('SELECT COUNT(*) AS c FROM spins WHERE user_id = ?').get(userId) as { c: number };
+  return row.c;
+}
+
+function levelFromSpins(spins: number): number {
+  return Math.floor(spins / 50) + 1;
 }
 
 export function getState(user: UserRow): GameState {
   const purchased = getUpgrades(user.id);
   const stats = computeStats(purchased);
+  // TEMP: all multi-spins available for everyone during testing.
+  // To revert: delete the line below here and in spin().
+  stats.maxSpins = MAX_MULTI_SPIN;
   const inventory = db
     .prepare('SELECT * FROM plates WHERE user_id = ? AND equipped = 0 ORDER BY created_at DESC')
     .all(user.id) as PlateRow[];
   const equipped = db
     .prepare('SELECT * FROM plates WHERE user_id = ? AND equipped = 1 ORDER BY created_at DESC')
     .all(user.id) as PlateRow[];
+  const spins = getSpinsCount(user.id);
   const publicUser: PublicUser = {
     id: user.id,
     tgId: user.tg_id,
@@ -64,6 +87,8 @@ export function getState(user: UserRow): GameState {
     pendingIncome: computePendingIncome(user),
     stats,
     totalSold: user.total_sold,
+    spins,
+    level: levelFromSpins(spins),
   };
   return {
     user: publicUser,
@@ -78,10 +103,11 @@ export function rollPlate(luck: number) {
   return generatePlate(luck, randomRolls({ next: rngNext }));
 }
 
-const AUTO_SELL_RARITIES: Rarity[] = ['common', 'uncommon', 'rare'];
-
 export function spin(user: UserRow, count: number): { ok: true; result: SpinResult } | { ok: false; error: string } {
-  const stats = computeStats(getUpgrades(user.id));
+  const purchased = getUpgrades(user.id);
+  const stats = computeStats(purchased);
+  // TEMP: all multi-spins available for everyone during testing
+  stats.maxSpins = MAX_MULTI_SPIN;
   if (count < 1 || count > stats.maxSpins) {
     return { ok: false, error: `Можно крутить от 1 до ${stats.maxSpins} за раз` };
   }
@@ -96,19 +122,18 @@ export function spin(user: UserRow, count: number): { ok: true; result: SpinResu
 
   let balance = user.balance - cost;
   const spins: SpinResult['spins'] = [];
-  const insert = db.prepare(
+  const insertPlate = db.prepare(
     'INSERT INTO plates (user_id, chars, region, rarity, quality, price, equipped, created_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?)',
+  );
+  const insertSpin = db.prepare(
+    'INSERT INTO spins (user_id, chars, region, rarity, price, spent, outcome, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
   );
 
   for (let i = 0; i < count; i++) {
     const plate = rollPlate(stats.luck);
-    if (stats.autoSell && AUTO_SELL_RARITIES.includes(plate.rarity)) {
-      balance += plate.price;
-      spins.push({ plate, autoSold: true, plateId: null });
-    } else {
-      const info = insert.run(user.id, plate.chars, plate.region, plate.rarity, plate.quality, plate.price, now);
-      spins.push({ plate, autoSold: false, plateId: Number(info.lastInsertRowid) });
-    }
+    const info = insertPlate.run(user.id, plate.chars, plate.region, plate.rarity, plate.quality, plate.price, now);
+    spins.push({ plate, plateId: Number(info.lastInsertRowid) });
+    insertSpin.run(user.id, plate.chars, plate.region, plate.rarity, plate.price, SPIN_COST, 'kept', now);
   }
 
   db.prepare('UPDATE users SET balance = ?, last_spin_at = ? WHERE id = ?').run(balance, now, user.id);
@@ -134,6 +159,37 @@ export function sellPlate(user: UserRow, plateId: number): { ok: true; balance: 
   user.balance += plate.price;
   user.total_sold += plate.price;
   return { ok: true, balance: user.balance };
+}
+
+export function sellBulk(
+  user: UserRow,
+  ids: number[],
+): { ok: true; sold: number; total: number; balance: number } | { ok: false; error: string } {
+  if (ids.length === 0) return { ok: false, error: 'Не выбрано ни одного номера' };
+  const totalTx = db.transaction(() => {
+    let total = 0;
+    let sold = 0;
+    const find = db.prepare('SELECT * FROM plates WHERE id = ? AND user_id = ?');
+    for (const id of ids) {
+      const plate = find.get(id) as PlateRow | undefined;
+      if (!plate) continue;
+      db.prepare('DELETE FROM plates WHERE id = ?').run(plate.id);
+      total += plate.price;
+      sold++;
+    }
+    if (sold === 0) return { ok: false as const, error: 'Номера не найдены' };
+    db.prepare('UPDATE users SET balance = balance + ?, total_sold = total_sold + ? WHERE id = ?').run(
+      total,
+      total,
+      user.id,
+    );
+    return { ok: true as const, sold, total };
+  });
+  const result = totalTx();
+  if (!result.ok) return result;
+  user.balance += result.total;
+  user.total_sold += result.total;
+  return { ok: true, sold: result.sold, total: result.total, balance: user.balance };
 }
 
 export function setEquip(user: UserRow, plateId: number, equip: boolean): { ok: true } | { ok: false; error: string } {
@@ -180,6 +236,22 @@ export function buyUpgrade(
   tx();
   user.balance -= node.cost;
   return { ok: true, purchased: [...purchased, nodeId], balance: user.balance };
+}
+
+export function getHistory(user: UserRow, limit = 50): HistoryItem[] {
+  const rows = db
+    .prepare('SELECT * FROM spins WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT ?')
+    .all(user.id, limit) as SpinRow[];
+  return rows.map((r) => ({
+    id: r.id,
+    chars: r.chars,
+    region: r.region,
+    rarity: r.rarity,
+    price: r.price,
+    spent: r.spent,
+    outcome: r.outcome as HistoryItem['outcome'],
+    createdAt: r.created_at,
+  }));
 }
 
 export function getLeaderboard(): LeaderboardEntry[] {

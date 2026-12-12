@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { PLATE_LETTERS, RARITIES, type Rarity } from '@burnomer/shared';
 import { haptic } from '../telegram';
 
@@ -16,14 +16,73 @@ interface PlateViewProps {
   rarity?: Rarity;
   /** When set, plays the reel animation and lands on the target */
   reel?: ReelTarget | null;
+  /** Total reel animation duration in ms (usually = cooldown) */
+  reelDuration?: number;
   reelDelay?: number;
   onReelDone?(): void;
+  /** Plate quality 0.5–1: the lower it is, the more cracks are drawn */
+  quality?: number;
   small?: boolean;
 }
 
 function randomChar(kind: 'letter' | 'digit'): string {
   const pool = kind === 'letter' ? PLATE_LETTERS : DIGITS;
   return pool[Math.floor(Math.random() * pool.length)]!;
+}
+
+/* ---------- Deterministic cracks ---------- */
+
+function hashCode(s: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function mulberry32(seed: number): () => number {
+  let a = seed;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const CRACK_W = 400;
+const CRACK_H = 120;
+
+function crackCount(quality: number): number {
+  if (quality >= 0.9) return 0;
+  if (quality >= 0.8) return 1;
+  if (quality >= 0.7) return 2;
+  if (quality >= 0.6) return 3;
+  return 4;
+}
+
+/** Jagged polyline with occasional branches, clamped inside the plate area */
+function crackPath(rng: () => number): string {
+  let x = 24 + rng() * (CRACK_W - 48);
+  let y = 14 + rng() * (CRACK_H - 28);
+  let d = `M ${x.toFixed(1)} ${y.toFixed(1)}`;
+  const segs = 3 + Math.floor(rng() * 3);
+  let angle = rng() * Math.PI * 2;
+  for (let i = 0; i < segs; i++) {
+    angle += (rng() - 0.5) * 1.7;
+    const len = 13 + rng() * 26;
+    x = Math.max(10, Math.min(CRACK_W - 10, x + Math.cos(angle) * len));
+    y = Math.max(10, Math.min(CRACK_H - 10, y + Math.sin(angle) * len));
+    d += ` L ${x.toFixed(1)} ${y.toFixed(1)}`;
+    if (rng() > 0.55) {
+      const bx = Math.max(10, Math.min(CRACK_W - 10, x + Math.cos(angle + (rng() > 0.5 ? 1 : -1)) * (9 + rng() * 15)));
+      const by = Math.max(10, Math.min(CRACK_H - 10, y + Math.sin(angle + (rng() > 0.5 ? 1 : -1)) * (9 + rng() * 15)));
+      d += ` M ${x.toFixed(1)} ${y.toFixed(1)} L ${bx.toFixed(1)} ${by.toFixed(1)}`;
+    }
+  }
+  return d;
 }
 
 const CELL_KINDS: Array<'letter' | 'digit'> = ['letter', 'digit', 'digit', 'digit', 'letter', 'letter'];
@@ -33,7 +92,7 @@ const CELL_KINDS: Array<'letter' | 'digit'> = ['letter', 'digit', 'digit', 'digi
  * With `reel` set, every symbol spins like a slot machine and stops
  * sequentially; identical pairs trigger the zoom-in effect.
  */
-export function PlateView({ chars, region, rarity, reel, reelDelay = 0, onReelDone, small }: PlateViewProps) {
+export function PlateView({ chars, region, rarity, reel, reelDuration = 2600, reelDelay = 0, onReelDone, quality, small }: PlateViewProps) {
   const hasReel = reel != null;
   const reelChars = reel?.chars;
   const reelRegion = reel?.region;
@@ -47,6 +106,39 @@ export function PlateView({ chars, region, rarity, reel, reelDelay = 0, onReelDo
   const [zoom, setZoom] = useState(false);
   const doneRef = useRef(onReelDone);
   doneRef.current = onReelDone;
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const plateRef = useRef<HTMLDivElement>(null);
+  // Auto-fit: scale the plate down (never up) when the container is narrower
+  const [fit, setFit] = useState<{ scale: number; height: number | undefined }>({
+    scale: 1,
+    height: undefined,
+  });
+
+  useLayoutEffect(() => {
+    const wrap = wrapRef.current;
+    const plate = plateRef.current;
+    if (!wrap || !plate) return;
+    let raf = 0;
+    const update = () => {
+      const avail = wrap.clientWidth;
+      const natural = plate.offsetWidth;
+      if (avail <= 0 || natural <= 0) return;
+      const scale = Math.min(1, avail / natural);
+      const height = Math.round(plate.offsetHeight * scale);
+      setFit((prev) => (prev.scale === scale && prev.height === height ? prev : { scale, height }));
+    };
+    update();
+    const ro = new ResizeObserver(() => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(update);
+    });
+    ro.observe(wrap);
+    ro.observe(plate);
+    return () => {
+      ro.disconnect();
+      cancelAnimationFrame(raf);
+    };
+  }, []);
 
   // Show the static plate whenever there is no active reel
   useEffect(() => {
@@ -64,9 +156,12 @@ export function PlateView({ chars, region, rarity, reel, reelDelay = 0, onReelDo
   useEffect(() => {
     if (!reelChars || !reelRegion) return;
     let raf = 0;
+    const dur = Math.max(1200, reelDuration);
     const start = performance.now() + reelDelay;
-    const stopAt = CELL_KINDS.map((_, i) => start + 900 + i * 260);
-    const regionStop = start + 900 + 6 * 260 + 200;
+    // Cells stop sequentially across the last 40% of the duration,
+    // region lands last — the longer the duration, the slower the spin.
+    const stopAt = CELL_KINDS.map((_, i) => start + dur * (0.58 + 0.06 * i));
+    const regionStop = start + dur * 0.98;
     let finished = false;
 
     const tick = () => {
@@ -119,38 +214,59 @@ export function PlateView({ chars, region, rarity, reel, reelDelay = 0, onReelDo
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [reelChars, reelRegion, reelDelay]);
+  }, [reelChars, reelRegion, reelDelay, reelDuration]);
 
   const style = useMemo(
     () => ({
       '--plate-glow': rarity ? RARITY_META[rarity].glowColor : 'transparent',
       '--plate-border': rarity ? RARITY_META[rarity].color : 'rgba(255,255,255,0.25)',
+      // Spin visual speed scales with the reel duration: long = slow drum roll
+      '--reel-roll-ms': `${Math.min(420, Math.max(110, Math.round(reelDuration / 22)))}ms`,
     }),
-    [rarity],
+    [rarity, reelDuration],
   );
 
+  // Cracks are deterministic per plate (same plate → same cracks) and appear
+  // only once quality is known (hidden during the mystery reel)
+  const cracks = useMemo(() => {
+    if (quality === undefined || hasReel) return [];
+    const rng = mulberry32(hashCode(chars));
+    return Array.from({ length: crackCount(quality) }, () => crackPath(rng));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [quality, chars]);
+
   return (
-    <div
-      className={`plate ${small ? 'plate-small' : ''} ${zoom ? 'plate-zoom' : ''}`}
-      style={style as React.CSSProperties}
-    >
-      <div className="plate-main">
-        {display.map((c, i) => (
-          <span key={i} className={`plate-cell ${cellSpinning[i] ? 'is-spinning' : ''}`}>
-            {c}
+    <div className="plate-wrap" ref={wrapRef} style={{ height: fit.height }}>
+      <div
+        className={`plate ${small ? 'plate-small' : ''} ${zoom ? 'plate-zoom' : ''}`}
+        ref={plateRef}
+        style={{ ...style, '--fit-scale': fit.scale } as React.CSSProperties}
+      >
+        <div className="plate-main">
+          {display.map((c, i) => (
+            <span key={i} className={`plate-cell ${cellSpinning[i] ? 'is-spinning' : ''}`}>
+              {c}
+            </span>
+          ))}
+        </div>
+        <div className="plate-region">
+          <span className={`plate-region-num ${regionSpinning ? 'is-spinning' : ''}`}>
+            {displayRegion}
           </span>
-        ))}
-      </div>
-      <div className="plate-region">
-        <span className={`plate-region-num ${regionSpinning ? 'is-spinning' : ''}`}>
-          {displayRegion}
-        </span>
-        <span className="plate-region-rus">RUS</span>
-        <span className="plate-flag" aria-hidden>
-          <i className="flag-w" />
-          <i className="flag-b" />
-          <i className="flag-r" />
-        </span>
+          <span className="plate-region-rus">RUS</span>
+          <span className="plate-flag" aria-hidden>
+            <i className="flag-w" />
+            <i className="flag-b" />
+            <i className="flag-r" />
+          </span>
+        </div>
+        {cracks.length > 0 && (
+          <svg className="plate-cracks" viewBox="0 0 400 120" preserveAspectRatio="none" aria-hidden>
+            {cracks.map((d, i) => (
+              <path key={i} d={d} className={i === 0 ? 'crack-main' : 'crack-hair'} />
+            ))}
+          </svg>
+        )}
       </div>
     </div>
   );

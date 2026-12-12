@@ -14,11 +14,3 @@ export const RARITY_ICONS: Record<string, string> = {
   epic: '👑',
   legendary: '🌟',
 };
-
-export const BRANCH_ICONS: Record<string, string> = {
-  speed: '⚡',
-  luck: '🍀',
-  autoSpin: '🔄',
-  autoSell: '💰',
-  slots: '🔢',
-};

@@ -6,6 +6,13 @@ export interface TelegramWebApp {
   expand(): void;
   ready(): void;
   disableVerticalSwipes?(): void;
+  BackButton?: {
+    isVisible: boolean;
+    show(): void;
+    hide(): void;
+    onClick(cb: () => void): void;
+    offClick(cb: () => void): void;
+  };
   HapticFeedback?: {
     impactOccurred(style: 'light' | 'medium' | 'heavy' | 'rigid' | 'soft'): void;
     notificationOccurred(type: 'error' | 'success' | 'warning'): void;
@@ -34,6 +41,23 @@ export function haptic(type: 'light' | 'medium' | 'heavy' | 'success' | 'error' 
   } else {
     wa.HapticFeedback.impactOccurred(type);
   }
+}
+
+/** Show Telegram BackButton wired to cb; returns a cleanup fn */
+export function useBackButtonImpl(show: boolean, cb: () => void): () => void {
+  const wa = getWebApp();
+  const bb = wa?.BackButton;
+  if (!bb) return () => {};
+  if (show) {
+    bb.onClick(cb);
+    bb.show();
+    return () => {
+      bb.offClick(cb);
+      bb.hide();
+    };
+  }
+  bb.hide();
+  return () => {};
 }
 
 export function setupTelegram(): void {

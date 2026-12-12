@@ -1,4 +1,4 @@
-export type Rarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';
+export type Rarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'mythic' | 'legendary';
 
 export interface RarityInfo {
   id: Rarity;
@@ -43,24 +43,33 @@ export const RARITIES: Record<Rarity, RarityInfo> = {
   epic: {
     id: 'epic',
     name: 'Эпический',
-    oneIn: 150,
-    weight: 1 / 150,
-    basePrice: 120000,
+    oneIn: 100,
+    weight: 1 / 100,
+    basePrice: 80000,
     color: '#c084fc',
     glowColor: 'rgba(192, 132, 252, 0.7)',
+  },
+  mythic: {
+    id: 'mythic',
+    name: 'Мифический',
+    oneIn: 500,
+    weight: 1 / 500,
+    basePrice: 300000,
+    color: '#f87171',
+    glowColor: 'rgba(248, 113, 113, 0.7)',
   },
   legendary: {
     id: 'legendary',
     name: 'Легендарный',
-    oneIn: 1000,
-    weight: 1 / 1000,
-    basePrice: 800000,
+    oneIn: 2000,
+    weight: 1 / 2000,
+    basePrice: 1000000,
     color: '#fbbf24',
     glowColor: 'rgba(251, 191, 36, 0.8)',
   },
 };
 
-export const RARITY_ORDER: Rarity[] = ['common', 'uncommon', 'rare', 'epic', 'legendary'];
+export const RARITY_ORDER: Rarity[] = ['common', 'uncommon', 'rare', 'epic', 'mythic', 'legendary'];
 
 /** Luck boosts weights of every tier above common: weight *= 1 + luck * LUCK_FACTOR */
 export const LUCK_FACTOR = 0.2;
@@ -82,4 +91,10 @@ export function rollRarity(luck: number, roll: number): Rarity {
     if (x < 0) return RARITY_ORDER[i]!;
   }
   return 'common';
+}
+
+/** Bump rarity up by `tiers`, capped at legendary */
+export function bumpRarity(r: Rarity, tiers = 1): Rarity {
+  const idx = RARITY_ORDER.indexOf(r);
+  return RARITY_ORDER[Math.min(idx + tiers, RARITY_ORDER.length - 1)]!;
 }

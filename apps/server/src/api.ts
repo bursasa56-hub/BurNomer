@@ -10,8 +10,10 @@ import {
 import {
   buyUpgrade,
   collect,
+  getHistory,
   getLeaderboard,
   getState,
+  sellBulk,
   sellPlate,
   setEquip,
   spin,
@@ -110,5 +112,19 @@ export function registerApi(app: FastifyInstance): void {
 
   app.get('/api/leaderboard', async () => {
     return { entries: getLeaderboard() };
+  });
+
+  app.get('/api/history', async (request) => {
+    const user = (request as unknown as { user: UserRow }).user;
+    return { items: getHistory(user) };
+  });
+
+  app.post('/api/plates/sell-bulk', async (request, reply) => {
+    const user = (request as unknown as { user: UserRow }).user;
+    const body = request.body as { ids?: number[] } | null;
+    const ids = Array.isArray(body?.ids) ? body!.ids!.map(Number).filter(Number.isFinite) : [];
+    const result = sellBulk(user, ids);
+    if (!result.ok) return reply.code(400).send({ error: result.error });
+    return result;
   });
 }

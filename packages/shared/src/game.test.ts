@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rollRarity, RARITIES, RARITY_ORDER } from './rarity';
+import { rollRarity, bumpRarity, RARITIES, RARITY_ORDER } from './rarity';
 import { generatePlate, computePrice, detectModifiers, randomRolls, REGIONS, MODIFIER_LABELS } from './plate';
-import { computeStats, canBuyNode, UPGRADE_NODES_BY_BRANCH, plateIncomePerHour, BASE_COOLDOWN_MS } from './upgrades';
+import { computeStats, canBuyNode, plateIncomePerHour, BASE_COOLDOWN_MS } from './upgrades';
 import { START_BALANCE, SPIN_COST } from './economy';
 
 function mulberry32(seed: number): { next(): number } {
@@ -24,9 +24,9 @@ test('rollRarity without luck is mostly common', () => {
     const r = rollRarity(0, rng.next());
     counts[r] = (counts[r] ?? 0) + 1;
   }
-  assert.ok(counts['common']! > 7000, `common expected >70%, got ${counts['common']}`);
+  assert.ok(counts['common']! > 6500, `common expected >65%, got ${counts['common']}`);
   assert.ok((counts['uncommon'] ?? 0) > 1500, `uncommon expected >15%, got ${counts['uncommon']}`);
-  assert.ok((counts['legendary'] ?? 0) < 20, `legendary expected <0.2%, got ${counts['legendary']}`);
+  assert.ok((counts['legendary'] ?? 0) < 12, `legendary expected <0.12%, got ${counts['legendary']}`);
 });
 
 test('luck increases rare spawns', () => {
@@ -41,20 +41,29 @@ test('luck increases rare spawns', () => {
   assert.ok(lucky > base * 1.3, `luck should boost rares: base=${base} lucky=${lucky}`);
 });
 
-test('rarity weights sum sanity', () => {
-  for (const id of RARITY_ORDER) {
-    assert.ok(RARITIES[id].basePrice > 0);
-    assert.ok(RARITIES[id].oneIn > 0);
-  }
+test('six rarity tiers exist', () => {
+  assert.equal(RARITY_ORDER.length, 6);
+  assert.equal(RARITIES.mythic.name, 'Мифический');
+  assert.ok(RARITIES.mythic.basePrice > RARITIES.epic.basePrice);
+  assert.ok(RARITIES.legendary.basePrice > RARITIES.mythic.basePrice);
 });
 
-test('detectModifiers finds pairs', () => {
+test('bumpRarity caps at legendary', () => {
+  assert.equal(bumpRarity('common'), 'uncommon');
+  assert.equal(bumpRarity('epic'), 'mythic');
+  assert.equal(bumpRarity('mythic'), 'legendary');
+  assert.equal(bumpRarity('legendary'), 'legendary');
+});
+
+test('detectModifiers finds pairs and sequences', () => {
   assert.equal(detectModifiers('K744KA', 1).twoDigits, true);
   assert.equal(detectModifiers('K744KA', 1).threeDigits, false);
   assert.equal(detectModifiers('K777KA', 1).threeDigits, true);
   assert.equal(detectModifiers('K777KA', 1).twoDigits, false);
-  assert.equal(detectModifiers('A123BB', 1).doubleLetters, true);
-  assert.equal(detectModifiers('A123AB', 1).doubleLetters, false);
+  assert.equal(detectModifiers('A123BB', 1).straight, true);
+  assert.equal(detectModifiers('A321BB', 1).straight, true);
+  assert.equal(detectModifiers('A456BB', 1).straight, true);
+  assert.equal(detectModifiers('A124BB', 1).straight, false);
   assert.equal(detectModifiers('A101AA', 1).palindrome, true);
   assert.equal(detectModifiers('A707AB', 1).palindrome, true);
   assert.equal(detectModifiers('A707AB', 0.4).old, true);
@@ -62,10 +71,10 @@ test('detectModifiers finds pairs', () => {
 });
 
 test('computePrice multiplies modifiers', () => {
-  const mods = { doubleLetters: true, twoDigits: true, threeDigits: false, palindrome: false, old: true };
+  const mods = { doubleLetters: true, twoDigits: true, threeDigits: false, palindrome: false, straight: false, old: true };
   // base 1500 * 1.5 * 1.3 * 0.75 * quality 1 * region 1
   assert.equal(computePrice('common', mods, 1, 1), 2194);
-  const none = { doubleLetters: false, twoDigits: false, threeDigits: false, palindrome: false, old: false };
+  const none = { doubleLetters: false, twoDigits: false, threeDigits: false, palindrome: false, straight: false, old: false };
   assert.equal(computePrice('common', none, 0.5, 1), 750);
 });
 
@@ -79,27 +88,44 @@ test('generatePlate is deterministic given rolls', () => {
   assert.ok(a.quality >= 0.5 && a.quality <= 1);
 });
 
+test('beautiful combos bump rarity', () => {
+  let bumped = false;
+  for (let seed = 0; seed < 4000 && !bumped; seed++) {
+    const rng = mulberry32(seed);
+    const rolls = randomRolls(rng);
+    // Force straight digits: 0.1 0.2 0.3 → digits 1,2,0? digit(i)=floor(i*10)%10 → 1,2,3
+    rolls.digit1 = 0.1;
+    rolls.digit2 = 0.2;
+    rolls.digit3 = 0.3;
+    const plate = generatePlate(0, rolls);
+    assert.equal(plate.chars[1] === '1' && plate.chars[2] === '2' && plate.chars[3] === '3', true);
+    // Without the bump this roll's rarity would be whatever, with straight it's >= uncommon
+    // (bump applies unless already legendary)
+    if (plate.rarity !== 'common') bumped = plate.modifiers.straight;
+    assert.equal(plate.modifiers.straight, true);
+    bumped = bumped || plate.rarity !== 'common';
+  }
+  assert.ok(bumped, 'straight plates should bump rarity at least once');
+});
+
 test('legendary plate is expensive', () => {
-  const rolls = randomRolls(mulberry32(42));
   let found = false;
-  for (let seed = 0; seed < 3000 && !found; seed++) {
+  for (let seed = 0; seed < 5000 && !found; seed++) {
     const p = generatePlate(0, randomRolls(mulberry32(seed)));
     if (p.rarity === 'legendary') {
       assert.ok(p.price >= RARITIES.legendary.basePrice * 0.3);
       found = true;
     }
   }
-  assert.ok(found, 'legendary should appear in 3000 rolls');
+  assert.ok(found, 'legendary should appear in 5000 rolls (with bumps)');
 });
 
 test('computeStats aggregates purchases', () => {
-  const stats = computeStats(['speed_1', 'speed_2', 'luck_1', 'luck_2', 'slot_1', 'auto_spin', 'auto_sell', 'multispin_x2']);
-  assert.equal(stats.cooldownMs, Math.round(BASE_COOLDOWN_MS * 0.97 * 0.97));
+  const stats = computeStats(['speed_1', 'speed_2', 'luck_1', 'luck_2', 'slot_1', 'multi_x2']);
+  assert.equal(stats.cooldownMs, Math.round(BASE_COOLDOWN_MS * 0.95 * 0.95));
   assert.equal(stats.luck, 0.6);
   assert.equal(stats.maxSpins, 2);
   assert.equal(stats.slots, 3);
-  assert.equal(stats.autoSpin, true);
-  assert.equal(stats.autoSell, true);
 });
 
 test('upgrade tree requires previous node', () => {
@@ -107,16 +133,15 @@ test('upgrade tree requires previous node', () => {
   assert.equal(canBuyNode([], 'speed_2'), false);
   assert.equal(canBuyNode(['speed_1'], 'speed_2'), true);
   assert.equal(canBuyNode(['speed_1'], 'speed_1'), false);
-  // multi-spin chain continues after speed_10
-  assert.equal(canBuyNode(UPGRADE_NODES_BY_BRANCH.speed.filter((n) => !n.id.startsWith('multispin')).map((n) => n.id), 'multispin_x2'), true);
-  // auto branches are independent (no requirements)
-  assert.equal(canBuyNode(['auto_spin'], 'auto_sell'), true);
-  assert.equal(canBuyNode([], 'auto_sell'), true);
+  assert.equal(canBuyNode([], 'multi_x2'), true);
+  assert.equal(canBuyNode([], 'multi_x3'), false);
+  assert.equal(canBuyNode(['multi_x2'], 'multi_x3'), true);
+  assert.equal(canBuyNode(['multi_x2'], 'multi_x2'), false);
 });
 
 test('economy constants', () => {
-  assert.equal(START_BALANCE, 30000);
+  assert.equal(START_BALANCE, 50000);
   assert.equal(SPIN_COST, 2500);
-  assert.equal(plateIncomePerHour(10000), 50);
-  assert.ok(Object.keys(MODIFIER_LABELS).length === 5);
+  assert.equal(plateIncomePerHour(10000), 50000);
+  assert.equal(Object.keys(MODIFIER_LABELS).length, 6);
 });

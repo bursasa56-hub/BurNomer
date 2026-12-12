@@ -5,8 +5,12 @@ import type { GameState } from '@burnomer/shared';
 interface Store {
   state: GameState | null;
   error: string | null;
+  /** Ids of plates sold anywhere in the app (generator cards react to it) */
+  soldPlateIds: ReadonlySet<number>;
+  markPlatesSold(ids: number[]): void;
   setError(msg: string | null): void;
   refresh(): Promise<void>;
+  retry(): Promise<void>;
 }
 
 const StoreContext = createContext<Store | null>(null);
@@ -14,6 +18,21 @@ const StoreContext = createContext<Store | null>(null);
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<GameState | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [soldPlateIds, setSoldPlateIds] = useState<ReadonlySet<number>>(new Set());
+
+  const markPlatesSold = (ids: number[]) => {
+    setSoldPlateIds((prev) => {
+      const next = new Set(prev);
+      let changed = false;
+      for (const id of ids) {
+        if (!next.has(id)) {
+          next.add(id);
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  };
 
   const refresh = async () => {
     try {
@@ -23,14 +42,26 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const retry = async () => {
+    setError(null);
+    try {
+      await authenticate();
+      await refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Не удалось подключиться');
+    }
+  };
+
   useEffect(() => {
-    authenticate()
-      .then(refresh)
-      .catch(() => setError('Не удалось авторизоваться'));
+    void retry();
   }, []);
 
   return (
-    <StoreContext.Provider value={{ state, error, setError, refresh }}>{children}</StoreContext.Provider>
+    <StoreContext.Provider
+      value={{ state, error, soldPlateIds, markPlatesSold, setError, refresh, retry }}
+    >
+      {children}
+    </StoreContext.Provider>
   );
 }
 
