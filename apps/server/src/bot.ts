@@ -3,6 +3,17 @@ import { SHOP_ITEMS, type ShopItemId } from '@burnomer/shared';
 import { config } from './config.js';
 import { db } from './db/index.js';
 import { grantItem } from './game.js';
+import { creditSeasonItem } from './season.js';
+
+function appKeyboardBody() {
+  return config.webappUrl.startsWith('https://')
+    ? {
+        reply_markup: {
+          inline_keyboard: [[{ text: '🎰 Открыть BurNomer', web_app: { url: config.webappUrl } }]],
+        },
+      }
+    : {};
+}
 
 export function createBot(): Bot | null {
   if (!config.botToken) return null;
@@ -55,6 +66,21 @@ export function createBot(): Bot | null {
   bot.on('message:successful_payment', async (ctx) => {
     const payment = ctx.message.successful_payment;
     const [kind, itemId, tgId] = payment.invoice_payload.split(':');
+    if (kind === 'season') {
+      const item = SHOP_ITEMS[itemId as ShopItemId];
+      if (!item) return;
+      const tgIdFinal = ctx.from?.id ?? Number(tgId);
+      const row = db.prepare('SELECT id FROM users WHERE tg_id = ?').get(tgIdFinal) as
+        | { id: number }
+        | undefined;
+      if (!row) return;
+      const credited = creditSeasonItem(row.id, item.id);
+      const where = credited === 'season' ? 'сезонный инвентарь' : 'основной инвентарь (сезон уже завершился)';
+      await ctx
+        .reply(`✅ «${item.name}» куплен за ${payment.total_amount}⭐ — зачислено в ${where}!`, appKeyboardBody())
+        .catch(() => {});
+      return;
+    }
     if (kind !== 'item') return;
     const item = SHOP_ITEMS[itemId as ShopItemId];
     if (!item) return;
@@ -66,17 +92,10 @@ export function createBot(): Bot | null {
       | undefined;
     if (!row) return;
     grantItem(row.id, item.id);
-    const appKeyboard = config.webappUrl.startsWith('https://')
-      ? {
-          reply_markup: {
-            inline_keyboard: [[{ text: '🎰 Открыть BurNomer', web_app: { url: config.webappUrl } }]],
-          },
-        }
-      : {};
     await ctx
       .reply(
         `✅ «${item.name}» куплен за ${item.priceStars}⭐ и добавлен в инвентарь! Активируй его в разделе «Магазин».`,
-        appKeyboard,
+        appKeyboardBody(),
       )
       .catch(() => {});
   });
