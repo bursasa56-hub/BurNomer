@@ -169,3 +169,103 @@ export interface BroadcastScheduleInfo {
   timeHm: string;
   enabled: boolean;
 }
+
+// ---------- Season mode ----------
+
+export type SeasonTier = 1 | 2 | 3;
+
+export interface SeasonPrizeInfo {
+  tier: SeasonTier;
+  giftName: string | null;
+  giftDetails: string | null;
+}
+
+export interface SeasonInfo {
+  id: number;
+  name: string;
+  status: 'active' | 'finished';
+  endsAt: number;
+  finishedAt: number | null;
+  /** Exactly 3 entries, tiers 1..3, in order */
+  prizes: SeasonPrizeInfo[];
+}
+
+export interface SeasonGameState extends GameState {
+  season: SeasonInfo;
+}
+
+export interface SeasonPublicInfo {
+  season: SeasonInfo | null;
+}
+
+export interface SeasonLeaderboardEntry {
+  rank: number;
+  userId: number;
+  username: string;
+  balance: number;
+  prizeGiftName: string | null;
+}
+
+export type SeasonGiftStatus = 'in_warehouse' | 'assigned' | 'sent' | 'failed';
+
+export interface SeasonGiftInfo {
+  id: number;
+  giftId: string;
+  name: string;
+  details: string | null;
+  status: SeasonGiftStatus;
+  tier: SeasonTier | null;
+  seasonId: number | null;
+  sentToUsername: string | null;
+  sentAt: number | null;
+  failReason: string | null;
+}
+
+export interface SeasonAdminState {
+  season: {
+    id: number;
+    name: string;
+    status: 'active' | 'finished';
+    durationDays: number;
+    startsAt: number;
+    endsAt: number;
+    finishedAt: number | null;
+  } | null;
+  participants: number;
+  gifts: SeasonGiftInfo[];
+  /** season_gifts.id per tier, null = no prize */
+  prizes: [number | null, number | null, number | null];
+}
+
+export interface SeasonWinnerRow {
+  place: number;
+  userId: number;
+  username: string;
+  balance: number;
+  giftName: string | null;
+  giftSentAt: number | null;
+}
+
+export interface SeasonHistoryEntry {
+  id: number;
+  name: string;
+  status: 'active' | 'finished';
+  endsAt: number;
+  finishedAt: number | null;
+  top: SeasonWinnerRow[];
+}
+
+export interface SeasonSuspiciousAccount {
+  flagId: number;
+  userId: number;
+  username: string | null;
+  reason: string;
+  spins: number;
+  flaggedAt: number;
+}
+
+export interface SeasonGiftAddInput {
+  giftId: string;
+  name: string;
+  details?: string;
+}
