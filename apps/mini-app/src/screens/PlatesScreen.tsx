@@ -482,8 +482,8 @@ export function PlatesScreen() {
                 {selectMode && <div className={`select-check ${isSel ? 'on' : ''}`}>{isSel ? '✓' : ''}</div>}
                 <div className="inventory-card-head">
                   <span className="rarity-dot" style={{ background: meta.color }} />
-                  <span className="inventory-quality" title={meta.name}>
-                    Качество ×{p.quality.toFixed(2)}
+                  <span className="inventory-rarity" title={meta.name}>
+                    {meta.name}
                   </span>
                   <span className="inventory-price">{formatMoney(p.price)}</span>
                 </div>
@@ -495,11 +495,12 @@ export function PlatesScreen() {
                   small
                 />
                 <div className="inventory-card-foot">
-                  <span>{new Date(p.createdAt).toLocaleDateString('ru-RU')}</span>
+                  <span className="inventory-quality">Качество ×{p.quality.toFixed(2)}</span>
                   <span className={p.equipped ? 'status-slot' : 'status-inv'}>
                     {p.equipped ? 'В слоте' : 'Инвентарь'}
                   </span>
                 </div>
+                <div className="inventory-card-date">{new Date(p.createdAt).toLocaleDateString('ru-RU')}</div>
               </div>
             );
           })}

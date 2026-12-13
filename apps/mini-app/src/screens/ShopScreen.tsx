@@ -26,10 +26,10 @@ export function itemBigIcon(item: ShopItem, size = 22) {
 
 /** Catalog grouped into visual sections */
 const SHOP_SECTIONS: Array<{ title: string; ids: ShopItemId[] }> = [
-  { title: 'рџЌЂ Р—Р•Р›Р¬РЇ РЈР”РђР§Р', ids: ['luck_x2', 'luck_x5', 'luck_x10'] },
-  { title: 'вљЎ РЎРљРћР РћРЎРўР¬', ids: ['speed_5', 'speed_10', 'speed_15'] },
-  { title: 'рџ’° Р”Р•РќР¬Р“Р Г—2', ids: ['money_5', 'money_10', 'money_15'] },
-  { title: 'рџЋЇ Р“РђР РђРќРўРРЇ Р Р•Р”РљРћРЎРўР', ids: ['guarantee_epic', 'guarantee_mythic'] },
+  { title: '🍀 ЗЕЛЬЯ УДАЧИ', ids: ['luck_x2', 'luck_x5', 'luck_x10'] },
+  { title: '⚡ СКОРОСТЬ', ids: ['speed_5', 'speed_10', 'speed_15'] },
+  { title: '💰 ДЕНЬГИ ×2', ids: ['money_5', 'money_10', 'money_15'] },
+  { title: '🎯 ГАРАНТИЯ РЕДКОСТИ', ids: ['guarantee_epic', 'guarantee_mythic'] },
 ];
 
 export function BuffChip({ itemId, expiresAt, now }: { itemId: ShopItemId; expiresAt: number | null; now: number }) {
@@ -39,11 +39,11 @@ export function BuffChip({ itemId, expiresAt, now }: { itemId: ShopItemId; expir
       <span className="buff-chip-icon">{itemBigIcon(item, 14)}</span>
       <span className="buff-chip-label">
         {item.category === 'guarantee' ? (
-          <>Р“РђР РђРќРў В· {item.id === 'guarantee_epic' ? 'Р­РџРРљ' : 'РњРР¤РРљ'}</>
+          <>ГАРАНТ · {item.id === 'guarantee_epic' ? 'ЭПИК' : 'МИФИК'}</>
         ) : (
           <>
-            {item.category === 'luck' ? `РЈР”РђР§Рђ Г—${item.value}` : item.category === 'speed' ? 'Р‘Р«РЎРўР Рћ' : `Р”Р•РќР¬Р“Р Г—${item.value}`}
-            {' В· '}
+            {item.category === 'luck' ? `УДАЧА ×${item.value}` : item.category === 'speed' ? 'БЫСТРО' : `ДЕНЬГИ ×${item.value}`}
+            {' · '}
             {expiresAt !== null && <b>{formatRemaining(expiresAt - now)}</b>}
           </>
         )}
@@ -99,15 +99,15 @@ export function ShopScreen() {
 
   return (
     <div className="screen shop-screen">
-      <div className="screen-title">РњРђР“РђР—РРќ</div>
-      <div className="screen-sub">Р‘Р°С„С„С‹ Р·Р° Р·РІС‘Р·РґС‹ Telegram. РљСѓРїР»РµРЅРЅС‹Рµ Р±Р°С„С„С‹ Р¶РґСѓС‚ Р°РєС‚РёРІР°С†РёРё РІ РёРЅРІРµРЅС‚Р°СЂРµ.</div>
+      <div className="screen-title">МАГАЗИН</div>
+      <div className="screen-sub">Баффы за звёзды Telegram. Купленные баффы ждут активации в инвентаре.</div>
 
       <div className="shop-scroll">
       <div className="buff-chips">
         {running.length > 0 ? (
           running.map((b) => <BuffChip key={b.category} itemId={b.itemId} expiresAt={b.expiresAt} now={now} />)
         ) : (
-          <span className="buff-chips-empty">РќРµС‚ Р°РєС‚РёРІРЅС‹С… Р±Р°С„С„РѕРІ</span>
+          <span className="buff-chips-empty">Нет активных баффов</span>
         )}
       </div>
 
@@ -148,7 +148,7 @@ export function ShopScreen() {
         </div>
       ))}
       {state.devMode && (
-        <div className="shop-dev-hint">DEV-СЂРµР¶РёРј: РїРѕРєСѓРїРєРё РІС‹РґР°СЋС‚СЃСЏ Р±РµР· РѕРїР»Р°С‚С‹ Р·РІС‘Р·РґР°РјРё.</div>
+        <div className="shop-dev-hint">DEV-режим: покупки выдаются без оплаты звёздами.</div>
       )}
       </div>
     </div>
