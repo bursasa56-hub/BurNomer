@@ -27,7 +27,7 @@ import {
 } from './game.js';
 import { buyListing, cancelListing, getPlayerProfile, getMarket, listPlate } from './market.js';
 import { getBot } from './notify.js';
-import { adminStats, createPromo, listPromos, redeemPromo } from './promo.js';
+import { adminStats, createPromo, deletePromo, listPromos, redeemPromo } from './promo.js';
 import { config } from './config.js';
 import type { AdminPromoCreateInput } from '@burnomer/shared';
 
@@ -274,6 +274,13 @@ export function registerApi(app: FastifyInstance): void {
     const result = createPromo(user.id, body ?? { kind: 'money', amount: 0 });
     if (!result.ok) return reply.code(400).send({ error: result.error });
     return result.promo;
+  });
+
+  app.delete('/api/admin/promos/:id', async (request, reply) => {
+    const id = Number((request.params as { id: string }).id);
+    const result = deletePromo(id);
+    if (!result.ok) return reply.code(400).send({ error: result.error });
+    return result;
   });
 
   app.get('/api/admin/find-user', async (request, reply) => {

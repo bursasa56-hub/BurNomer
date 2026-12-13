@@ -4,6 +4,7 @@ import {
   SHOP_ITEMS,
   formatMoney,
   type AdminPlayerPreview,
+  type AdminPromoCreateInput,
   type AdminResetResult,
   type AdminStats,
   type PromoCodeInfo,
@@ -33,6 +34,11 @@ export function AdminScreen() {
   const [customCode, setCustomCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [created, setCreated] = useState<PromoCodeInfo | null>(null);
+  /** Filled promo waiting for the create confirmation */
+  const [pendingCreate, setPendingCreate] = useState<AdminPromoCreateInput | null>(null);
+  /** Promo row with the delete button pressed, waiting for confirmation */
+  const [deleteCandidate, setDeleteCandidate] = useState<PromoCodeInfo | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
 
   // Reset player progress flow: username → preview → confirm
   const [resetUsername, setResetUsername] = useState('');
@@ -55,29 +61,6 @@ export function AdminScreen() {
     void load();
   }, [load]);
 
-  const create = async () => {
-    if (busy) return;
-    setBusy(true);
-    setCreated(null);
-    try {
-      const promo = await api.adminCreatePromo({
-        kind,
-        itemId: kind === 'item' ? itemId : null,
-        amount: kind === 'money' ? Number(amount) : Number(qty),
-        maxUses: Number(maxUses) || 1,
-        code: customCode.trim() || undefined,
-      });
-      haptic('success');
-      setCreated(promo);
-      setCustomCode('');
-      await load();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Ошибка создания');
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const copyCode = async (code: string) => {
     try {
       await navigator.clipboard.writeText(code);
@@ -89,6 +72,62 @@ export function AdminScreen() {
   };
 
   const num = (v: string) => Number(v);
+
+  /** Validate the form and open the create-confirmation modal */
+  const requestCreate = () => {
+    if (busy) return;
+    if (kind === 'money' && (!Number.isFinite(num(amount)) || num(amount) < 1)) {
+      setError('Укажите сумму от 1 ₽');
+      return;
+    }
+    setCreated(null);
+    setPendingCreate({
+      kind,
+      itemId: kind === 'item' ? itemId : null,
+      amount: kind === 'money' ? num(amount) : Math.max(1, num(qty) || 1),
+      maxUses: Math.max(1, num(maxUses) || 1),
+      code: customCode.trim() || undefined,
+    });
+  };
+
+  const confirmCreate = async () => {
+    if (!pendingCreate || busy) return;
+    setBusy(true);
+    try {
+      const promo = await api.adminCreatePromo(pendingCreate);
+      haptic('success');
+      setCreated(promo);
+      setPendingCreate(null);
+      setCustomCode('');
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Ошибка создания');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteCandidate || deleteBusy) return;
+    setDeleteBusy(true);
+    try {
+      await api.adminDeletePromo(deleteCandidate.id);
+      haptic('success');
+      setDeleteCandidate(null);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Ошибка удаления');
+    } finally {
+      setDeleteBusy(false);
+    }
+  };
+
+  /** Human summary of a promo input for the confirmation modal */
+  const describePromoInput = (input: AdminPromoCreateInput): string => {
+    if (input.kind === 'money') return `Деньги · ${formatMoney(input.amount ?? 0)}`;
+    const item = input.itemId ? SHOP_ITEMS[input.itemId] : undefined;
+    return `Предмет · ${item ? item.name : '?'}${(input.amount ?? 1) > 1 ? ` ×${input.amount}` : ''}`;
+  };
 
   const findResetPlayer = async () => {
     const username = resetUsername.trim();
@@ -241,7 +280,7 @@ export function AdminScreen() {
         <button
           className={`btn btn-primary btn-daily-claim ${busy ? 'is-loading' : ''}`}
           disabled={busy || (kind === 'money' && (!Number.isFinite(num(amount)) || num(amount) < 1))}
-          onClick={() => void create()}
+          onClick={requestCreate}
         >
           СОЗДАТЬ
         </button>
@@ -332,8 +371,84 @@ export function AdminScreen() {
               <span className={`admin-promo-uses ${p.uses >= p.maxUses ? 'is-exhausted' : ''}`}>
                 {p.uses}/{p.maxUses}
               </span>
+              <button
+                className="admin-promo-del"
+                title="Удалить промокод"
+                onClick={() => setDeleteCandidate(p)}
+              >
+                <IconClose size={12} />
+              </button>
             </div>
           ))}
+        </div>
+      )}
+
+      {pendingCreate && (
+        <div className="modal-backdrop" onClick={() => !busy && setPendingCreate(null)}>
+          <div className="modal card" onClick={(e) => e.stopPropagation()}>
+            <button className="modal-close" onClick={() => !busy && setPendingCreate(null)}>
+              <IconClose size={14} />
+            </button>
+            <div className="modal-head">СОЗДАТЬ ПРОМОКОД?</div>
+            <div className="admin-reset-preview">
+              <span>
+                Награда: <b>{describePromoInput(pendingCreate)}</b>
+              </span>
+              <span>
+                Активаций: <b>{pendingCreate.maxUses}</b>
+              </span>
+              <span>
+                Код: <b>{pendingCreate.code ?? 'случайный'}</b>
+              </span>
+            </div>
+            <div className="card-actions">
+              <button
+                className={`btn btn-primary ${busy ? 'is-loading' : ''}`}
+                disabled={busy}
+                onClick={() => void confirmCreate()}
+              >
+                СОЗДАТЬ
+              </button>
+              <button className="btn btn-keep" disabled={busy} onClick={() => setPendingCreate(null)}>
+                ОТМЕНА
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {deleteCandidate && (
+        <div className="modal-backdrop" onClick={() => !deleteBusy && setDeleteCandidate(null)}>
+          <div className="modal card" onClick={(e) => e.stopPropagation()}>
+            <button className="modal-close" onClick={() => !deleteBusy && setDeleteCandidate(null)}>
+              <IconClose size={14} />
+            </button>
+            <div className="modal-head">УДАЛИТЬ ПРОМОКОД?</div>
+            <div className="admin-reset-preview">
+              <span>
+                Код: <b>{deleteCandidate.code}</b>
+              </span>
+              <span>
+                Награда: <b>{promoTitle(deleteCandidate)}</b>
+              </span>
+              <span>
+                Использований: <b>{deleteCandidate.uses}</b> из {deleteCandidate.maxUses}
+              </span>
+              <span>Промокод будет удалён навсегда — активировать его станет нельзя.</span>
+            </div>
+            <div className="card-actions">
+              <button
+                className={`btn admin-reset-btn ${deleteBusy ? 'is-loading' : ''}`}
+                disabled={deleteBusy}
+                onClick={() => void confirmDelete()}
+              >
+                УДАЛИТЬ
+              </button>
+              <button className="btn btn-keep" disabled={deleteBusy} onClick={() => setDeleteCandidate(null)}>
+                ОТМЕНА
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

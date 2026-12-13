@@ -85,6 +85,13 @@ export function listPromos(): PromoCodeInfo[] {
   return rows.map((r) => promoToInfo(r, r.uses));
 }
 
+export function deletePromo(id: number): { ok: true } | { ok: false; error: string } {
+  const res = db.prepare('DELETE FROM promo_codes WHERE id = ?').run(id);
+  if (res.changes === 0) return { ok: false, error: 'Промокод не найден' };
+  // redemption history cascades away (promo_redeems.code_id ON DELETE CASCADE)
+  return { ok: true };
+}
+
 export function redeemPromo(
   user: UserRow,
   rawCode: string,

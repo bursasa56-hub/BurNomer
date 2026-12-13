@@ -17,6 +17,7 @@ import type {
   SpinResult,
 } from '@burnomer/shared';
 
+
 const TOKEN_KEY = 'burnomer_token';
 
 let token: string | null = sessionStorage.getItem(TOKEN_KEY);
@@ -104,6 +105,8 @@ export const api = {
   adminPromos: () => request<{ promos: PromoCodeInfo[] }>('/api/admin/promos'),
   adminCreatePromo: (input: AdminPromoCreateInput) =>
     request<PromoCodeInfo>('/api/admin/promos', 'POST', input),
+  adminDeletePromo: (id: number) =>
+    request<{ ok: boolean }>(`/api/admin/promos/${id}`, 'DELETE'),
   adminFindUser: (username: string) =>
     request<AdminPlayerPreview>(`/api/admin/find-user?username=${encodeURIComponent(username)}`),
   adminResetAccount: (username: string) =>
