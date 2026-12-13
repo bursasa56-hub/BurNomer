@@ -25,13 +25,7 @@ interface ResultCard {
   sold: boolean;
 }
 
-export function GeneratorScreen({
-  onOpenRewards,
-  onOpenUpgrades,
-}: {
-  onOpenRewards(): void;
-  onOpenUpgrades(): void;
-}) {
+export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
   const { state, setError, refresh, soldPlateIds, markPlatesSold } = useStore();
   const [results, setResults] = useState<ResultCard[]>([]);
   const [spinning, setSpinning] = useState(false);
@@ -349,14 +343,13 @@ export function GeneratorScreen({
         )}
       </div>
 
-      <button className="generator-tips" onClick={onOpenUpgrades}>
+      <div className="generator-tips">
         <span className="generator-tips-title">КАК ПРОКАЧИВАТЬСЯ</span>
         <span className="generator-tips-item">Скорость — крутка быстрее, вплоть до 2,5 с</span>
         <span className="generator-tips-item">Удача — выше качество и цена выбитых номеров</span>
         <span className="generator-tips-item">Мультипрокрутка — до 4 номеров за одну крутку</span>
         <span className="generator-tips-item">Слоты — больше номеров приносят пассивный доход</span>
-        <span className="generator-tips-go">Профиль → Прокачка</span>
-      </button>
+      </div>
     </div>
   );
 }

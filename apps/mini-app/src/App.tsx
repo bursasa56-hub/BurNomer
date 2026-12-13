@@ -185,10 +185,6 @@ function Shell() {
                   setTab('profile');
                   setProfileSection('rewards');
                 }}
-                onOpenUpgrades={() => {
-                  setTab('profile');
-                  setProfileSection('upgrades');
-                }}
               />
             </div>
             {tab === 'plates' && <PlatesScreen />}
