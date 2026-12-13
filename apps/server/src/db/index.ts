@@ -112,6 +112,124 @@ CREATE TABLE IF NOT EXISTS broadcast_schedule (
   last_sent_date TEXT
 );
 
+CREATE TABLE IF NOT EXISTS seasons (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'active',
+  duration_days INTEGER NOT NULL,
+  starts_at INTEGER NOT NULL,
+  ends_at INTEGER NOT NULL,
+  finished_at INTEGER,
+  reminder_sent INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS season_users (
+  season_id INTEGER NOT NULL REFERENCES seasons(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  balance INTEGER NOT NULL DEFAULT 75000,
+  total_sold INTEGER NOT NULL DEFAULT 0,
+  last_collect_at INTEGER NOT NULL,
+  last_spin_at INTEGER,
+  balance_updated_at INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (season_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS season_plates (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  season_id INTEGER NOT NULL REFERENCES seasons(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  chars TEXT NOT NULL,
+  region TEXT NOT NULL,
+  rarity TEXT NOT NULL,
+  quality REAL NOT NULL,
+  price INTEGER NOT NULL,
+  equipped INTEGER NOT NULL DEFAULT 0,
+  equipped_at INTEGER,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS season_spins (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  season_id INTEGER NOT NULL REFERENCES seasons(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  chars TEXT NOT NULL,
+  region TEXT NOT NULL,
+  rarity TEXT NOT NULL,
+  price INTEGER NOT NULL,
+  spent INTEGER NOT NULL,
+  outcome TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS season_upgrades (
+  season_id INTEGER NOT NULL REFERENCES seasons(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  node_id TEXT NOT NULL,
+  PRIMARY KEY (season_id, user_id, node_id)
+);
+
+CREATE TABLE IF NOT EXISTS season_items (
+  season_id INTEGER NOT NULL REFERENCES seasons(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  item_id TEXT NOT NULL,
+  qty INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (season_id, user_id, item_id)
+);
+
+CREATE TABLE IF NOT EXISTS season_buffs (
+  season_id INTEGER NOT NULL REFERENCES seasons(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  category TEXT NOT NULL,
+  item_id TEXT NOT NULL,
+  value REAL NOT NULL,
+  expires_at INTEGER,
+  started_at INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (season_id, user_id, category)
+);
+
+CREATE TABLE IF NOT EXISTS season_gifts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  gift_id TEXT UNIQUE NOT NULL,
+  name TEXT NOT NULL,
+  details TEXT,
+  status TEXT NOT NULL DEFAULT 'in_warehouse',
+  tier INTEGER,
+  season_id INTEGER,
+  sent_to_user_id INTEGER,
+  sent_at INTEGER,
+  fail_reason TEXT,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS season_winners (
+  season_id INTEGER NOT NULL REFERENCES seasons(id) ON DELETE CASCADE,
+  place INTEGER NOT NULL,
+  user_id INTEGER NOT NULL,
+  tg_id INTEGER NOT NULL,
+  username TEXT,
+  balance INTEGER NOT NULL,
+  balance_updated_at INTEGER NOT NULL,
+  gift_id TEXT,
+  gift_sent_at INTEGER,
+  PRIMARY KEY (season_id, place)
+);
+
+CREATE TABLE IF NOT EXISTS season_flags (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  season_id INTEGER NOT NULL REFERENCES seasons(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  reason TEXT NOT NULL,
+  spins INTEGER NOT NULL,
+  resolved INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_season_plates_user ON season_plates(season_id, user_id);
+CREATE INDEX IF NOT EXISTS idx_season_spins_user ON season_spins(season_id, user_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_season_gifts_status ON season_gifts(status);
+
 CREATE INDEX IF NOT EXISTS idx_plates_user ON plates(user_id);
 CREATE INDEX IF NOT EXISTS idx_spins_user ON spins(user_id);
 CREATE INDEX IF NOT EXISTS idx_listings_status ON market_listings(status, created_at);
@@ -238,4 +356,60 @@ export interface ScheduleRow {
   time_hm: string;
   enabled: number;
   last_sent_date: string | null;
+}
+
+export interface SeasonRow {
+  id: number;
+  name: string;
+  status: 'active' | 'finished';
+  duration_days: number;
+  starts_at: number;
+  ends_at: number;
+  finished_at: number | null;
+  reminder_sent: number;
+  created_at: number;
+}
+
+/** Structurally compatible with UserRow (same core fields) + season extras.
+ *  `id` = users.id; daily_* fields are placeholders (no dailies in season) */
+export interface SeasonUserRow extends UserRow {
+  balance_updated_at: number;
+}
+
+export interface SeasonGiftRow {
+  id: number;
+  gift_id: string;
+  name: string;
+  details: string | null;
+  status: SeasonGiftRowStatus;
+  tier: number | null;
+  season_id: number | null;
+  sent_to_user_id: number | null;
+  sent_at: number | null;
+  fail_reason: string | null;
+  created_at: number;
+}
+
+type SeasonGiftRowStatus = 'in_warehouse' | 'assigned' | 'sent' | 'failed';
+
+export interface SeasonWinnerDBRow {
+  season_id: number;
+  place: number;
+  user_id: number;
+  tg_id: number;
+  username: string | null;
+  balance: number;
+  balance_updated_at: number;
+  gift_id: string | null;
+  gift_sent_at: number | null;
+}
+
+export interface SeasonFlagRow {
+  id: number;
+  season_id: number;
+  user_id: number;
+  reason: string;
+  spins: number;
+  resolved: number;
+  created_at: number;
 }
