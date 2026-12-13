@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { PLATE_LETTERS, RARITIES, toCyrillic, type Rarity } from '@burnomer/shared';
+import { playSound } from '../sounds';
 import { haptic } from '../telegram';
 
 const DIGITS = '0123456789';
@@ -174,8 +175,13 @@ export function PlateView({ chars, region, rarity, reel, reelDuration = 2600, re
       const regionSpin = now < regionStop;
 
       for (let i = 0; i < spinningCells.length; i++) {
-        if (now >= stopAt[i]! && now - (stopAt[i]! - 16) <= 16) haptic('light');
+        if (now >= stopAt[i]! && now - (stopAt[i]! - 16) <= 16) {
+          haptic('light');
+          // a tick per landed symbol — spread across the whole cooldown
+          playSound('click', 0.5);
+        }
       }
+      if (!regionSpin && now - (regionStop - 16) <= 16) playSound('click', 0.5);
 
       if (spinningCells.some(Boolean) || regionSpin) {
         setDisplay((prev) =>

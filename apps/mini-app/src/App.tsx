@@ -49,9 +49,8 @@ function useAnimatedNumber(target: number, duration = 650): number {
   return display;
 }
 
-function Header() {
+function Header({ onOpenProfile }: { onOpenProfile(): void }) {
   const { state, stateAt } = useStore();
-  const [showStats, setShowStats] = useState(false);
   const [pulse, setPulse] = useState<'up' | 'down' | null>(null);
   const balanceRef = useRef<number | null>(null);
   const balance = useAnimatedNumber(state?.user.balance ?? 0);
@@ -83,7 +82,7 @@ function Header() {
 
   return (
     <header className="app-header">
-      <button className="user-block" onClick={() => setShowStats(true)}>
+      <button className="user-block" onClick={onOpenProfile}>
         <div className="avatar">{initial}</div>
         <div className="user-meta">
           <span className="user-name">{name}</span>
@@ -97,47 +96,6 @@ function Header() {
           {pendingLive >= 1 && <span className="pending">+{formatMoney(pendingLive)}</span>}
         </div>
       </div>
-      {showStats && (
-        <div className="modal-backdrop" onClick={() => setShowStats(false)}>
-          <div className="modal card" onClick={(e) => e.stopPropagation()}>
-            <button className="modal-close" onClick={() => setShowStats(false)}>
-              <IconClose size={14} />
-            </button>
-            <div className="modal-head">СТАТИСТИКА</div>
-            <div className="detail-rows">
-              <div className="detail-row">
-                <span>Уровень</span>
-                <b>{user.level}</b>
-              </div>
-              <div className="detail-row">
-                <span>Всего круток</span>
-                <b>{user.spins}</b>
-              </div>
-              <div className="detail-row">
-                <span>Всего продано на</span>
-                <b>{formatMoney(user.totalSold)}</b>
-              </div>
-              <div className="detail-row">
-                <span>Номеров в коллекции</span>
-                <b>{state.inventory.length + state.equipped.length}</b>
-              </div>
-              <div className="detail-row">
-                <span>Кулдаун</span>
-                <b>{(user.stats.cooldownMs / 1000).toFixed(1)} с</b>
-              </div>
-              <div className="detail-row">
-                <span>Удача</span>
-                <b>+{user.stats.luck.toFixed(1)}</b>
-              </div>
-              <div className="detail-row">
-                <span>Слоты</span>
-                <b>{user.stats.slots}</b>
-              </div>
-            </div>
-            <div className="progress-hint">Следующий уровень: {user.spins % 50}/50 круток</div>
-          </div>
-        </div>
-      )}
     </header>
   );
 }
@@ -165,7 +123,10 @@ function Shell() {
 
   return (
     <div className="app">
-      <Header />
+      <Header onOpenProfile={() => {
+        setTab('profile');
+        setProfileSection('overview');
+      }} />
       <main className="app-main">
         {!state ? (
           <div className="loading">
