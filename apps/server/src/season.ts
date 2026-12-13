@@ -84,6 +84,7 @@ export function seasonStore(seasonId: number): GameStore {
       if (p.totalSoldDelta !== undefined) { sets.push('total_sold = total_sold + ?'); vals.push(p.totalSoldDelta); }
       if (p.lastSpinAt !== undefined) { sets.push('last_spin_at = ?'); vals.push(p.lastSpinAt); }
       if (p.lastCollectAt !== undefined) { sets.push('last_collect_at = ?'); vals.push(p.lastCollectAt); }
+      if (p.lastFreeSpinAt !== undefined) { sets.push('last_free_spin_at = ?'); vals.push(p.lastFreeSpinAt); }
       if (sets.length === 0) return;
       if (p.balance !== undefined || p.balanceDelta !== undefined) {
         sets.push('balance_updated_at = ?');
