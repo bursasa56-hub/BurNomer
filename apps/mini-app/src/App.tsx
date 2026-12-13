@@ -139,35 +139,37 @@ function Header({ onOpenProfile }: { onOpenProfile(): void }) {
   const endsAt = (state as SeasonGameState | null)?.season?.endsAt;
 
   return (
-    <header className="app-header">
-      <button className="user-block" onClick={onOpenProfile}>
-        <div className="avatar">{initial}</div>
-        <div className="user-meta">
-          <span className="user-name">{name}</span>
-          <span className="user-level">УРОВЕНЬ {user.level}</span>
-        </div>
-      </button>
-      <div className="header-right">
-        {mode === 'season' && endsAt != null && seasonStatus !== 'finished' && (
-          <div className="season-timer">⏳ До итогов: {formatTimeLeft(endsAt - now)}</div>
-        )}
-        <div className={`balance-pill ${pulse ? `pulse-${pulse}` : ''}`}>
-          <IconCoin size={16} className="balance-coin" />
-          <b>{formatMoney(balance)}</b>
-          {pendingLive >= 1 && <span className="pending">+{formatMoney(pendingLive)}</span>}
-        </div>
-        {showSeasonUi && (
-          <div className="mode-switch">
-            <button className={mode === 'main' ? 'active' : ''} onClick={() => void setMode('main')}>
-              Обычный
-            </button>
-            <button className={mode === 'season' ? 'active' : ''} onClick={() => void setMode('season')}>
-              Розыгрыш
-            </button>
+    <>
+      <header className="app-header">
+        <button className="user-block" onClick={onOpenProfile}>
+          <div className="avatar">{initial}</div>
+          <div className="user-meta">
+            <span className="user-name">{name}</span>
+            <span className="user-level">УРОВЕНЬ {user.level}</span>
           </div>
-        )}
-      </div>
-    </header>
+        </button>
+        <div className="header-right">
+          <div className={`balance-pill ${pulse ? `pulse-${pulse}` : ''}`}>
+            <IconCoin size={16} className="balance-coin" />
+            <b>{formatMoney(balance)}</b>
+            {pendingLive >= 1 && <span className="pending">+{formatMoney(pendingLive)}</span>}
+          </div>
+          {showSeasonUi && (
+            <div className="mode-switch">
+              <button className={mode === 'main' ? 'active' : ''} onClick={() => void setMode('main')}>
+                Обычный
+              </button>
+              <button className={mode === 'season' ? 'active' : ''} onClick={() => void setMode('season')}>
+                Розыгрыш
+              </button>
+            </div>
+          )}
+        </div>
+      </header>
+      {mode === 'season' && endsAt != null && seasonStatus !== 'finished' && (
+        <div className="season-timer">⏳ До итогов: {formatTimeLeft(endsAt - now)}</div>
+      )}
+    </>
   );
 }
 

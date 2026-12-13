@@ -150,8 +150,8 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 10px;
-  padding: calc(10px + var(--safe-top)) 14px 10px;
+  gap: 12px;
+  padding: calc(14px + var(--safe-top)) 16px 14px;
   background: rgba(11, 13, 18, 0.82);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
@@ -3736,7 +3736,7 @@ body {
 .mode-switch button { border: 0; background: transparent; color: var(--text-dim, #9aa0b5); padding: 5px 10px; border-radius: 8px; font-size: 12px; font-weight: 600; }
 .mode-switch button.active { background: var(--accent, #ffd34d); color: #111; }
 .season-banner { background: rgba(255, 68, 68, .12); border: 1px solid rgba(255,68,68,.45); color: #ff6b6b; padding: 8px 12px; border-radius: 10px; margin: 10px 12px 8px; font-size: 12px; }
-.season-timer { text-align: center; font-size: 12px; color: var(--accent, #ffd34d); margin-bottom: 6px; }
+.season-timer { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 10px 12px 0; padding: 9px 12px; background: rgba(255, 211, 77, .08); border: 1px solid rgba(255, 211, 77, .28); border-radius: 10px; color: var(--accent, #ffd34d); font-size: 13px; font-weight: 700; white-space: nowrap; }
 .lb-prize { font-size: 11px; color: var(--accent, #ffd34d); display: block; }
 .season-dur { min-width: 72px; margin-right: 6px; }
 .season-dur.active { outline: 2px solid var(--accent, #ffd34d); }
@@ -3776,3 +3776,5 @@ body {
 .season-admin .card { margin-bottom: 12px; }
 .btn.admin-reset-btn { background: linear-gradient(180deg, #f87171, #dc2626); border: none; color: #fff; }
 .admin-season-card p { font-size: 13px; color: var(--text-dim, #9aa0b5); margin: 4px 0 8px; }
+.admin-season-card { padding-bottom: 16px; }
+.admin-season-card > * + * { margin-top: 10px; }

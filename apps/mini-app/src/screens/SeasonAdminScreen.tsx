@@ -292,7 +292,7 @@ export function SeasonAdminScreen() {
             {h.top.map((w) => (
               <div key={w.place}>
                 {['🥇', '🥈', '🥉'][w.place - 1]} {w.username} — {formatMoney(w.balance)}
-                {w.giftName && ` · 🎁 ${w.giftName}${w.giftSentAt ? ' ✅' : ' ⚠️'}`}
+                {w.giftName ? ` · 🎁 ${w.giftName}${w.giftSentAt ? ' ✅' : ' ⚠️'}` : w.place <= 3 ? ' · приз не предусмотрен' : ''}
               </div>
             ))}
           </div>

@@ -227,7 +227,7 @@ function esc(s: string): string {
 function formatPrizes(info: SeasonInfo): string {
   const medals = ['🥇', '🥈', '🥉'] as const;
   return info.prizes
-    .map((p, i) => `${medals[i]} ${p.giftName ? `NFT «${esc(p.giftName)}»` : 'приз объявим позже'}`)
+    .map((p, i) => `${medals[i]} ${p.giftName ? `NFT «${esc(p.giftName)}»` : 'приз не предусмотрен'}`)
     .join('\n');
 }
 
