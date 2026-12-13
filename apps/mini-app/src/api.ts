@@ -17,6 +17,12 @@ import type {
   PromoCodeInfo,
   PromoRedeemResult,
   PublicPlayerProfile,
+  SeasonAdminState,
+  SeasonGiftAddInput,
+  SeasonGiftInfo,
+  SeasonHistoryEntry,
+  SeasonPublicInfo,
+  SeasonSuspiciousAccount,
   SpinResult,
 } from '@burnomer/shared';
 
@@ -41,6 +47,23 @@ async function request<T>(path: string, method = 'GET', body?: unknown): Promise
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export type ApiMode = 'main' | 'season';
+
+let apiMode: ApiMode = 'main';
+
+export function setApiMode(mode: ApiMode): void {
+  apiMode = mode;
+}
+
+export function getApiMode(): ApiMode {
+  return apiMode;
+}
+
+/** Game endpoints route to the active mode; admin/market/promo/auth stay fixed */
+function pfx(path: string): string {
+  return apiMode === 'season' ? `/api/season${path}` : path;
+}
 
 export async function authenticate(): Promise<void> {
   if (token) {
@@ -70,24 +93,26 @@ export async function authenticate(): Promise<void> {
 }
 
 export const api = {
-  state: () => request<GameState>('/api/state'),
-  spin: (count: number) => request<SpinResult>('/api/spin', 'POST', { count }),
-  sell: (id: number) => request<{ balance: number }>(`/api/plates/${id}/sell`, 'POST'),
+  state: () => request<GameState>(pfx('/api/state')),
+  spin: (count: number) => request<SpinResult>(pfx('/api/spin'), 'POST', { count }),
+  sell: (id: number) => request<{ balance: number }>(pfx(`/api/plates/${id}/sell`), 'POST'),
   sellBulk: (ids: number[]) =>
-    request<{ sold: number; total: number; balance: number }>('/api/plates/sell-bulk', 'POST', { ids }),
-  equip: (id: number) => request<{ ok: boolean }>(`/api/plates/${id}/equip`, 'POST'),
-  unequip: (id: number) => request<{ ok: boolean }>(`/api/plates/${id}/unequip`, 'POST'),
-  collect: () => request<{ collected: number; balance: number }>('/api/collect', 'POST'),
+    request<{ sold: number; total: number; balance: number }>(pfx('/api/plates/sell-bulk'), 'POST', { ids }),
+  equip: (id: number) => request<{ ok: boolean }>(pfx(`/api/plates/${id}/equip`), 'POST'),
+  unequip: (id: number) => request<{ ok: boolean }>(pfx(`/api/plates/${id}/unequip`), 'POST'),
+  collect: () => request<{ collected: number; balance: number }>(pfx('/api/collect'), 'POST'),
   upgrade: (nodeId: string) =>
-    request<{ purchased: string[]; balance: number }>(`/api/upgrades/${nodeId}`, 'POST'),
-  leaderboard: () => request<{ entries: LeaderboardEntry[] }>('/api/leaderboard'),
-  history: () => request<{ items: HistoryItem[] }>('/api/history'),
+    request<{ purchased: string[]; balance: number }>(pfx(`/api/upgrades/${nodeId}`), 'POST'),
+  leaderboard: () =>
+    request<{ entries: (LeaderboardEntry & { prizeGiftName?: string | null })[] }>(pfx('/api/leaderboard')),
+  history: () => request<{ items: HistoryItem[] }>(pfx('/api/history')),
   claimDaily: () =>
     request<{ reward: number; day: number; balance: number }>('/api/daily', 'POST'),
-  shopInvoice: (itemId: string) => request<{ url: string }>('/api/shop/invoice', 'POST', { itemId }),
-  devBuy: (itemId: string) => request<{ items: OwnedItem[] }>('/api/shop/dev-buy', 'POST', { itemId }),
+  shopInvoice: (itemId: string) =>
+    request<{ url: string; price?: number }>(pfx('/api/shop/invoice'), 'POST', { itemId }),
+  devBuy: (itemId: string) => request<{ items: OwnedItem[] }>(pfx('/api/shop/dev-buy'), 'POST', { itemId }),
   activateItem: (itemId: string) =>
-    request<{ buffs: ActiveBuff[]; items: OwnedItem[] }>(`/api/items/${itemId}/activate`, 'POST'),
+    request<{ buffs: ActiveBuff[]; items: OwnedItem[] }>(pfx(`/api/items/${itemId}/activate`), 'POST'),
   market: (filters: MarketFilters) => {
     const q = new URLSearchParams();
     if (filters.rarities?.length) q.set('rarity', filters.rarities.join(','));
@@ -125,4 +150,26 @@ export const api = {
     request<{ schedule: BroadcastScheduleInfo | null }>('/api/admin/schedule'),
   adminSetSchedule: (text: string, timeHm: string, enabled: boolean) =>
     request<{ schedule: BroadcastScheduleInfo | null }>('/api/admin/schedule', 'POST', { text, timeHm, enabled }),
+  seasonPublic: () => request<SeasonPublicInfo>('/api/season/public'),
+  adminSeasonState: () => request<SeasonAdminState>('/api/admin/season/state'),
+  adminSeasonStart: (durationDays: number) =>
+    request<SeasonAdminState>('/api/admin/season/start', 'POST', { durationDays }),
+  adminSeasonFinish: () => request<SeasonAdminState>('/api/admin/season/finish', 'POST', { confirm: true }),
+  adminSeasonAddGift: (input: SeasonGiftAddInput) =>
+    request<SeasonGiftInfo>('/api/admin/season/gifts', 'POST', input),
+  adminSeasonDeleteGift: (id: number) =>
+    request<{ ok: boolean }>(`/api/admin/season/gifts/${id}`, 'DELETE'),
+  adminSeasonSetPrizes: (t1: number | null, t2: number | null, t3: number | null) =>
+    request<SeasonAdminState>('/api/admin/season/prizes', 'POST', { t1, t2, t3 }),
+  adminSeasonRetryGift: (id: number) =>
+    request<SeasonGiftInfo>(`/api/admin/season/gifts/${id}/retry`, 'POST'),
+  adminSeasonMarkGiftSent: (id: number) =>
+    request<SeasonGiftInfo>(`/api/admin/season/gifts/${id}/mark-sent`, 'POST'),
+  adminSeasonSuspicious: () =>
+    request<{ accounts: SeasonSuspiciousAccount[] }>('/api/admin/season/suspicious'),
+  adminSeasonResetUser: (userId: number) =>
+    request<{ ok: boolean }>('/api/admin/season/reset-user', 'POST', { userId }),
+  adminSeasonDismissFlag: (flagId: number) =>
+    request<{ ok: boolean }>(`/api/admin/season/flags/${flagId}/dismiss`, 'POST'),
+  adminSeasonHistory: () => request<{ seasons: SeasonHistoryEntry[] }>('/api/admin/season/history'),
 };
