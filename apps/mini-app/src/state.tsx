@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { api, authenticate } from './api';
+import { api, authenticate, setApiMode, type ApiMode } from './api';
 import type { GameState } from '@burnomer/shared';
 
 interface Store {
@@ -18,6 +18,11 @@ interface Store {
   setError(msg: string | null): void;
   refresh(): Promise<void>;
   retry(): Promise<void>;
+  /** Which game the API routes to: main or season */
+  mode: ApiMode;
+  /** True while the server reports an active season (drives the switcher) */
+  seasonActive: boolean;
+  setMode(mode: ApiMode): void;
 }
 
 const StoreContext = createContext<Store | null>(null);
@@ -28,6 +33,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [soldPlateIds, setSoldPlateIds] = useState<ReadonlySet<number>>(new Set());
   const [pendingPlateIds, setPendingPlateIds] = useState<ReadonlySet<number>>(new Set());
+  const [mode, setModeState] = useState<ApiMode>('main');
+  const [seasonActive, setSeasonActive] = useState(false);
 
   const setPlateIds = (
     setter: React.Dispatch<React.SetStateAction<ReadonlySet<number>>>,
@@ -50,13 +57,32 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const addPendingPlates = (ids: number[]) => setPlateIds(setPendingPlateIds, ids);
   const clearPendingPlates = () => setPendingPlateIds(new Set());
 
+  const refreshSeasonFlag = async () => {
+    try {
+      const info = await api.seasonPublic();
+      setSeasonActive(info.season?.status === 'active');
+    } catch {
+      setSeasonActive(false);
+    }
+  };
+
   const refresh = async () => {
     try {
       setState(await api.state());
       setStateAt(Date.now());
+      void refreshSeasonFlag();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Ошибка загрузки');
     }
+  };
+
+  const setMode = async (next: ApiMode) => {
+    if (next === mode) return;
+    setModeState(next);
+    setApiMode(next);
+    setSoldPlateIds(new Set());
+    setPendingPlateIds(new Set());
+    await refresh();
   };
 
   const retry = async () => {
@@ -71,6 +97,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     void retry();
+    void refreshSeasonFlag();
   }, []);
 
   return (
@@ -87,6 +114,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setError,
         refresh,
         retry,
+        mode,
+        seasonActive,
+        setMode,
       }}
     >
       {children}

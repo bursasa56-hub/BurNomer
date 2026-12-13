@@ -26,7 +26,7 @@ interface ResultCard {
 }
 
 export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
-  const { state, setError, refresh, soldPlateIds, markPlatesSold, addPendingPlates, clearPendingPlates } = useStore();
+  const { state, setError, refresh, soldPlateIds, markPlatesSold, addPendingPlates, clearPendingPlates, mode } = useStore();
   const [results, setResults] = useState<ResultCard[]>([]);
   const [spinning, setSpinning] = useState(false);
   const [selling, setSelling] = useState<number | null>(null);
@@ -245,7 +245,7 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
       <Confetti burst={burst} intensity={burstIntensity} />
       {flash && <Flash trigger={flash.n} kind={flash.kind} />}
 
-      {state?.daily && !state.daily.claimedToday && state.daily.reward !== null && (
+      {mode !== 'season' && state?.daily && !state.daily.claimedToday && state.daily.reward !== null && (
         <button className="daily-banner" onClick={onOpenRewards}>
           <span className="menu-icon menu-icon-gold">
             <IconGift size={18} />

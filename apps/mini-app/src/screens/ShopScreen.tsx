@@ -2,6 +2,7 @@
 import {
   SHOP_ITEMS,
   activeBuffs,
+  seasonPriceStars,
   type ShopItem,
   type ShopItemId,
 } from '@burnomer/shared';
@@ -53,7 +54,7 @@ export function BuffChip({ itemId, expiresAt, now }: { itemId: ShopItemId; expir
 }
 
 export function ShopScreen() {
-  const { state, setError, refresh } = useStore();
+  const { state, setError, refresh, mode } = useStore();
   const [busy, setBusy] = useState<ShopItemId | null>(null);
   const [now, setNow] = useState(Date.now());
 
@@ -138,7 +139,7 @@ export function ShopScreen() {
                       onClick={() => void buy(item)}
                     >
                       <IconStar size={13} />
-                      {item.priceStars}
+                      {mode === 'season' ? seasonPriceStars(item) : item.priceStars}
                     </button>
                   </div>
                 </div>

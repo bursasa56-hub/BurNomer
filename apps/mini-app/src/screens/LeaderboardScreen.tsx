@@ -6,7 +6,9 @@ interface Entry {
   rank: number;
   username: string;
   balance: number;
-  collectionValue: number;
+  /** Absent in the season leaderboard (it ranks by balance only) */
+  collectionValue?: number | null;
+  prizeGiftName?: string | null;
 }
 
 export function LeaderboardScreen() {
@@ -28,9 +30,10 @@ export function LeaderboardScreen() {
           <div className={`lb-row ${e.rank <= 3 ? `lb-top lb-${e.rank}` : ''}`} key={e.rank}>
             <span className="lb-rank">{e.rank <= 3 ? ['🥇', '🥈', '🥉'][e.rank - 1] : e.rank}</span>
             <span className="lb-name">{e.username}</span>
+            {e.prizeGiftName && <span className="lb-prize">🎁 {e.prizeGiftName}</span>}
             <span className="lb-value">
               {formatMoney(e.balance)}
-              <small>коллекция {formatMoney(e.collectionValue)}</small>
+              {e.collectionValue != null && <small>коллекция {formatMoney(e.collectionValue)}</small>}
             </span>
           </div>
         ))}

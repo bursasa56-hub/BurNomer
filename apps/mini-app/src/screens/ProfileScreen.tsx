@@ -27,7 +27,7 @@ interface ProfileScreenProps {
 }
 
 export function ProfileScreen({ section, setSection }: ProfileScreenProps) {
-  const { state } = useStore();
+  const { state, mode } = useStore();
   const [history, setHistory] = useState<HistoryItem[] | null>(null);
 
   useEffect(() => {
@@ -47,11 +47,11 @@ export function ProfileScreen({ section, setSection }: ProfileScreenProps) {
           <IconArrowLeft size={16} />
           В профиль
         </button>
-        {section === 'rewards' && <RewardsScreen />}
+        {section === 'rewards' && mode !== 'season' && <RewardsScreen />}
         {section === 'upgrades' && <UpgradesScreen />}
         {section === 'history' && <HistoryScreen />}
         {section === 'top' && <LeaderboardScreen />}
-        {section === 'promo' && <PromoScreen />}
+        {section === 'promo' && mode !== 'season' && <PromoScreen />}
         {section === 'admin' && <AdminScreen />}
       </div>
     );
@@ -108,19 +108,21 @@ export function ProfileScreen({ section, setSection }: ProfileScreenProps) {
       </div>
 
       <div className="menu-list">
-        <button className="menu-item" onClick={() => setSection('rewards')}>
-          <span className="menu-icon menu-icon-gold">
-            <IconGift size={18} />
-          </span>
-          <span className="menu-text">
-            <span className="menu-title">Награды</span>
-            <span className="menu-sub">Ежедневные награды за вход</span>
-          </span>
-          {state.daily && !state.daily.claimedToday && state.daily.reward !== null && (
-            <span className="menu-badge">+{formatMoney(state.daily.reward)}</span>
-          )}
-          <IconArrowRight size={16} className="menu-arrow" />
-        </button>
+        {mode !== 'season' && (
+          <button className="menu-item" onClick={() => setSection('rewards')}>
+            <span className="menu-icon menu-icon-gold">
+              <IconGift size={18} />
+            </span>
+            <span className="menu-text">
+              <span className="menu-title">Награды</span>
+              <span className="menu-sub">Ежедневные награды за вход</span>
+            </span>
+            {state.daily && !state.daily.claimedToday && state.daily.reward !== null && (
+              <span className="menu-badge">+{formatMoney(state.daily.reward)}</span>
+            )}
+            <IconArrowRight size={16} className="menu-arrow" />
+          </button>
+        )}
         <button className="menu-item" onClick={() => setSection('upgrades')}>
           <span className="menu-icon menu-icon-green">
             <IconBolt size={18} />
@@ -141,16 +143,18 @@ export function ProfileScreen({ section, setSection }: ProfileScreenProps) {
           </span>
           <IconArrowRight size={16} className="menu-arrow" />
         </button>
-        <button className="menu-item" onClick={() => setSection('promo')}>
-          <span className="menu-icon menu-icon-blue">
-            <IconTag size={18} />
-          </span>
-          <span className="menu-text">
-            <span className="menu-title">Активировать промокод</span>
-            <span className="menu-sub">Введите код и получите награду</span>
-          </span>
-          <IconArrowRight size={16} className="menu-arrow" />
-        </button>
+        {mode !== 'season' && (
+          <button className="menu-item" onClick={() => setSection('promo')}>
+            <span className="menu-icon menu-icon-blue">
+              <IconTag size={18} />
+            </span>
+            <span className="menu-text">
+              <span className="menu-title">Активировать промокод</span>
+              <span className="menu-sub">Введите код и получите награду</span>
+            </span>
+            <IconArrowRight size={16} className="menu-arrow" />
+          </button>
+        )}
         {user.isAdmin && (
           <button className="menu-item" onClick={() => setSection('admin')}>
             <span className="menu-icon menu-icon-blue">
