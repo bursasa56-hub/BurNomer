@@ -11,22 +11,23 @@ export function createBot(): Bot | null {
   bot.command('start', async (ctx) => {
     const canWebApp = config.webappUrl.startsWith('https://');
     const keyboard = canWebApp
-      ? { reply_markup: new InlineKeyboard().webApp('🎰 Открыть игру', config.webappUrl) }
+      ? { reply_markup: new InlineKeyboard().webApp('Открыть BurNomer', config.webappUrl) }
       : undefined;
     await ctx.reply(
       [
-        '🔥 Добро пожаловать в BurNomer!',
+        'Добро пожаловать в BurNomer — игру про автомобильные номера.',
         '',
-        'это игра про номерные знаки: крути номера, выбивай редкие экземпляры,',
-        'продавай их или собирай коллекцию.',
+        'Генератор выдаёт случайные номера. Чем реже комбинация, тем выше её цена:',
+        'от обычных номеров до легендарных, которые встречаются раз на миллион.',
         '',
-        '🎲 От Обычного до Секретного — чем круче номер, тем дороже',
-        '💰 Экипированные номера приносят пассивный доход',
-        '🎁 Ежедневные награды и прокачка удачи, скорости и автопрокрутки',
-        '🏆 Таблица лидеров — стань первым в BurNomer',
+        'Что можно делать:',
+        '• Крутить номера и продавать их на рынке',
+        '• Ставить лучшие номера в слоты — они приносят пассивный доход',
+        '• Забирать ежедневные награды и прокачивать удачу, скорость и слоты',
+        '• Соревноваться с другими игроками в таблице лидеров',
         '',
         canWebApp
-          ? 'Жми кнопку ниже и начинай крутить!'
+          ? 'Нажми «Открыть BurNomer» ниже и сделай первую крутку.'
           : 'Открытие мини-аппа внутри Telegram появится совсем скоро!',
       ].join('\n'),
       keyboard,
@@ -36,11 +37,14 @@ export function createBot(): Bot | null {
   bot.command('help', async (ctx) => {
     await ctx.reply(
       [
-        '📌 Как играть:',
-        '• Крути номера — цена зависит от редкости и модификаторов',
-        '• Продавай обычные, оставляй редкие в коллекцию',
-        '• Номера в слотах приносят пассивный доход',
-        '• Прокачивай скорость, удачу, автопрокрутку и слоты',
+        'Как играть:',
+        '• Крути номера в разделе «Генератор» — редкие комбинации ценнее',
+        '• Продавай номера системе или выставляй на рынок другим игрокам',
+        '• Ставь номера в слоты — они приносят доход каждый час',
+        '• Раз в сутки забирай ежедневную награду',
+        '• Прокачивай скорость, удачу, мультипрокрутку и количество слотов',
+        '',
+        'Редкости: обычный → необычный → редкий → эпический → мифический → легендарный → секрет',
       ].join('\n'),
     );
   });
@@ -85,6 +89,18 @@ export function createBot(): Bot | null {
 }
 
 export async function startBot(bot: Bot): Promise<'webhook' | 'polling'> {
+  // Clean public profile texts (replace whatever was set via BotFather)
+  await bot.api
+    .setMyDescription({
+      description:
+        'Генератор автомобильных номеров: крути, выбивай редкие комбинации, продавай их на рынке и поднимайся в таблице лидеров.',
+    })
+    .catch((e) => console.error('[bot] setMyDescription failed:', e instanceof Error ? e.message : e));
+  await bot.api
+    .setMyShortDescription({
+      short_description: 'Крути номера, выбивай редкие комбинации и собирай свою коллекцию.',
+    })
+    .catch((e) => console.error('[bot] setMyShortDescription failed:', e instanceof Error ? e.message : e));
   // Blue "Играть" menu button next to the input field — the mini app entry point
   if (config.webappUrl.startsWith('https://')) {
     await bot.api
