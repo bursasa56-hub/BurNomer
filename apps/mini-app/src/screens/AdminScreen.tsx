@@ -8,6 +8,7 @@ import {
   type AdminPromoCreateInput,
   type AdminResetResult,
   type AdminStats,
+  type BroadcastTemplateInfo,
   type PromoCodeInfo,
   type PromoKind,
   type ShopItemId,
