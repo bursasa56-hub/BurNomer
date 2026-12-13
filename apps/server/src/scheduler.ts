@@ -44,9 +44,8 @@ function check(): void {
   const [h, m] = s.timeHm.split(':').map(Number);
   if (mskH !== h || mskM !== m) return;
   const today = now.toISOString().slice(0, 10);
-  if (s.lastSentDate === today) return; // already sent today
   const row = db.prepare('SELECT last_sent_date FROM broadcast_schedule WHERE id = 1').get() as ScheduleRow;
-  if (row.last_sent_date === today) return;
+  if (row.last_sent_date === today) return; // already sent today
   void broadcastText(s.text, false)
     .then(() => {
       db.prepare('UPDATE broadcast_schedule SET last_sent_date = ? WHERE id = 1').run(today);
