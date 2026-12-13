@@ -91,15 +91,12 @@ export function createBot(): Bot | null {
 export async function startBot(bot: Bot): Promise<'webhook' | 'polling'> {
   // Clean public profile texts (replace whatever was set via BotFather)
   await bot.api
-    .setMyDescription({
-      description:
-        'Генератор автомобильных номеров: крути, выбивай редкие комбинации, продавай их на рынке и поднимайся в таблице лидеров.',
-    })
+    .setMyDescription(
+      'Генератор автомобильных номеров: крути, выбивай редкие комбинации, продавай их на рынке и поднимайся в таблице лидеров.',
+    )
     .catch((e) => console.error('[bot] setMyDescription failed:', e instanceof Error ? e.message : e));
   await bot.api
-    .setMyShortDescription({
-      short_description: 'Крути номера, выбивай редкие комбинации и собирай свою коллекцию.',
-    })
+    .setMyShortDescription('Крути номера, выбивай редкие комбинации и собирай свою коллекцию.')
     .catch((e) => console.error('[bot] setMyShortDescription failed:', e instanceof Error ? e.message : e));
   // Blue "Играть" menu button next to the input field — the mini app entry point
   if (config.webappUrl.startsWith('https://')) {
