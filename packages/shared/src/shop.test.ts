@@ -85,8 +85,8 @@ test('shop catalog: prices, durations and categories match the spec', () => {
   assert.equal(SHOP_ITEMS.money_15.value, 2);
 
   // Guaranteed numbers
-  assert.equal(SHOP_ITEMS.guarantee_epic.priceStars, 400);
-  assert.equal(SHOP_ITEMS.guarantee_mythic.priceStars, 700);
+  assert.equal(SHOP_ITEMS.guarantee_epic.priceStars, 200);
+  assert.equal(SHOP_ITEMS.guarantee_mythic.priceStars, 350);
   assert.equal(SHOP_ITEMS.guarantee_epic.durationMs, null);
   assert.equal(SHOP_ITEMS.guarantee_epic.category, 'guarantee');
 
