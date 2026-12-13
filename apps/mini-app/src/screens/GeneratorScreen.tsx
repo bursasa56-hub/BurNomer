@@ -26,7 +26,7 @@ interface ResultCard {
 }
 
 export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
-  const { state, setError, refresh, soldPlateIds, markPlatesSold } = useStore();
+  const { state, setError, refresh, soldPlateIds, markPlatesSold, addPendingPlates, clearPendingPlates } = useStore();
   const [results, setResults] = useState<ResultCard[]>([]);
   const [spinning, setSpinning] = useState(false);
   const [selling, setSelling] = useState<number | null>(null);
@@ -106,6 +106,8 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
         // reel ticks start together with the cards so sound and animation
         // are perfectly in sync
         playReelSound(reelMs, 0.35);
+        // hide the fresh plates in the inventory until the reels finish
+        addPendingPlates(cards.map((c) => c.plateId!).filter((id) => Number.isFinite(id)));
         revealPendingRef.current = true;
         // Local cooldown (immune to server clock skew): next spin is allowed
         // exactly when the reel animation ends
@@ -168,7 +170,9 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
     setSpinning(false);
     setSpinReelMs(null);
     spinInFlight.current = false;
-  }, []);
+    // the animation is over — new plates may now appear in the inventory
+    clearPendingPlates();
+  }, [clearPendingPlates]);
 
   // Safety: if reels never report completion (tab switch etc.), reset state.
   // The reel can legitimately take the whole cooldown, so add headroom.
@@ -179,6 +183,7 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
       setSpinning(false);
       setSpinReelMs(null);
       spinInFlight.current = false;
+      clearPendingPlates();
     }, (spinReelMs ?? stats?.cooldownMs ?? 10000) + 6000);
     return () => clearTimeout(t);
   }, [spinning, spinReelMs, stats?.cooldownMs]);

@@ -181,7 +181,7 @@ function PlateDetailModal({
 }
 
 export function PlatesScreen() {
-  const { state, setError, refresh, markPlatesSold, stateAt } = useStore();
+  const { state, setError, refresh, markPlatesSold, stateAt, pendingPlateIds } = useStore();
   const [rarityFilter, setRarityFilter] = useState<Rarity | 'all'>('all');
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState<Set<number>>(new Set());
@@ -199,16 +199,18 @@ export function PlatesScreen() {
     return () => clearInterval(t);
   }, []);
 
-  // The grid shows only free plates — equipped ones live in the slots panel
+  // The grid shows only free plates — equipped ones live in the slots panel.
+  // Plates whose spin animation is still running stay hidden until it ends.
   const plates = useMemo(() => {
     if (!state) return [];
-    const filtered = rarityFilter === 'all' ? state.inventory : state.inventory.filter((p) => p.rarity === rarityFilter);
+    const visible = state.inventory.filter((p) => !pendingPlateIds.has(p.id));
+    const filtered = rarityFilter === 'all' ? visible : visible.filter((p) => p.rarity === rarityFilter);
     const sorted = [...filtered];
     if (rarityFilter !== 'all') sorted.sort((a, b) => b.price - a.price);
     else sorted.sort((a, b) => b.createdAt - a.createdAt);
     return sorted;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state, rarityFilter]);
+  }, [state, rarityFilter, pendingPlateIds]);
 
   if (!state) return null;
   const user = state.user;

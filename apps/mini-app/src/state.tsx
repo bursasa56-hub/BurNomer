@@ -10,6 +10,11 @@ interface Store {
   /** Ids of plates sold anywhere in the app (generator cards react to it) */
   soldPlateIds: ReadonlySet<number>;
   markPlatesSold(ids: number[]): void;
+  /** Ids of plates whose spin animation is still running — hidden in the
+   *  inventory until the reel finishes */
+  pendingPlateIds: ReadonlySet<number>;
+  addPendingPlates(ids: number[]): void;
+  clearPendingPlates(): void;
   setError(msg: string | null): void;
   refresh(): Promise<void>;
   retry(): Promise<void>;
@@ -22,9 +27,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [stateAt, setStateAt] = useState(Date.now());
   const [error, setError] = useState<string | null>(null);
   const [soldPlateIds, setSoldPlateIds] = useState<ReadonlySet<number>>(new Set());
+  const [pendingPlateIds, setPendingPlateIds] = useState<ReadonlySet<number>>(new Set());
 
-  const markPlatesSold = (ids: number[]) => {
-    setSoldPlateIds((prev) => {
+  const setPlateIds = (
+    setter: React.Dispatch<React.SetStateAction<ReadonlySet<number>>>,
+    ids: number[],
+  ) => {
+    setter((prev) => {
       const next = new Set(prev);
       let changed = false;
       for (const id of ids) {
@@ -36,6 +45,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       return changed ? next : prev;
     });
   };
+
+  const markPlatesSold = (ids: number[]) => setPlateIds(setSoldPlateIds, ids);
+  const addPendingPlates = (ids: number[]) => setPlateIds(setPendingPlateIds, ids);
+  const clearPendingPlates = () => setPendingPlateIds(new Set());
 
   const refresh = async () => {
     try {
@@ -62,7 +75,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   return (
     <StoreContext.Provider
-      value={{ state, stateAt, error, soldPlateIds, markPlatesSold, setError, refresh, retry }}
+      value={{
+        state,
+        stateAt,
+        error,
+        soldPlateIds,
+        markPlatesSold,
+        pendingPlateIds,
+        addPendingPlates,
+        clearPendingPlates,
+        setError,
+        refresh,
+        retry,
+      }}
     >
       {children}
     </StoreContext.Provider>

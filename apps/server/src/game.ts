@@ -274,7 +274,9 @@ export function spin(user: UserRow, count: number): { ok: true; result: SpinResu
       const info = insertPlate.run(user.id, plate.chars, plate.region, plate.rarity, plate.quality, plate.price, now);
       spins.push({ plate, plateId: Number(info.lastInsertRowid) });
       insertSpin.run(user.id, plate.chars, plate.region, plate.rarity, plate.price, freeGuaranteed ? 0 : SPIN_COST, 'kept', now);
-      broadcastRarePlate(user.username, user.tg_id, plate);
+      // announce only after the player's reel animation is over, not instantly
+      const plateInfo = plate;
+      setTimeout(() => broadcastRarePlate(user.username, user.tg_id, plateInfo), stats.cooldownMs);
     }
     db.prepare('UPDATE users SET balance = ?, last_spin_at = ? WHERE id = ?').run(balance, now, user.id);
   });
