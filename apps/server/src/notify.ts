@@ -93,3 +93,22 @@ export function broadcastRarePlate(username: string | null, tgId: number, plate:
     }
   })();
 }
+
+/** Admin broadcast: send a plain-text message to every known player (DM).
+ *  Returns how many chats actually received it. */
+export async function broadcastText(text: string): Promise<{ sent: number; total: number }> {
+  if (!bot) throw new Error('Бот недоступен');
+  const chatIds = (db.prepare('SELECT tg_id FROM users').all() as Array<{ tg_id: number }>).map((r) => r.tg_id);
+  let sent = 0;
+  for (const chatId of chatIds) {
+    try {
+      await bot.api.sendMessage(chatId, text);
+      sent++;
+    } catch {
+      // chat not found / blocked bot — skip
+    }
+    // stay far below Telegram's ~30 msg/sec broadcast limit
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  return { sent, total: chatIds.length };
+}

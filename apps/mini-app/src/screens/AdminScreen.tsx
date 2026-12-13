@@ -3,6 +3,7 @@ import {
   SHOP_CATALOG,
   SHOP_ITEMS,
   formatMoney,
+  type AdminBroadcastResult,
   type AdminPlayerPreview,
   type AdminPromoCreateInput,
   type AdminResetResult,
@@ -46,6 +47,12 @@ export function AdminScreen() {
   const [confirmReset, setConfirmReset] = useState(false);
   const [resetBusy, setResetBusy] = useState(false);
   const [resetDone, setResetDone] = useState<AdminResetResult | null>(null);
+
+  // Admin broadcast flow: text → confirm → send
+  const [broadcastText, setBroadcastText] = useState('');
+  const [pendingBroadcast, setPendingBroadcast] = useState<string | null>(null);
+  const [broadcastBusy, setBroadcastBusy] = useState(false);
+  const [broadcastResult, setBroadcastResult] = useState<AdminBroadcastResult | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -162,6 +169,24 @@ export function AdminScreen() {
       setError(e instanceof Error ? e.message : 'Ошибка сброса');
     } finally {
       setResetBusy(false);
+    }
+  };
+
+  const confirmBroadcast = async () => {
+    const text = pendingBroadcast;
+    if (!text || broadcastBusy) return;
+    setBroadcastBusy(true);
+    try {
+      const res = await api.adminBroadcast(text);
+      haptic('success');
+      setBroadcastResult(res);
+      setBroadcastText('');
+      setPendingBroadcast(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Ошибка рассылки');
+      setPendingBroadcast(null);
+    } finally {
+      setBroadcastBusy(false);
     }
   };
 
@@ -357,6 +382,41 @@ export function AdminScreen() {
         )}
       </div>
 
+      <div className="card admin-broadcast">
+        <div className="modal-head">РАССЫЛКА ВСЕМ ИГРОКАМ</div>
+        <textarea
+          className="admin-broadcast-text"
+          placeholder="Текст сообщения для всех игроков…"
+          maxLength={3500}
+          rows={4}
+          value={broadcastText}
+          onChange={(e) => {
+            setBroadcastText(e.target.value);
+            setBroadcastResult(null);
+          }}
+        />
+        <div className="admin-broadcast-meta">
+          {broadcastText.length}/3500 · получателей: {stats?.users ?? '—'}
+        </div>
+        <button
+          className={`btn btn-primary ${broadcastBusy ? 'is-loading' : ''}`}
+          disabled={broadcastBusy || broadcastText.trim().length === 0}
+          onClick={() => {
+            haptic('light');
+            setPendingBroadcast(broadcastText.trim());
+          }}
+        >
+          ОТПРАВИТЬ
+        </button>
+        {broadcastResult && (
+          <div className="admin-reset-preview">
+            <span>
+              ✅ Доставлено: <b>{broadcastResult.sent}</b> из {broadcastResult.total}
+            </span>
+          </div>
+        )}
+      </div>
+
       <div className="modal-head admin-list-head">ПРОМОКОДЫ ({promos.length})</div>
       {promos.length === 0 ? (
         <div className="empty-note">Промокодов ещё нет</div>
@@ -445,6 +505,36 @@ export function AdminScreen() {
                 УДАЛИТЬ
               </button>
               <button className="btn btn-keep" disabled={deleteBusy} onClick={() => setDeleteCandidate(null)}>
+                ОТМЕНА
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {pendingBroadcast !== null && (
+        <div className="modal-backdrop" onClick={() => !broadcastBusy && setPendingBroadcast(null)}>
+          <div className="modal card" onClick={(e) => e.stopPropagation()}>
+            <button className="modal-close" onClick={() => !broadcastBusy && setPendingBroadcast(null)}>
+              <IconClose size={14} />
+            </button>
+            <div className="modal-head">ОТПРАВИТЬ РАССЫЛКУ?</div>
+            <div className="admin-reset-preview">
+              <span>
+                Получателей: <b>{stats?.users ?? 0}</b>
+              </span>
+              <span>Текст:</span>
+              <span className="admin-broadcast-preview-text">{pendingBroadcast}</span>
+            </div>
+            <div className="card-actions">
+              <button
+                className={`btn btn-primary ${broadcastBusy ? 'is-loading' : ''}`}
+                disabled={broadcastBusy}
+                onClick={() => void confirmBroadcast()}
+              >
+                ОТПРАВИТЬ
+              </button>
+              <button className="btn btn-keep" disabled={broadcastBusy} onClick={() => setPendingBroadcast(null)}>
                 ОТМЕНА
               </button>
             </div>

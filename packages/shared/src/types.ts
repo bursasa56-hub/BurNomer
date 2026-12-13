@@ -151,3 +151,8 @@ export interface AdminResetResult {
   removedPlates: number;
   removedSpins: number;
 }
+
+export interface AdminBroadcastResult {
+  sent: number;
+  total: number;
+}

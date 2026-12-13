@@ -26,7 +26,7 @@ import {
   spin,
 } from './game.js';
 import { buyListing, cancelListing, getPlayerProfile, getMarket, listPlate } from './market.js';
-import { getBot } from './notify.js';
+import { getBot, broadcastText } from './notify.js';
 import { adminStats, createPromo, deletePromo, listPromos, redeemPromo } from './promo.js';
 import { config } from './config.js';
 import type { AdminPromoCreateInput } from '@burnomer/shared';
@@ -295,5 +295,18 @@ export function registerApi(app: FastifyInstance): void {
     const result = resetPlayerProgress(body?.username ?? '');
     if (!result.ok) return reply.code(400).send({ error: result.error });
     return result.result;
+  });
+
+  app.post('/api/admin/broadcast', async (request, reply) => {
+    const body = request.body as { text?: string } | null;
+    const text = (body?.text ?? '').trim();
+    if (text.length < 1 || text.length > 3500) {
+      return reply.code(400).send({ error: 'Текст рассылки: от 1 до 3500 символов' });
+    }
+    try {
+      return await broadcastText(text);
+    } catch (e) {
+      return reply.code(503).send({ error: e instanceof Error ? e.message : 'Рассылка недоступна' });
+    }
   });
 }
