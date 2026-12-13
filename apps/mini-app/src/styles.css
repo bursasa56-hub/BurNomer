@@ -151,7 +151,7 @@ body {
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  padding: calc(14px + var(--safe-top)) 16px 14px;
+  padding: calc(14px + var(--safe-top)) 16px 20px;
   background: rgba(11, 13, 18, 0.82);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
@@ -160,8 +160,9 @@ body {
 
 .user-block {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: 4px;
   min-width: 0;
   background: none;
   border: none;
@@ -209,6 +210,7 @@ body {
   font-weight: 800;
   letter-spacing: 0.1em;
   color: var(--green-bright);
+  white-space: nowrap;
 }
 
 .header-right {

@@ -143,10 +143,7 @@ function Header({ onOpenProfile }: { onOpenProfile(): void }) {
       <header className="app-header">
         <button className="user-block" onClick={onOpenProfile}>
           <div className="avatar">{initial}</div>
-          <div className="user-meta">
-            <span className="user-name">{name}</span>
-            <span className="user-level">УРОВЕНЬ {user.level}</span>
-          </div>
+          <span className="user-level">УРОВЕНЬ {user.level}</span>
         </button>
         <div className="header-right">
           <div className={`balance-pill ${pulse ? `pulse-${pulse}` : ''}`}>
