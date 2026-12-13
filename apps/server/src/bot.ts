@@ -62,8 +62,18 @@ export function createBot(): Bot | null {
       | undefined;
     if (!row) return;
     grantItem(row.id, item.id);
+    const appKeyboard = config.webappUrl.startsWith('https://')
+      ? {
+          reply_markup: {
+            inline_keyboard: [[{ text: '🎰 Открыть BurNomer', web_app: { url: config.webappUrl } }]],
+          },
+        }
+      : {};
     await ctx
-      .reply(`✅ «${item.name}» куплен за ${item.priceStars}⭐ и добавлен в инвентарь! Активируй его в разделе «Магазин».`)
+      .reply(
+        `✅ «${item.name}» куплен за ${item.priceStars}⭐ и добавлен в инвентарь! Активируй его в разделе «Магазин».`,
+        appKeyboard,
+      )
       .catch(() => {});
   });
 

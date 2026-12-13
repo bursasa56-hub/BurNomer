@@ -6,6 +6,7 @@ import { config } from './config.js';
 import { registerApi } from './api.js';
 import { createBot, startBot } from './bot.js';
 import { setNotifyBot } from './notify.js';
+import { startReminders } from './reminders.js';
 
 const app = Fastify({ logger: true });
 
@@ -34,5 +35,6 @@ if (fs.existsSync(config.staticDir)) {
 }
 
 const mode = bot ? await startBot(bot) : 'disabled';
+if (bot) startReminders(bot);
 await app.listen({ port: config.port, host: '0.0.0.0' });
 console.log(`[server] listening on :${config.port}, bot: ${mode}, devMode: ${config.devMode}`);
