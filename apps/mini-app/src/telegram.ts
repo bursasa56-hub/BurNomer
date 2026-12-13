@@ -1,4 +1,5 @@
 /** Telegram WebApp SDK glue */
+import { unlockSounds } from './sounds';
 
 export interface TelegramWebApp {
   initData: string;
@@ -37,6 +38,8 @@ export function getInitData(): string {
 }
 
 export function haptic(type: 'light' | 'medium' | 'heavy' | 'success' | 'error' = 'light'): void {
+  // every tap may unlock SFX playback for iOS WebViews
+  unlockSounds();
   const wa = getWebApp();
   if (!wa?.HapticFeedback) return;
   if (type === 'success' || type === 'error') {

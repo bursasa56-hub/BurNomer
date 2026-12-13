@@ -11,6 +11,7 @@ import {
 } from '@burnomer/shared';
 import { api } from '../api';
 import { useStore } from '../state';
+import { playSound, startReelSound, stopReelSound } from '../sounds';
 import { PlateCard } from '../components/PlateCard';
 import { Confetti, Flash } from '../components/Confetti';
 import { IconSlot, IconLock, IconGift, IconArrowRight } from '../components/Icons';
@@ -82,6 +83,8 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
       if (spinInFlight.current || !stats) return;
       spinInFlight.current = true;
       setSpinning(true);
+      playSound('spinStart', 0.7);
+      startReelSound(0.35);
       const reelMs = stats.cooldownMs ?? 10000;
       setSpinReelMs(reelMs);
       try {
@@ -104,6 +107,8 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
       } catch (e) {
         revealPendingRef.current = false;
         setSpinReelMs(null);
+        stopReelSound();
+        playSound('error', 0.5);
         setError(e instanceof Error ? e.message : 'Ошибка прокрутки');
         setSpinning(false);
         spinInFlight.current = false;
@@ -130,6 +135,8 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
       best.plate.rarity === 'mythic' ||
       best.plate.rarity === 'secret'
     ) {
+      // epic gets the mid fanfare, mythic+ the full legendary one
+      playSound(best.plate.rarity === 'epic' ? 'rare' : 'legendary', 0.9);
       setFlash({
         n: keyRef.current,
         kind:
@@ -142,11 +149,14 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
                 : 'legendary',
       });
       haptic('success');
+    } else {
+      playSound('reveal', 0.7);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [spinning]);
 
   const onReelDone = useCallback(() => {
+    stopReelSound();
     setSpinning(false);
     setSpinReelMs(null);
     spinInFlight.current = false;
@@ -157,6 +167,7 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
   useEffect(() => {
     if (!spinning) return;
     const t = setTimeout(() => {
+      stopReelSound();
       setSpinning(false);
       setSpinReelMs(null);
       spinInFlight.current = false;
@@ -170,10 +181,12 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
     try {
       await api.sell(card.plateId);
       haptic('success');
+      playSound('sell', 0.85);
       markPlatesSold([card.plateId]);
       setResults((rs) => rs.map((r) => (r.key === card.key ? { ...r, sold: true } : r)));
       await refresh();
     } catch (e) {
+      playSound('error', 0.5);
       setError(e instanceof Error ? e.message : 'Ошибка продажи');
     } finally {
       setSelling(null);
@@ -195,11 +208,13 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
     try {
       const res = await api.sellBulk(sellableIds);
       haptic('success');
+      playSound('sell', 0.85);
       markPlatesSold(sellableIds);
       setResults((rs) => rs.map((r) => ({ ...r, sold: true })));
       setError(`Продано ${res.sold} шт. на ${formatMoney(res.total)}`);
       await refresh();
     } catch (e) {
+      playSound('error', 0.5);
       setError(e instanceof Error ? e.message : 'Ошибка продажи');
     } finally {
       setSellingAll(false);
