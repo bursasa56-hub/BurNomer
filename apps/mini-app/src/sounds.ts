@@ -1,6 +1,7 @@
-/** Game SFX: tiny synthesized WAVs played via HTMLAudioElement.
- *  Sounds unlock on the first user gesture (iOS requires it) — the central
- *  tap-feedback point haptic() calls unlockSounds(). */
+/** Game SFX via Web Audio API: buffers are decoded once, playback starts with
+ *  ~zero latency (HTMLAudioElement had visible startup delay in iOS WebView).
+ *  The AudioContext is created/resumed inside user gestures — haptic() calls
+ *  unlockSounds() on every tap. */
 import clickUrl from './assets/sounds/click.wav';
 import spinStartUrl from './assets/sounds/spin-start.wav';
 import revealUrl from './assets/sounds/reveal.wav';
@@ -23,93 +24,106 @@ const URLS: Record<SoundName, string> = {
   error: errorUrl,
 };
 
-const audio = new Map<SoundName, HTMLAudioElement>();
-
-function get(name: SoundName): HTMLAudioElement {
-  let a = audio.get(name);
-  if (!a) {
-    a = new Audio(URLS[name]);
-    a.preload = 'auto';
-    audio.set(name, a);
-  }
-  return a;
-}
-
+let ctx: AudioContext | null = null;
 let unlocked = false;
+const buffers = new Map<SoundName, AudioBuffer>();
 
-/** Preload every sound; call once from any user-gesture handler (iOS unlock) */
-export function unlockSounds(): void {
-  if (unlocked) return;
-  unlocked = true;
-  for (const name of Object.keys(URLS) as SoundName[]) {
-    try {
-      get(name).load();
-    } catch {
-      // ignore
-    }
+function getCtx(): AudioContext {
+  if (!ctx) {
+    const AC: typeof AudioContext =
+      window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    ctx = new AC();
   }
+  return ctx;
 }
 
-/** Fire-and-forget SFX playback, safe to call from anywhere */
-export function playSound(name: SoundName, volume = 1): void {
+/** Create + resume the context and decode all SFX buffers. Call from user
+ *  gestures (iOS requires it); safe to call repeatedly. */
+export function unlockSounds(): void {
   try {
-    unlockSounds();
-    const a = get(name);
-    a.currentTime = 0;
-    a.volume = Math.max(0, Math.min(1, volume));
-    void a.play().catch(() => {
-      // autoplay not yet unlocked — ignore
-    });
+    const c = getCtx();
+    if (c.state === 'suspended') void c.resume();
+    if (unlocked) return;
+    unlocked = true;
+    void (async () => {
+      for (const name of Object.keys(URLS) as SoundName[]) {
+        if (buffers.has(name)) continue;
+        try {
+          const res = await fetch(URLS[name]);
+          const arr = await res.arrayBuffer();
+          buffers.set(name, await c.decodeAudioData(arr));
+        } catch {
+          // ignore decode failures
+        }
+      }
+    })();
   } catch {
     // ignore
   }
 }
 
-// --- Spinning reel: one pre-generated file PER cooldown length (2.5s..10s),
-// downloaded lazily on demand so the bundle stays small ---
+/** Fire-and-forget SFX playback with instant start */
+export function playSound(name: SoundName, volume = 1): void {
+  try {
+    unlockSounds();
+    const buf = buffers.get(name);
+    if (!buf) return;
+    const c = getCtx();
+    const src = c.createBufferSource();
+    src.buffer = buf;
+    const g = c.createGain();
+    g.gain.value = Math.max(0, Math.min(1, volume));
+    src.connect(g).connect(c.destination);
+    src.start();
+  } catch {
+    // ignore
+  }
+}
+
+// --- Spinning reel: one file per cooldown length (2.5s..10s), lazy-loaded ---
 
 const reelLoaders = import.meta.glob('./assets/sounds/reel-*.wav') as Record<
   string,
   () => Promise<{ default: string }>
 >;
 
-const reelCache = new Map<number, HTMLAudioElement>();
+const reelBuffers = new Map<number, AudioBuffer>();
+let playingReel: AudioBufferSourceNode | null = null;
 
-async function reelUrlFor(cooldownMs: number): Promise<string | null> {
-  const loader = reelLoaders[`./assets/sounds/reel-${cooldownMs}.wav`];
-  if (!loader) return null;
-  const mod = await loader();
-  return mod.default;
-}
-
-/** Resolve the matching reel file and warm the Audio element early
- *  (call when stats load — loading does not need a user gesture) */
+/** Decode the matching reel file early (call when stats load) */
 export async function preloadReelSound(cooldownMs: number): Promise<void> {
   try {
-    if (reelCache.has(cooldownMs)) return;
-    const url = await reelUrlFor(cooldownMs);
-    if (!url) return;
-    const a = new Audio(url);
-    a.preload = 'auto';
-    a.load();
-    reelCache.set(cooldownMs, a);
+    if (reelBuffers.has(cooldownMs)) return;
+    const loader = reelLoaders[`./assets/sounds/reel-${cooldownMs}.wav`];
+    if (!loader) return;
+    const mod = await loader();
+    const res = await fetch(mod.default);
+    const arr = await res.arrayBuffer();
+    reelBuffers.set(cooldownMs, await getCtx().decodeAudioData(arr));
   } catch {
     // ignore
   }
 }
 
 /** Play the reel ticks for exactly this spin length. Call from the spin tap
- *  handler — the element must already be preloaded for iOS to allow playback. */
+ *  handler; the buffer should be preloaded via preloadReelSound(). */
 export function playReelSound(cooldownMs: number, volume = 0.35): void {
   try {
     unlockSounds();
-    const a = reelCache.get(cooldownMs);
-    if (!a) return;
-    a.currentTime = 0;
-    a.volume = Math.max(0, Math.min(1, volume));
-    void a.play().catch(() => {
-      // ignore
-    });
+    const buf = reelBuffers.get(cooldownMs);
+    if (!buf) return;
+    const c = getCtx();
+    stopReelSound();
+    const src = c.createBufferSource();
+    src.buffer = buf;
+    const g = c.createGain();
+    g.gain.value = Math.max(0, Math.min(1, volume));
+    src.connect(g).connect(c.destination);
+    src.onended = () => {
+      if (playingReel === src) playingReel = null;
+    };
+    src.start();
+    playingReel = src;
   } catch {
     // ignore
   }
@@ -118,12 +132,8 @@ export function playReelSound(cooldownMs: number, volume = 0.35): void {
 /** Stop any playing reel audio (error paths / early reset) */
 export function stopReelSound(): void {
   try {
-    for (const a of reelCache.values()) {
-      if (!a.paused) {
-        a.pause();
-        a.currentTime = 0;
-      }
-    }
+    playingReel?.stop();
+    playingReel = null;
   } catch {
     // ignore
   }

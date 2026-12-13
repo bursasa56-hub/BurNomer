@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { RARITIES, formatMoney, type PlateModifiersDetail, type Rarity } from '@burnomer/shared';
 import { PlateView } from './Plate';
 
@@ -24,18 +25,19 @@ interface PlateCardProps {
   sellPrice?: number;
 }
 
-export function PlateCard({
-  plate,
-  reel,
-  reelDuration,
-  reelDelay,
-  revealed = true,
-  onReelDone,
-  onSell,
-  selling,
-  sold,
-  sellPrice,
-}: PlateCardProps) {
+export const PlateCard = memo(
+  function PlateCard({
+    plate,
+    reel,
+    reelDuration,
+    reelDelay,
+    revealed = true,
+    onReelDone,
+    onSell,
+    selling,
+    sold,
+    sellPrice,
+  }: PlateCardProps) {
   const rarity = plate.rarity as Rarity;
   const meta = RARITIES[rarity] ?? RARITIES.common;
   const showMeta = revealed || !reel;
@@ -114,4 +116,21 @@ export function PlateCard({
       )}
     </div>
   );
-}
+  },
+  // The generator screen re-renders on a 100 ms cooldown ticker — skip card
+  // re-renders unless something visible changed (function props are stable
+  // behaviorally: closures only read values captured at call time)
+  (prev, next) =>
+    prev.revealed === next.revealed &&
+    prev.sold === next.sold &&
+    prev.selling === next.selling &&
+    prev.reel === next.reel &&
+    prev.sellPrice === next.sellPrice &&
+    prev.reelDuration === next.reelDuration &&
+    prev.reelDelay === next.reelDelay &&
+    prev.plate.chars === next.plate.chars &&
+    prev.plate.region === next.plate.region &&
+    prev.plate.price === next.plate.price &&
+    prev.plate.quality === next.plate.quality &&
+    prev.plate.rarity === next.plate.rarity,
+);
