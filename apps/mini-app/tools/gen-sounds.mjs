@@ -183,26 +183,54 @@ function buzz(freq, dur, vol = 1) {
   writeWav('error.wav', gain(buzz(140, 0.28, 0.5), 0.8));
 }
 
-// --- 9. Reel loop: rapid mechanical slot ticks (loops during the spin) ---
+// --- 9. Reel loops: rapid mechanical slot ticks, one file PER COOLDOWN
+// length (2.5 s .. 10 s, step 750 ms) so the sound lasts exactly as long
+// as the spin. Lower sample rate keeps 11 files small. ---
 {
-  const ticks = 9;
-  const span = 0.5;
-  const step = span / ticks;
-  const tracks = [];
-  for (let i = 0; i < ticks; i++) {
-    const wobble = 1 + ((i % 3) - 1) * 0.06; // slight variation so it does not sound robotic
-    tracks.push(gain(mix(noiseBurst(0.006, 0.5, 60), sweep(950 * wobble, 700 * wobble, 0.045, 0.5, 0.6)), 1));
-    void step;
+  const SR_REEL = 11025;
+  const cooldowns = [];
+  for (let ms = 10000; ms >= 2500; ms -= 750) cooldowns.push(ms);
+  const tickEvery = 0.055; // seconds between ticks (same density as before)
+
+  for (const ms of cooldowns) {
+    const dur = ms / 1000;
+    const n = Math.round(dur * SR_REEL);
+    const out = new Float32Array(n);
+    const tickSamples = Math.round(0.045 * SR_REEL);
+    for (let t = 0; t + tickSamples < n; t += Math.round(tickEvery * SR_REEL)) {
+      const idx = Math.round(t / Math.round(tickEvery * SR_REEL));
+      const wobble = 1 + ((idx % 3) - 1) * 0.06;
+      // small tick: noise attack + descending blip
+      for (let j = 0; j < tickSamples; j++) {
+        const tt = j / SR_REEL;
+        const e = Math.exp(-30 * tt);
+        const noise = (Math.random() * 2 - 1) * 0.5 * Math.exp(-120 * tt);
+        const f = 950 * wobble + (700 * wobble - 950 * wobble) * Math.pow(j / tickSamples, 0.6);
+        let phase = 0;
+        void phase;
+        const blip = Math.sin(2 * Math.PI * f * tt) * 0.6 * e;
+        out[t + j] += (noise + blip) * 0.9;
+      }
+    }
+    const buf = Buffer.alloc(44 + n * 2);
+    buf.write('RIFF', 0);
+    buf.writeUInt32LE(36 + n * 2, 4);
+    buf.write('WAVE', 8);
+    buf.write('fmt ', 12);
+    buf.writeUInt32LE(16, 16);
+    buf.writeUInt16LE(1, 20);
+    buf.writeUInt16LE(1, 22);
+    buf.writeUInt32LE(SR_REEL, 24);
+    buf.writeUInt32LE(SR_REEL * 2, 28);
+    buf.writeUInt16LE(2, 32);
+    buf.writeUInt16LE(16, 34);
+    buf.write('data', 36);
+    buf.writeUInt32LE(n * 2, 40);
+    for (let i = 0; i < n; i++) buf.writeInt16LE(Math.round(Math.max(-1, Math.min(1, out[i] || 0)) * 32767), 44 + i * 2);
+    const file = `reel-${ms}.wav`;
+    fs.writeFileSync(path.join(OUT, file), buf);
+    console.log(file, dur.toFixed(2) + 's', Math.round(buf.length / 1024) + 'KB');
   }
-  // place ticks evenly across the loop
-  const out = silence(span);
-  const tickLen = Math.round(0.05 * SR);
-  for (let i = 0; i < ticks; i++) {
-    const start = Math.round(i * step * SR);
-    const tr = tracks[i];
-    for (let j = 0; j < tickLen && start + j < out.length; j++) out[start + j] += tr[j % tr.length];
-  }
-  writeWav('reel.wav', gain(out, 0.9));
 }
 
 console.log('all sounds generated to', OUT);

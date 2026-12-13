@@ -3,7 +3,6 @@
  *  tap-feedback point haptic() calls unlockSounds(). */
 import clickUrl from './assets/sounds/click.wav';
 import spinStartUrl from './assets/sounds/spin-start.wav';
-import reelUrl from './assets/sounds/reel.wav';
 import revealUrl from './assets/sounds/reveal.wav';
 import rareUrl from './assets/sounds/rare.wav';
 import legendaryUrl from './assets/sounds/legendary.wav';
@@ -11,26 +10,11 @@ import sellUrl from './assets/sounds/sell.wav';
 import buyUrl from './assets/sounds/buy.wav';
 import errorUrl from './assets/sounds/error.wav';
 
-export type SoundName =
-  | 'click'
-  | 'spinStart'
-  | 'reelStart'
-  | 'reveal'
-  | 'rare'
-  | 'legendary'
-  | 'sell'
-  | 'buy'
-  | 'error';
-
-/** Single volume for every money-in moment (sell / income / daily reward) */
-export const MONEY_IN_VOLUME = 0.85;
-/** Single volume for every money-out moment (buy / upgrade / activate) */
-export const MONEY_OUT_VOLUME = 0.85;
+export type SoundName = 'click' | 'spinStart' | 'reveal' | 'rare' | 'legendary' | 'sell' | 'buy' | 'error';
 
 const URLS: Record<SoundName, string> = {
   click: clickUrl,
   spinStart: spinStartUrl,
-  reelStart: reelUrl,
   reveal: revealUrl,
   rare: rareUrl,
   legendary: legendaryUrl,
@@ -59,8 +43,7 @@ export function unlockSounds(): void {
   unlocked = true;
   for (const name of Object.keys(URLS) as SoundName[]) {
     try {
-      const a = get(name);
-      a.load();
+      get(name).load();
     } catch {
       // ignore
     }
@@ -82,32 +65,64 @@ export function playSound(name: SoundName, volume = 1): void {
   }
 }
 
-/** The spinning-reel loop — a separate element with loop=true.
- *  Started inside the spin tap gesture (iOS-friendly), stopped on reveal. */
-let reelAudio: HTMLAudioElement | null = null;
+// --- Spinning reel: one pre-generated file PER cooldown length (2.5s..10s),
+// downloaded lazily on demand so the bundle stays small ---
 
-export function startReelSound(volume = 0.35): void {
+const reelLoaders = import.meta.glob('./assets/sounds/reel-*.wav') as Record<
+  string,
+  () => Promise<{ default: string }>
+>;
+
+const reelCache = new Map<number, HTMLAudioElement>();
+
+async function reelUrlFor(cooldownMs: number): Promise<string | null> {
+  const loader = reelLoaders[`./assets/sounds/reel-${cooldownMs}.wav`];
+  if (!loader) return null;
+  const mod = await loader();
+  return mod.default;
+}
+
+/** Resolve the matching reel file and warm the Audio element early
+ *  (call when stats load — loading does not need a user gesture) */
+export async function preloadReelSound(cooldownMs: number): Promise<void> {
+  try {
+    if (reelCache.has(cooldownMs)) return;
+    const url = await reelUrlFor(cooldownMs);
+    if (!url) return;
+    const a = new Audio(url);
+    a.preload = 'auto';
+    a.load();
+    reelCache.set(cooldownMs, a);
+  } catch {
+    // ignore
+  }
+}
+
+/** Play the reel ticks for exactly this spin length. Call from the spin tap
+ *  handler — the element must already be preloaded for iOS to allow playback. */
+export function playReelSound(cooldownMs: number, volume = 0.35): void {
   try {
     unlockSounds();
-    if (!reelAudio) {
-      reelAudio = new Audio(reelUrl);
-      reelAudio.loop = true;
-    }
-    reelAudio.currentTime = 0;
-    reelAudio.volume = Math.max(0, Math.min(1, volume));
-    void reelAudio.play().catch(() => {
-      // autoplay not yet unlocked — ignore
+    const a = reelCache.get(cooldownMs);
+    if (!a) return;
+    a.currentTime = 0;
+    a.volume = Math.max(0, Math.min(1, volume));
+    void a.play().catch(() => {
+      // ignore
     });
   } catch {
     // ignore
   }
 }
 
+/** Stop any playing reel audio (error paths / early reset) */
 export function stopReelSound(): void {
   try {
-    if (reelAudio) {
-      reelAudio.pause();
-      reelAudio.currentTime = 0;
+    for (const a of reelCache.values()) {
+      if (!a.paused) {
+        a.pause();
+        a.currentTime = 0;
+      }
     }
   } catch {
     // ignore

@@ -11,7 +11,7 @@ import {
 } from '@burnomer/shared';
 import { api } from '../api';
 import { useStore } from '../state';
-import { playSound, startReelSound, stopReelSound } from '../sounds';
+import { playSound, preloadReelSound, playReelSound, stopReelSound } from '../sounds';
 import { PlateCard } from '../components/PlateCard';
 import { Confetti, Flash } from '../components/Confetti';
 import { IconSlot, IconLock, IconGift, IconArrowRight } from '../components/Icons';
@@ -68,6 +68,12 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
     return () => clearInterval(t);
   }, []);
 
+  // Warm the reel sound matching the current cooldown (lazy download once)
+  const cooldownMs = stats?.cooldownMs;
+  useEffect(() => {
+    if (cooldownMs) void preloadReelSound(cooldownMs);
+  }, [cooldownMs]);
+
   const cooldownEnd = localCooldownEnd ?? (state?.lastSpinAt ?? 0) + (stats?.cooldownMs ?? 0);
   const cooldownRemaining = Math.max(0, cooldownEnd - now);
   const freeSpin = !!guarantee && multi === 1;
@@ -84,7 +90,7 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
       spinInFlight.current = true;
       setSpinning(true);
       playSound('spinStart', 0.7);
-      startReelSound(0.35);
+      playReelSound(stats.cooldownMs ?? 10000, 0.35);
       const reelMs = stats.cooldownMs ?? 10000;
       setSpinReelMs(reelMs);
       try {
