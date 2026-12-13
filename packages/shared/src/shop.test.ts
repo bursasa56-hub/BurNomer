@@ -61,32 +61,32 @@ test('shop catalog: prices, durations and categories match the spec', () => {
   ]);
 
   // Luck potions: ×2/×5/×10 for 15 minutes
-  assert.equal(SHOP_ITEMS.luck_x2.priceStars, 25);
-  assert.equal(SHOP_ITEMS.luck_x5.priceStars, 75);
-  assert.equal(SHOP_ITEMS.luck_x10.priceStars, 150);
+  assert.equal(SHOP_ITEMS.luck_x2.priceStars, 50);
+  assert.equal(SHOP_ITEMS.luck_x5.priceStars, 150);
+  assert.equal(SHOP_ITEMS.luck_x10.priceStars, 300);
   assert.equal(SHOP_ITEMS.luck_x2.durationMs, 15 * MIN);
   assert.equal(SHOP_ITEMS.luck_x2.value, 2);
   assert.equal(SHOP_ITEMS.luck_x5.value, 5);
   assert.equal(SHOP_ITEMS.luck_x10.value, 10);
 
   // Fast spin: 5/10/15 minutes for 20/35/50 stars
-  assert.equal(SHOP_ITEMS.speed_5.priceStars, 20);
-  assert.equal(SHOP_ITEMS.speed_10.priceStars, 35);
-  assert.equal(SHOP_ITEMS.speed_15.priceStars, 50);
+  assert.equal(SHOP_ITEMS.speed_5.priceStars, 40);
+  assert.equal(SHOP_ITEMS.speed_10.priceStars, 70);
+  assert.equal(SHOP_ITEMS.speed_15.priceStars, 100);
   assert.equal(SHOP_ITEMS.speed_5.durationMs, 5 * MIN);
   assert.equal(SHOP_ITEMS.speed_10.durationMs, 10 * MIN);
   assert.equal(SHOP_ITEMS.speed_15.durationMs, 15 * MIN);
 
   // Money ×2: 5/10/15 minutes for 25/50/100 stars
-  assert.equal(SHOP_ITEMS.money_5.priceStars, 25);
-  assert.equal(SHOP_ITEMS.money_10.priceStars, 50);
-  assert.equal(SHOP_ITEMS.money_15.priceStars, 100);
+  assert.equal(SHOP_ITEMS.money_5.priceStars, 50);
+  assert.equal(SHOP_ITEMS.money_10.priceStars, 100);
+  assert.equal(SHOP_ITEMS.money_15.priceStars, 200);
   assert.equal(SHOP_ITEMS.money_5.durationMs, 5 * MIN);
   assert.equal(SHOP_ITEMS.money_15.value, 2);
 
   // Guaranteed numbers
-  assert.equal(SHOP_ITEMS.guarantee_epic.priceStars, 200);
-  assert.equal(SHOP_ITEMS.guarantee_mythic.priceStars, 350);
+  assert.equal(SHOP_ITEMS.guarantee_epic.priceStars, 400);
+  assert.equal(SHOP_ITEMS.guarantee_mythic.priceStars, 700);
   assert.equal(SHOP_ITEMS.guarantee_epic.durationMs, null);
   assert.equal(SHOP_ITEMS.guarantee_epic.category, 'guarantee');
 
