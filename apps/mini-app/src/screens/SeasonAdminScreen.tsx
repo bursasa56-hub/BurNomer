@@ -98,7 +98,7 @@ export function SeasonAdminScreen() {
       <div className="screen-title">АДМИНКА РОЗЫГРЫША</div>
       {error && <div className="toast">{error}</div>}
 
-      {!s && (
+      {(!s || s.status === 'finished') && (
         <div className="card">
           <div className="shop-section-title">ЗАПУСК РОЗЫГРЫША</div>
           <div className="season-duration">
