@@ -97,6 +97,21 @@ CREATE TABLE IF NOT EXISTS promo_redeems (
   PRIMARY KEY (code_id, user_id)
 );
 
+CREATE TABLE IF NOT EXISTS broadcast_templates (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  text TEXT NOT NULL,
+  attach_button INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS broadcast_schedule (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  text TEXT NOT NULL,
+  time_hm TEXT NOT NULL,
+  enabled INTEGER NOT NULL DEFAULT 0,
+  last_sent_date TEXT
+);
+
 CREATE INDEX IF NOT EXISTS idx_plates_user ON plates(user_id);
 CREATE INDEX IF NOT EXISTS idx_spins_user ON spins(user_id);
 CREATE INDEX IF NOT EXISTS idx_listings_status ON market_listings(status, created_at);
@@ -208,4 +223,19 @@ export interface PromoRow {
   max_uses: number;
   created_by: number;
   created_at: number;
+}
+
+export interface BroadcastTemplateRow {
+  id: number;
+  text: string;
+  attach_button: number;
+  created_at: number;
+}
+
+export interface ScheduleRow {
+  id: number;
+  text: string;
+  time_hm: string;
+  enabled: number;
+  last_sent_date: string | null;
 }

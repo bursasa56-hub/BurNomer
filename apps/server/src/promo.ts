@@ -4,11 +4,12 @@ import {
   formatMoney,
   type AdminPromoCreateInput,
   type AdminStats,
+  type BroadcastTemplateInfo,
   type PromoCodeInfo,
   type PromoKind,
   type ShopItemId,
 } from '@burnomer/shared';
-import { db, type PromoRow, type UserRow } from './db/index.js';
+import { db, type BroadcastTemplateRow, type PromoRow, type UserRow } from './db/index.js';
 import { grantItem } from './game.js';
 
 /** No visually confusing chars (0/O, 1/I) in generated codes */
@@ -145,4 +146,37 @@ export function adminStats(): AdminStats {
     marketSales: count("SELECT COUNT(*) AS c FROM market_listings WHERE status = 'sold'"),
     totalSold: (db.prepare('SELECT COALESCE(SUM(total_sold), 0) AS c FROM users').get() as { c: number }).c,
   };
+}
+
+// ---------- Broadcast templates ----------
+
+export function listTemplates(): BroadcastTemplateInfo[] {
+  const rows = db
+    .prepare('SELECT * FROM broadcast_templates ORDER BY created_at DESC, id DESC LIMIT 100')
+    .all() as BroadcastTemplateRow[];
+  return rows.map((r) => ({
+    id: r.id,
+    text: r.text,
+    attachButton: r.attach_button === 1,
+    createdAt: r.created_at,
+  }));
+}
+
+export function createTemplate(text: string, attachButton: boolean): { ok: true; template: BroadcastTemplateInfo } | { ok: false; error: string } {
+  const t = text.trim();
+  if (t.length < 1 || t.length > 3500) return { ok: false, error: 'Текст от 1 до 3500 символов' };
+  const info = db
+    .prepare('INSERT INTO broadcast_templates (text, attach_button, created_at) VALUES (?, ?, ?)')
+    .run(t, attachButton ? 1 : 0, Date.now());
+  const row = db.prepare('SELECT * FROM broadcast_templates WHERE id = ?').get(info.lastInsertRowid) as BroadcastTemplateRow;
+  return {
+    ok: true,
+    template: { id: row.id, text: row.text, attachButton: row.attach_button === 1, createdAt: row.created_at },
+  };
+}
+
+export function deleteTemplate(id: number): { ok: true } | { ok: false; error: string } {
+  const res = db.prepare('DELETE FROM broadcast_templates WHERE id = ?').run(id);
+  if (res.changes === 0) return { ok: false, error: 'Шаблон не найден' };
+  return { ok: true };
 }

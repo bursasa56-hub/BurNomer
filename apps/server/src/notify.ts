@@ -95,14 +95,23 @@ export function broadcastRarePlate(username: string | null, tgId: number, plate:
 }
 
 /** Admin broadcast: send a plain-text message to every known player (DM).
+ *  attachButton adds the «Открыть BurNomer» mini-app button under the post.
  *  Returns how many chats actually received it. */
-export async function broadcastText(text: string): Promise<{ sent: number; total: number }> {
+export async function broadcastText(text: string, attachButton = false): Promise<{ sent: number; total: number }> {
   if (!bot) throw new Error('Бот недоступен');
+  const keyboard =
+    attachButton && config.webappUrl.startsWith('https://')
+      ? {
+          reply_markup: {
+            inline_keyboard: [[{ text: '🎰 Открыть BurNomer', web_app: { url: config.webappUrl } }]],
+          },
+        }
+      : undefined;
   const chatIds = (db.prepare('SELECT tg_id FROM users').all() as Array<{ tg_id: number }>).map((r) => r.tg_id);
   let sent = 0;
   for (const chatId of chatIds) {
     try {
-      await bot.api.sendMessage(chatId, text);
+      await bot.api.sendMessage(chatId, text, keyboard);
       sent++;
     } catch {
       // chat not found / blocked bot — skip

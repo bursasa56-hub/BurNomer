@@ -156,3 +156,16 @@ export interface AdminBroadcastResult {
   sent: number;
   total: number;
 }
+
+export interface BroadcastTemplateInfo {
+  id: number;
+  text: string;
+  attachButton: boolean;
+  createdAt: number;
+}
+
+export interface BroadcastScheduleInfo {
+  text: string;
+  timeHm: string;
+  enabled: boolean;
+}

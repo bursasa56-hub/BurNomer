@@ -90,7 +90,6 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
       spinInFlight.current = true;
       setSpinning(true);
       playSound('spinStart', 0.7);
-      playReelSound(stats.cooldownMs ?? 10000, 0.35);
       const reelMs = stats.cooldownMs ?? 10000;
       setSpinReelMs(reelMs);
       try {
@@ -104,6 +103,9 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
           sold: false,
         }));
         setResults(cards);
+        // reel ticks start together with the cards so sound and animation
+        // are perfectly in sync
+        playReelSound(reelMs, 0.35);
         revealPendingRef.current = true;
         // Local cooldown (immune to server clock skew): next spin is allowed
         // exactly when the reel animation ends
@@ -268,21 +270,23 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
 
         {results.length > 0 ? (
           <div className={`results-grid results-${results.length}`}>
-            {results.map((card, i) => (
-              <PlateCard
-                key={card.key}
-                plate={card.plate}
-                sellPrice={moneyMult > 1 ? Math.round(card.plate.price * moneyMult) : undefined}
-                reel={spinning ? { chars: card.plate.chars, region: card.plate.region } : null}
-                revealed={!spinning}
-                reelDuration={spinReelMs ?? stats?.cooldownMs ?? 10000}
-                reelDelay={i * 150}
-                onReelDone={i === results.length - 1 ? onReelDone : undefined}
-                onSell={card.sold ? undefined : () => void sell(card)}
-                selling={selling === card.plateId}
-                sold={card.sold || (card.plateId !== null && soldPlateIds.has(card.plateId))}
-              />
-            ))}
+          {results.map((card, i) => (
+            <PlateCard
+              key={card.key}
+              plate={card.plate}
+              sellPrice={moneyMult > 1 ? Math.round(card.plate.price * moneyMult) : undefined}
+              reel={spinning ? { chars: card.plate.chars, region: card.plate.region } : null}
+              revealed={!spinning}
+              // each card's reel is scaled so the LAST symbol lands exactly at
+              // the end of the cooldown (plate.tsx lands region at 92%)
+              reelDuration={((spinReelMs ?? stats?.cooldownMs ?? 10000) - i * 150) / 0.92}
+              reelDelay={i * 150}
+              onReelDone={i === results.length - 1 ? onReelDone : undefined}
+              onSell={card.sold ? undefined : () => void sell(card)}
+              selling={selling === card.plateId}
+              sold={card.sold || (card.plateId !== null && soldPlateIds.has(card.plateId))}
+            />
+          ))}
           </div>
         ) : (
           <div className="generator-empty">

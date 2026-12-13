@@ -3449,6 +3449,114 @@ body {
   padding: 10px;
 }
 
+.admin-check {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-dim);
+  cursor: pointer;
+  user-select: none;
+}
+
+.admin-check input {
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border-radius: 6px;
+  border: 1.5px solid var(--border-strong);
+  background: var(--surface-2);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  margin: 0;
+}
+
+.admin-check input:checked {
+  background: var(--green);
+  border-color: var(--green);
+}
+
+.admin-check input:checked::after {
+  content: '✓';
+  font-size: 13px;
+  font-weight: 900;
+  color: #052a15;
+}
+
+.admin-broadcast-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.admin-broadcast-actions .btn {
+  flex: 1;
+}
+
+.admin-tpl-head {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: var(--text-faint);
+}
+
+.admin-tpl-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.admin-tpl-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.admin-tpl-chip {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  padding: 8px 10px;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: border-color 0.15s ease;
+}
+
+.admin-tpl-chip:active {
+  border-color: var(--green);
+}
+
+.admin-tpl-btn-flag {
+  margin-left: 6px;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--gold);
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  background: rgba(251, 191, 36, 0.1);
+  border-radius: 999px;
+  padding: 1px 6px;
+}
+
+.admin-schedule {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
 .admin-create .detail-row {
   display: flex;
   justify-content: space-between;

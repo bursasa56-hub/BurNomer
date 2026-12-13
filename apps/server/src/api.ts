@@ -27,7 +27,8 @@ import {
 } from './game.js';
 import { buyListing, cancelListing, getPlayerProfile, getMarket, listPlate } from './market.js';
 import { getBot, broadcastText } from './notify.js';
-import { adminStats, createPromo, deletePromo, listPromos, redeemPromo } from './promo.js';
+import { adminStats, createPromo, createTemplate, deletePromo, deleteTemplate, listPromos, listTemplates, redeemPromo } from './promo.js';
+import { getSchedule, setSchedule } from './scheduler.js';
 import { config } from './config.js';
 import type { AdminPromoCreateInput } from '@burnomer/shared';
 
@@ -298,15 +299,44 @@ export function registerApi(app: FastifyInstance): void {
   });
 
   app.post('/api/admin/broadcast', async (request, reply) => {
-    const body = request.body as { text?: string } | null;
+    const body = request.body as { text?: string; attachButton?: boolean } | null;
     const text = (body?.text ?? '').trim();
     if (text.length < 1 || text.length > 3500) {
       return reply.code(400).send({ error: 'Текст рассылки: от 1 до 3500 символов' });
     }
     try {
-      return await broadcastText(text);
+      return await broadcastText(text, body?.attachButton === true);
     } catch (e) {
       return reply.code(503).send({ error: e instanceof Error ? e.message : 'Рассылка недоступна' });
     }
+  });
+
+  app.get('/api/admin/templates', async () => {
+    return { templates: listTemplates() };
+  });
+
+  app.post('/api/admin/templates', async (request, reply) => {
+    const body = request.body as { text?: string; attachButton?: boolean } | null;
+    const result = createTemplate(body?.text ?? '', body?.attachButton === true);
+    if (!result.ok) return reply.code(400).send({ error: result.error });
+    return result.template;
+  });
+
+  app.delete('/api/admin/templates/:id', async (request, reply) => {
+    const id = Number((request.params as { id: string }).id);
+    const result = deleteTemplate(id);
+    if (!result.ok) return reply.code(400).send({ error: result.error });
+    return result;
+  });
+
+  app.get('/api/admin/schedule', async () => {
+    return { schedule: getSchedule() };
+  });
+
+  app.post('/api/admin/schedule', async (request, reply) => {
+    const body = request.body as { text?: string; timeHm?: string; enabled?: boolean } | null;
+    const result = setSchedule(body?.text ?? '', body?.timeHm ?? '', body?.enabled === true);
+    if (!result.ok) return reply.code(400).send({ error: result.error });
+    return { schedule: getSchedule() };
   });
 }

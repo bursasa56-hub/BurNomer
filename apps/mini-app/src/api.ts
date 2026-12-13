@@ -6,6 +6,8 @@ import type {
   AdminPromoCreateInput,
   AdminResetResult,
   AdminStats,
+  BroadcastScheduleInfo,
+  BroadcastTemplateInfo,
   GameState,
   HistoryItem,
   LeaderboardEntry,
@@ -112,6 +114,15 @@ export const api = {
     request<AdminPlayerPreview>(`/api/admin/find-user?username=${encodeURIComponent(username)}`),
   adminResetAccount: (username: string) =>
     request<AdminResetResult>('/api/admin/reset-account', 'POST', { username }),
-  adminBroadcast: (text: string) =>
-    request<AdminBroadcastResult>('/api/admin/broadcast', 'POST', { text }),
+  adminBroadcast: (text: string, attachButton: boolean) =>
+    request<AdminBroadcastResult>('/api/admin/broadcast', 'POST', { text, attachButton }),
+  adminTemplates: () => request<{ templates: BroadcastTemplateInfo[] }>('/api/admin/templates'),
+  adminCreateTemplate: (text: string, attachButton: boolean) =>
+    request<BroadcastTemplateInfo>('/api/admin/templates', 'POST', { text, attachButton }),
+  adminDeleteTemplate: (id: number) =>
+    request<{ ok: boolean }>(`/api/admin/templates/${id}`, 'DELETE'),
+  adminSchedule: () =>
+    request<{ schedule: BroadcastScheduleInfo | null }>('/api/admin/schedule'),
+  adminSetSchedule: (text: string, timeHm: string, enabled: boolean) =>
+    request<{ schedule: BroadcastScheduleInfo | null }>('/api/admin/schedule', 'POST', { text, timeHm, enabled }),
 };
