@@ -1,5 +1,5 @@
-# Замените на свой домен — Caddy сам получит SSL-сертификат
-your-domain.com {
+# Домен BurNomer — Caddy сам получает и продлевает SSL-сертификат
+burnomer.tw1.su {
     # Мини-апп
     handle /app/* {
         reverse_proxy app:3000
