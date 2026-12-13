@@ -8,6 +8,7 @@ export interface TelegramWebApp {
   ready(): void;
   disableVerticalSwipes?(): void;
   openInvoice?(url: string, callback?: (status: InvoiceStatus) => void): void;
+  openTelegramLink?(url: string): void;
   BackButton?: {
     isVisible: boolean;
     show(): void;
@@ -66,6 +67,16 @@ export function openInvoice(url: string): Promise<InvoiceStatus> {
     };
     wa.openInvoice(url, (status) => finish(status));
   });
+}
+
+/** Open a t.me link inside Telegram (gift pages, chats). Falls back to a new tab */
+export function openTelegramLink(url: string): void {
+  const wa = getWebApp();
+  if (wa?.openTelegramLink) {
+    wa.openTelegramLink(url);
+    return;
+  }
+  window.open(url, '_blank');
 }
 
 /** Show Telegram BackButton wired to cb; returns a cleanup fn */

@@ -14,9 +14,11 @@ import type {
   MarketFilters,
   MarketListing,
   OwnedItem,
+  OwnerGiftInfo,
   PromoCodeInfo,
   PromoRedeemResult,
   PublicPlayerProfile,
+  SeasonAdminPlayerPreview,
   SeasonAdminState,
   SeasonGameState,
   SeasonGiftAddInput,
@@ -173,4 +175,7 @@ export const api = {
   adminSeasonDismissFlag: (flagId: number) =>
     request<{ ok: boolean }>(`/api/admin/season/flags/${flagId}/dismiss`, 'POST'),
   adminSeasonHistory: () => request<{ seasons: SeasonHistoryEntry[] }>('/api/admin/season/history'),
+  adminSeasonMyGifts: () => request<{ gifts: OwnerGiftInfo[] }>('/api/admin/season/my-gifts'),
+  adminSeasonFindUser: (username: string) =>
+    request<SeasonAdminPlayerPreview>(`/api/admin/season/find-user?username=${encodeURIComponent(username)}`),
 };

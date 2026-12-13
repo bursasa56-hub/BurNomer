@@ -3,6 +3,8 @@
 import {
   formatMoney,
   seasonTopCompare,
+  type OwnerGiftInfo,
+  type SeasonAdminPlayerPreview,
   type SeasonAdminState,
   type SeasonGiftAddInput,
   type SeasonGiftInfo,
@@ -20,6 +22,7 @@ import { db, type SeasonGiftRow, type SeasonRow, type SeasonUserRow, type Season
 import { getState, grantItem, type GameStore } from './game.js';
 import { broadcastText, getBot } from './notify.js';
 import { notifyOwner, transferSeasonGift } from './seasonGifts.js';
+import { config } from './config.js';
 
 export const SEASON_START_BALANCE = 75_000;
 export const SEASON_DURATION_OPTIONS = [3, 7, 14];
@@ -469,6 +472,83 @@ export function listSeasonGifts(): SeasonGiftInfo[] {
   return (db.prepare('SELECT * FROM season_gifts ORDER BY id DESC').all() as SeasonGiftRow[]).map(giftInfo);
 }
 
+// ---------- telegram gifts sync ----------
+
+/** The bot owner's unique gifts — deposit sources for the warehouse.
+ *  onBot flags gifts already present in the warehouse */
+export async function fetchOwnerGifts(): Promise<OwnerGiftInfo[]> {
+  const bot = getBot();
+  if (!bot) throw new Error('Бот недоступен');
+  const res = await bot.api.getUserGifts(config.adminTgId, { limit: 100 });
+  const known = new Set(
+    (db.prepare('SELECT gift_id FROM season_gifts').all() as Array<{ gift_id: string }>).map((r) => r.gift_id),
+  );
+  const out: OwnerGiftInfo[] = [];
+  for (const og of res.gifts) {
+    if (og.type !== 'unique') continue;
+    const g = og.gift;
+    out.push({
+      name: g.name,
+      baseName: g.base_name,
+      model: g.model.name,
+      backdrop: g.backdrop.name,
+      onBot: known.has(g.name),
+    });
+  }
+  return out;
+}
+
+/** Mirror the bot's own unique gifts into the warehouse (best-effort).
+ *  Existing rows — in any status — are never touched */
+export async function syncBotGifts(): Promise<number> {
+  const bot = getBot();
+  const botId = (bot as { botInfo?: { id: number } } | null)?.botInfo?.id;
+  if (!bot || !botId) return 0;
+  const res = await bot.api.getUserGifts(botId, { limit: 100 });
+  let added = 0;
+  for (const og of res.gifts) {
+    if (og.type !== 'unique') continue;
+    const g = og.gift;
+    const exists = db.prepare('SELECT 1 FROM season_gifts WHERE gift_id = ?').get(g.name);
+    if (exists) continue;
+    db.prepare(
+      `INSERT INTO season_gifts (gift_id, name, details, status, created_at) VALUES (?, ?, ?, 'in_warehouse', ?)`,
+    ).run(g.name, g.base_name, `${g.model.name} · ${g.backdrop.name}`, Date.now());
+    added++;
+  }
+  return added;
+}
+
+/** Player lookup by username for the SEASON-account reset (season stats only) */
+export function findSeasonPlayer(rawUsername: string): SeasonAdminPlayerPreview | null {
+  const username = rawUsername.trim().replace(/^@/, '');
+  if (!/^[a-zA-Z0-9_]{3,32}$/.test(username)) return null;
+  const user = db
+    .prepare('SELECT id, username FROM users WHERE LOWER(username) = LOWER(?)')
+    .get(username) as { id: number; username: string | null } | undefined;
+  if (!user) return null;
+  const season = getActiveSeason();
+  const su = season
+    ? (db.prepare('SELECT balance FROM season_users WHERE season_id = ? AND user_id = ?').get(season.id, user.id) as
+        | { balance: number }
+        | undefined)
+    : undefined;
+  const spins = season
+    ? (db.prepare('SELECT COUNT(*) AS c FROM season_spins WHERE season_id = ? AND user_id = ?').get(season.id, user.id) as { c: number }).c
+    : 0;
+  const plates = season
+    ? (db.prepare('SELECT COUNT(*) AS c FROM season_plates WHERE season_id = ? AND user_id = ?').get(season.id, user.id) as { c: number }).c
+    : 0;
+  return {
+    userId: user.id,
+    username: user.username ?? username,
+    seasonBalance: su?.balance ?? 0,
+    seasonSpins: spins,
+    seasonPlates: plates,
+    participates: su !== undefined,
+  };
+}
+
 export function addSeasonGift(input: SeasonGiftAddInput): { ok: true; gift: SeasonGiftInfo } | { ok: false; error: string } {
   const giftId = input.giftId.trim();
   const name = input.name.trim();
@@ -568,7 +648,13 @@ export function markSeasonGiftSent(id: number): { ok: true; gift: SeasonGiftInfo
   return { ok: true, gift: giftInfo(row) };
 }
 
-export function adminSeasonState(): SeasonAdminState {
+export async function adminSeasonState(): Promise<SeasonAdminState> {
+  // Mirror the bot's inventory into the warehouse before answering
+  try {
+    await syncBotGifts();
+  } catch (e) {
+    console.error('[season] warehouse sync failed:', e instanceof Error ? e.message : e);
+  }
   const season = getActiveSeason() ?? getLatestSeason();
   const gifts = listSeasonGifts();
   const prizes: [number | null, number | null, number | null] = [null, null, null];
@@ -613,14 +699,40 @@ export function listSuspicious(seasonId: number): SeasonSuspiciousAccount[] {
        WHERE f.season_id = ? AND f.resolved = 0 ORDER BY f.created_at DESC`,
     )
     .all(seasonId) as Array<{ flag_id: number; user_id: number; reason: string; spins: number; created_at: number; username: string | null }>;
-  return rows.map((r) => ({
-    flagId: r.flag_id,
-    userId: r.user_id,
-    username: r.username,
-    reason: r.reason,
-    spins: r.spins,
-    flaggedAt: r.created_at,
-  }));
+  return rows.map((r) => {
+    // Live session stats: newest uninterrupted spin run (gap ≤ 15 s covers
+    // every achievable cooldown incl. the 1 s speed buff + tolerance)
+    const spinTimes = db
+      .prepare(
+        'SELECT created_at FROM season_spins WHERE season_id = ? AND user_id = ? ORDER BY created_at DESC, id DESC LIMIT 2000',
+      )
+      .all(seasonId, r.user_id) as Array<{ created_at: number }>;
+    const lastSpinAt = spinTimes[0]?.created_at ?? null;
+    let runSpins = 0;
+    if (lastSpinAt !== null) {
+      runSpins = 1;
+      for (let i = 1; i < spinTimes.length; i++) {
+        if (spinTimes[i - 1]!.created_at - spinTimes[i]!.created_at > 15_000) break;
+        runSpins++;
+      }
+    }
+    const runStart = runSpins > 0 ? spinTimes[runSpins - 1]!.created_at : null;
+    const runMinutes =
+      runStart !== null && lastSpinAt !== null ? Math.max(0, Math.round((lastSpinAt - runStart) / 60_000)) : null;
+    const live = lastSpinAt !== null && Date.now() - lastSpinAt <= 120_000;
+    return {
+      flagId: r.flag_id,
+      userId: r.user_id,
+      username: r.username,
+      reason: r.reason,
+      spins: r.spins,
+      flaggedAt: r.created_at,
+      lastSpinAt,
+      runMinutes,
+      runSpins,
+      live,
+    };
+  });
 }
 
 export function dismissFlag(flagId: number): { ok: true } | { ok: false; error: string } {

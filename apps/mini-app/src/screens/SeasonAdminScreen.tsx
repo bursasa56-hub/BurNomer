@@ -1,7 +1,17 @@
 import { useEffect, useState } from 'react';
 import { formatMoney } from '@burnomer/shared';
 import { api } from '../api';
-import type { SeasonAdminState, SeasonGiftAddInput, SeasonGiftInfo, SeasonGiftStatus, SeasonHistoryEntry, SeasonSuspiciousAccount } from '@burnomer/shared';
+import { openTelegramLink } from '../telegram';
+import type {
+  OwnerGiftInfo,
+  SeasonAdminPlayerPreview,
+  SeasonAdminState,
+  SeasonGiftAddInput,
+  SeasonGiftInfo,
+  SeasonGiftStatus,
+  SeasonHistoryEntry,
+  SeasonSuspiciousAccount,
+} from '@burnomer/shared';
 
 const GIFT_STATUS_TEXT: Record<SeasonGiftStatus, string> = {
   in_warehouse: 'На складе',
@@ -18,7 +28,16 @@ export function SeasonAdminScreen() {
   const [confirm1, setConfirm1] = useState(false);
   const [confirm2, setConfirm2] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
+  const [myGifts, setMyGifts] = useState<OwnerGiftInfo[] | null>(null);
+  const [myGiftsLoading, setMyGiftsLoading] = useState(false);
+  const [manualAdd, setManualAdd] = useState(false);
   const [giftForm, setGiftForm] = useState<SeasonGiftAddInput>({ giftId: '', name: '', details: '' });
+  // season-account reset (mirrors the main admin reset, season-only scope)
+  const [resetUsername, setResetUsername] = useState('');
+  const [resetCandidate, setResetCandidate] = useState<SeasonAdminPlayerPreview | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [resetBusy, setResetBusy] = useState(false);
+  const [resetDone, setResetDone] = useState<SeasonAdminPlayerPreview | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const reload = async () => {
@@ -36,6 +55,37 @@ export function SeasonAdminScreen() {
   const act = async (fn: () => Promise<unknown>) => {
     try { await fn(); await reload(); setError(null); }
     catch (e) { setError(e instanceof Error ? e.message : 'Ошибка'); }
+  };
+
+  const openDeposit = async () => {
+    setAddOpen(true);
+    setMyGifts(null);
+    setManualAdd(false);
+    setMyGiftsLoading(true);
+    try {
+      const res = await api.adminSeasonMyGifts();
+      setMyGifts(res.gifts);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Не удалось получить твои NFT');
+      setMyGifts([]);
+    } finally {
+      setMyGiftsLoading(false);
+    }
+  };
+
+  const findResetPlayer = async () => {
+    setResetBusy(true);
+    try {
+      setResetCandidate(await api.adminSeasonFindUser(resetUsername.trim()));
+      setConfirmReset(false);
+      setResetDone(null);
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Игрок не найден');
+      setResetCandidate(null);
+    } finally {
+      setResetBusy(false);
+    }
   };
 
   if (!admin) return <div className="screen"><div className="screen-title">АДМИНКА СЕЗОНА</div><div className="empty-note">Загрузка…{error ? ` — ${error}` : ''}</div></div>;
@@ -90,7 +140,7 @@ export function SeasonAdminScreen() {
       )}
 
       <div className="card">
-        <div className="shop-section-title">{s && s.status === 'active' ? 'ПРИЗЫ Т1/Т2/Т3' : 'ПРИЗЫ СЛЕДУЮЩЕГО СЕЗОНА'}</div>
+        <div className="shop-section-title">ПРИЗЫ ТОП-3 (ИЗ СКЛАДА)</div>
         {[1, 2, 3].map((tier) => {
           const selected = admin.prizes[tier - 1];
           const options = admin.gifts.filter((g) => g.status === 'in_warehouse' || g.id === selected);
@@ -112,13 +162,13 @@ export function SeasonAdminScreen() {
             </div>
           );
         })}
-        {!s && <div className="empty-note">Призы закрепятся за следующим запущенным сезоном</div>}
-        {s && s.status === 'finished' && <div className="empty-note">Сезон завершён — призы для нового сезона назначай до его запуска</div>}
+        <div className="empty-note">Выбери призы из склада — при запуске сезона они закрепятся за ним</div>
       </div>
 
       <div className="card">
         <div className="shop-section-title">СКЛАД NFT ({warehouseGifts.length})</div>
-        <button className="btn admin-reset-btn season-deposit-btn" onClick={() => setAddOpen(true)}>
+        <div className="empty-note">Склад — это подарки, переданные боту. Обновляется автоматически</div>
+        <button className="btn admin-reset-btn season-deposit-btn" onClick={() => void openDeposit()}>
           + ЗАКИНУТЬ NFT
         </button>
         {warehouseGifts.length === 0 ? (
@@ -133,11 +183,100 @@ export function SeasonAdminScreen() {
       </div>
 
       <div className="card">
+        <div className="modal-head">ОБНУЛИТЬ СЕЗОННЫЙ АККАУНТ</div>
+        <div className="empty-note">Затронет только режим сезона — основной аккаунт игрока не изменится</div>
+        <div className="detail-row">
+          <span>Юзернейм</span>
+          <input
+            className="price-input price-input-modal"
+            type="text"
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
+            maxLength={32}
+            placeholder="@username"
+            value={resetUsername}
+            onChange={(e) => {
+              setResetUsername(e.target.value.replace(/^@/, ''));
+              setResetCandidate(null);
+              setConfirmReset(false);
+              setResetDone(null);
+            }}
+          />
+        </div>
+        <button
+          className={`btn btn-keep ${resetBusy ? 'is-loading' : ''}`}
+          disabled={resetBusy || resetUsername.trim().length < 3}
+          onClick={() => void findResetPlayer()}
+        >
+          НАЙТИ ИГРОКА
+        </button>
+
+        {resetCandidate && !confirmReset && (
+          <>
+            <div className="admin-reset-preview">
+              <span>
+                Игрок: <b>@{resetCandidate.username}</b>
+              </span>
+              <span>
+                {resetCandidate.participates
+                  ? <>Сезонный баланс: <b>{formatMoney(resetCandidate.seasonBalance)}</b></>
+                  : 'В текущем сезоне не участвует'}
+              </span>
+              <span>
+                Номеров: <b>{resetCandidate.seasonPlates}</b> · круток: <b>{resetCandidate.seasonSpins}</b>
+              </span>
+            </div>
+            <button className="btn admin-reset-btn" onClick={() => setConfirmReset(true)}>
+              ОБНУЛИТЬ СЕЗОННЫЙ АККАУНТ
+            </button>
+          </>
+        )}
+
+        {resetCandidate && confirmReset && (
+          <>
+            <div className="admin-reset-preview">
+              <span><b>Точно обнулить сезонный аккаунт @{resetCandidate.username}?</b></span>
+              <span>Основной аккаунт останется нетронутым.</span>
+            </div>
+            <button
+              className={`btn admin-reset-btn ${resetBusy ? 'is-loading' : ''}`}
+              disabled={resetBusy}
+              onClick={() => {
+                setResetBusy(true);
+                void act(() => api.adminSeasonResetUser(resetCandidate.userId)).then(() => {
+                  setResetDone(resetCandidate);
+                  setResetCandidate(null);
+                  setConfirmReset(false);
+                }).finally(() => setResetBusy(false));
+              }}
+            >
+              ДА, ОБНУЛИТЬ
+            </button>
+            <button className="btn" onClick={() => setConfirmReset(false)}>Отмена</button>
+          </>
+        )}
+
+        {resetDone && (
+          <div className="admin-reset-preview">
+            <span>
+              ✅ Сезонный аккаунт <b>@{resetDone.username}</b> обнулён
+            </span>
+          </div>
+        )}
+      </div>
+
+      <div className="card">
         <div className="shop-section-title">ПОДОЗРИТЕЛЬНЫЕ ({suspicious.length})</div>
         {suspicious.map((a) => (
           <div className="season-gift-row" key={a.flagId}>
             <b>{a.username ? `@${a.username}` : `Игрок ${a.userId}`}</b>
             <span>{a.reason}</span>
+            <span className="gift-meta">
+              {a.live ? '🟢 в сети сейчас' : '⚪ не в сети'}
+              {a.runMinutes !== null && ` · сессия: ${a.runMinutes} мин`}
+              {a.runSpins > 1 && ` · круток подряд: ${a.runSpins}`}
+            </span>
             <button className="btn admin-reset-btn" onClick={() => void act(() => api.adminSeasonResetUser(a.userId))}>Обнулить сезонный акк</button>
             <button className="btn" onClick={() => void act(() => api.adminSeasonDismissFlag(a.flagId))}>Отклонить</button>
           </div>
@@ -166,27 +305,66 @@ export function SeasonAdminScreen() {
           <div className="modal card" onClick={(e) => e.stopPropagation()}>
             <button className="modal-close" onClick={() => setAddOpen(false)}>✕</button>
             <div className="modal-head">ЗАКИНУТЬ NFT</div>
-            <p className="empty-note">Переведи уникальный подарок боту в Telegram, затем добавь его сюда по gift_id</p>
-            <input className="price-input price-input-modal" placeholder="gift_id"
-                   value={giftForm.giftId}
-                   onChange={(e) => setGiftForm({ ...giftForm, giftId: e.target.value })} />
-            <input className="price-input price-input-modal" placeholder="Название"
-                   value={giftForm.name}
-                   onChange={(e) => setGiftForm({ ...giftForm, name: e.target.value })} />
-            <input className="price-input price-input-modal" placeholder="Описание (модель/фон)"
-                   value={giftForm.details ?? ''}
-                   onChange={(e) => setGiftForm({ ...giftForm, details: e.target.value })} />
-            <div className="card-actions">
-              <button className="btn admin-reset-btn"
-                      onClick={() => void act(async () => {
-                        await api.adminSeasonAddGift(giftForm);
-                        setGiftForm({ giftId: '', name: '', details: '' });
-                        setAddOpen(false);
-                      })}>
-                ЗАКИНУТЬ
+
+            {myGiftsLoading && <div className="empty-note">Загружаю твои NFT…</div>}
+
+            {!myGiftsLoading && myGifts !== null && (
+              <>
+                {myGifts.length === 0 && (
+                  <div className="empty-note">
+                    Уникальные NFT не найдены на твоём аккаунте. Если они есть — проверь настройки приватности подарков в Telegram
+                  </div>
+                )}
+                {myGifts.map((g) => (
+                  <div className="season-gift-row" key={g.name}>
+                    <b>🎁 {g.baseName}</b>
+                    <span className="gift-meta">{g.model} · {g.backdrop}</span>
+                    {g.onBot ? (
+                      <span className="gift-badge gift-badge-in_warehouse">Уже на складе</span>
+                    ) : (
+                      <button
+                        className="btn gift-btn"
+                        onClick={() => openTelegramLink(`https://t.me/nft/${g.name}`)}
+                      >
+                        Передать боту
+                      </button>
+                    )}
+                  </div>
+                ))}
+                <div className="empty-note">
+                  Нажми «Передать боту» — откроется подарок в Telegram, выбери «Передать» → @burnomer_bot (комиссия в звёздах).
+                  После передачи вернись сюда — склад обновится сам
+                </div>
+              </>
+            )}
+
+            {!myGiftsLoading && manualAdd && (
+              <>
+                <input className="price-input price-input-modal" placeholder="gift_id"
+                       value={giftForm.giftId}
+                       onChange={(e) => setGiftForm({ ...giftForm, giftId: e.target.value })} />
+                <input className="price-input price-input-modal" placeholder="Название"
+                       value={giftForm.name}
+                       onChange={(e) => setGiftForm({ ...giftForm, name: e.target.value })} />
+                <input className="price-input price-input-modal" placeholder="Описание (модель/фон)"
+                       value={giftForm.details ?? ''}
+                       onChange={(e) => setGiftForm({ ...giftForm, details: e.target.value })} />
+                <button className="btn admin-reset-btn"
+                        onClick={() => void act(async () => {
+                          await api.adminSeasonAddGift(giftForm);
+                          setGiftForm({ giftId: '', name: '', details: '' });
+                          setAddOpen(false);
+                        })}>
+                  ДОБАВИТЬ ВРУЧНУЮ
+                </button>
+              </>
+            )}
+
+            {!myGiftsLoading && (
+              <button className="btn" onClick={() => setManualAdd((v) => !v)}>
+                {manualAdd ? 'Скрыть ручной ввод' : 'Добавить вручную'}
               </button>
-              <button className="btn" onClick={() => setAddOpen(false)}>Отмена</button>
-            </div>
+            )}
           </div>
         </div>
       )}

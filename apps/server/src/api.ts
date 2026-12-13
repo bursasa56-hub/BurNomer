@@ -43,6 +43,8 @@ import {
   addSeasonGift,
   deleteSeasonGift,
   dismissFlag,
+  fetchOwnerGifts,
+  findSeasonPlayer,
   finishSeason,
   getActiveSeason,
   getLatestSeason,
@@ -612,4 +614,19 @@ export function registerApi(app: FastifyInstance): void {
   });
 
   app.get('/api/admin/season/history', async () => ({ seasons: seasonHistory() }));
+
+  app.get('/api/admin/season/my-gifts', async (_request, reply) => {
+    try {
+      return { gifts: await fetchOwnerGifts() };
+    } catch (e) {
+      return reply.code(503).send({ error: e instanceof Error ? e.message : 'Бот недоступен' });
+    }
+  });
+
+  app.get('/api/admin/season/find-user', async (request, reply) => {
+    const q = request.query as { username?: string };
+    const player = findSeasonPlayer(q.username ?? '');
+    if (!player) return reply.code(404).send({ error: 'Игрок с таким юзернеймом не найден' });
+    return player;
+  });
 }

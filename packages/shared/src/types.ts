@@ -262,6 +262,36 @@ export interface SeasonSuspiciousAccount {
   reason: string;
   spins: number;
   flaggedAt: number;
+  /** Latest season spin time of the player */
+  lastSpinAt: number | null;
+  /** Newest uninterrupted spin run (gap ≤ 15 s), minutes */
+  runMinutes: number | null;
+  /** Spins inside that run */
+  runSpins: number;
+  /** Spun within the last 2 minutes */
+  live: boolean;
+}
+
+/** A unique gift owned by the bot owner (deposit source for the warehouse) */
+export interface OwnerGiftInfo {
+  /** Unique name — t.me/nft/<name> link + warehouse id */
+  name: string;
+  /** Collection name, e.g. "Plush Pepe" */
+  baseName: string;
+  model: string;
+  backdrop: string;
+  /** Already deposited (bot owns it / it is on the warehouse) */
+  onBot: boolean;
+}
+
+/** Player lookup for the season-account reset (season stats only) */
+export interface SeasonAdminPlayerPreview {
+  userId: number;
+  username: string;
+  seasonBalance: number;
+  seasonSpins: number;
+  seasonPlates: number;
+  participates: boolean;
 }
 
 export interface SeasonGiftAddInput {

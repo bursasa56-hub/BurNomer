@@ -436,7 +436,8 @@ export function AdminScreen({ setSection }: AdminScreenProps) {
       </div>
 
       <div className="card admin-reset">
-        <div className="modal-head">СБРОС ПРОГРЕССА ИГРОКА</div>
+        <div className="modal-head">СБРОС ОСНОВНОГО АККАУНТА</div>
+        <div className="empty-note">Обнуляет только основной режим — сезонный аккаунт игрока не затрагивается</div>
         <div className="detail-row">
           <span>Юзернейм</span>
           <input
