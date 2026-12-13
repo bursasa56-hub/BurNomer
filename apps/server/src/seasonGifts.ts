@@ -4,7 +4,7 @@
  *  classified and surfaced to the owner, who can also mark gifts as sent
  *  manually after transferring them by hand (fallback per the spec) */
 import type { Bot } from 'grammy';
-import { db, type SeasonGiftRow } from './db/index.js';
+import type { SeasonGiftRow } from './db/index.js';
 import { config } from './config.js';
 import { getBot } from './notify.js';
 
