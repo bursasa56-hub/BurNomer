@@ -18,6 +18,7 @@ import type {
   PromoRedeemResult,
   PublicPlayerProfile,
   SeasonAdminState,
+  SeasonGameState,
   SeasonGiftAddInput,
   SeasonGiftInfo,
   SeasonHistoryEntry,
@@ -93,7 +94,7 @@ export async function authenticate(): Promise<void> {
 }
 
 export const api = {
-  state: () => request<GameState>(pfx('/api/state')),
+  state: () => request<GameState | SeasonGameState | null>(pfx('/api/state')),
   spin: (count: number) => request<SpinResult>(pfx('/api/spin'), 'POST', { count }),
   sell: (id: number) => request<{ balance: number }>(pfx(`/api/plates/${id}/sell`), 'POST'),
   sellBulk: (ids: number[]) =>

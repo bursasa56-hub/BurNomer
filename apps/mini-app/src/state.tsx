@@ -22,6 +22,8 @@ interface Store {
   mode: ApiMode;
   /** True while the server reports an active season (drives the switcher) */
   seasonActive: boolean;
+  /** True while a mode switch is refetching state (hides stale tab content) */
+  switching: boolean;
   setMode(mode: ApiMode): void;
 }
 
@@ -35,6 +37,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [pendingPlateIds, setPendingPlateIds] = useState<ReadonlySet<number>>(new Set());
   const [mode, setModeState] = useState<ApiMode>('main');
   const [seasonActive, setSeasonActive] = useState(false);
+  const [switching, setSwitching] = useState(false);
 
   const setPlateIds = (
     setter: React.Dispatch<React.SetStateAction<ReadonlySet<number>>>,
@@ -82,7 +85,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setApiMode(next);
     setSoldPlateIds(new Set());
     setPendingPlateIds(new Set());
-    await refresh();
+    setSwitching(true);
+    try {
+      await refresh();
+    } finally {
+      setSwitching(false);
+    }
   };
 
   const retry = async () => {
@@ -116,6 +124,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         retry,
         mode,
         seasonActive,
+        switching,
         setMode,
       }}
     >

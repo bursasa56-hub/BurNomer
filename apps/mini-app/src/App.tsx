@@ -172,7 +172,7 @@ function Header({ onOpenProfile }: { onOpenProfile(): void }) {
 }
 
 function Shell() {
-  const { state, error, setError, retry, mode, setMode } = useStore();
+  const { state, error, setError, retry, mode, setMode, switching } = useStore();
   const [tab, setTab] = useState<Tab>('generator');
   const [profileSection, setProfileSection] = useState<ProfileSection>('overview');
   const tabs = TABS.filter((t) => mode !== 'season' || t.id !== 'market');
@@ -213,7 +213,9 @@ function Shell() {
         <div className="season-banner">⛔ <b>Автокликеры запрещены — аккаунт будет обнулён</b></div>
       )}
       <main className="app-main">
-        {!state && mode !== 'season' ? (
+        {switching ? (
+          <div className="loading">{error ?? 'Загрузка…'}</div>
+        ) : !state && mode !== 'season' ? (
           <div className="loading">
             {error ?? 'Загрузка…'}
             <div>

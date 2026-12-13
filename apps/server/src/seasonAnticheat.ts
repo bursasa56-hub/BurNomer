@@ -6,13 +6,16 @@ import { db, type SeasonRow, type UserRow } from './db/index.js';
 import { notifyOwner } from './seasonGifts.js';
 
 const MIN_RUN_MINUTES = 120;
+// Window invariants: MIN_RUN_SPINS (150) ≤ window (2000), and
+// window × maxGap (cooldown 1000 ms + tolerance 3000 ms ≈ 4 s) ≈ 2.2 h
+// ≥ MIN_RUN_MINUTES (120), so a flaggable run is always observable.
 const MIN_RUN_SPINS = 150;
 const GAP_TOLERANCE_MS = 3_000;
 
 export function checkSpinPattern(season: SeasonRow, user: UserRow, cooldownMs: number): void {
   const rows = db
     .prepare(
-      `SELECT created_at FROM season_spins WHERE season_id = ? AND user_id = ? ORDER BY created_at DESC, id DESC LIMIT 400`,
+      `SELECT created_at FROM season_spins WHERE season_id = ? AND user_id = ? ORDER BY created_at DESC, id DESC LIMIT 2000`,
     )
     .all(season.id, user.id) as Array<{ created_at: number }>;
   if (rows.length < MIN_RUN_SPINS) return;

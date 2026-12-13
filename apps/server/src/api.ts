@@ -309,7 +309,8 @@ export function registerApi(app: FastifyInstance): void {
 
   app.get('/api/season/state', async (request) => {
     const user = (request as unknown as { user: UserRow }).user;
-    return getSeasonState(user);
+    const result = await getSeasonState(user);
+    return result.state;
   });
 
   app.post('/api/season/spin', async (request, reply) => {
@@ -324,7 +325,11 @@ export function registerApi(app: FastifyInstance): void {
     if (!result.ok) return reply.code(400).send({ error: result.error });
     // fire-and-forget anti-clicker check with the player's actual cooldown
     const stats = effectiveStats(computeStats(getUpgrades(su.id, store)), getActiveBuffs(su.id, store), Date.now());
-    checkSpinPattern(season, user, stats.cooldownMs);
+    try {
+      checkSpinPattern(season, user, stats.cooldownMs);
+    } catch {
+      /* detector must never break a committed spin */
+    }
     return result.result;
   });
 

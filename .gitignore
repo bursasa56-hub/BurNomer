@@ -8,3 +8,4 @@ data/
 temp/
 *.log
 .deploy-secrets.md
+.superpowers/
