@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { formatMoney } from '@burnomer/shared';
 import { StoreProvider, useStore } from './state';
+import { prefetchSounds } from './sounds';
 import { useBackButtonImpl } from './telegram';
 import { GeneratorScreen } from './screens/GeneratorScreen';
 import { PlatesScreen } from './screens/PlatesScreen';
@@ -218,6 +219,9 @@ function Shell() {
 }
 
 export default function App() {
+  useEffect(() => {
+    prefetchSounds();
+  }, []);
   return (
     <StoreProvider>
       <Shell />
