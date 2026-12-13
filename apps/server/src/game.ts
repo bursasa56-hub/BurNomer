@@ -55,6 +55,7 @@ export interface GameStore {
       totalSoldDelta?: number;
       lastSpinAt?: number | null;
       lastCollectAt?: number;
+      lastFreeSpinAt?: number | null;
     },
   ): void;
   insertPlate(
@@ -95,6 +96,7 @@ export const MAIN_STORE: GameStore = {
     if (p.totalSoldDelta !== undefined) { sets.push('total_sold = total_sold + ?'); vals.push(p.totalSoldDelta); }
     if (p.lastSpinAt !== undefined) { sets.push('last_spin_at = ?'); vals.push(p.lastSpinAt); }
     if (p.lastCollectAt !== undefined) { sets.push('last_collect_at = ?'); vals.push(p.lastCollectAt); }
+    if (p.lastFreeSpinAt !== undefined) { sets.push('last_free_spin_at = ?'); vals.push(p.lastFreeSpinAt); }
     if (sets.length === 0) return;
     db.prepare(`UPDATE users SET ${sets.join(', ')} WHERE id = ?`).run(...vals, userId);
   },
@@ -345,11 +347,30 @@ export function spin(
     return { ok: false, error: 'Кулдаун ещё не прошёл' };
   }
   const cost = guarantee ? 0 : SPIN_COST * count;
-  if (user.balance < cost) {
+  // Broke-safety-net: a single free spin every 10 min while the balance
+  // cannot cover even one spin
+  let free = false;
+  if (!guarantee && count === 1 && user.balance < SPIN_COST) {
+    const waitMs = freeSpinWaitMs(user.last_free_spin_at ?? null, now);
+    if (waitMs === 0) {
+      free = true;
+    } else {
+      const waitMin = Math.ceil(waitMs / 60_000);
+      return {
+        ok: false,
+        error:
+          waitMin < 1
+            ? 'Недостаточно средств. Бесплатная крутка — меньше минуты'
+            : `Недостаточно средств. Бесплатная крутка через ~${waitMin} мин`,
+      };
+    }
+  }
+  if (!free && user.balance < cost) {
     return { ok: false, error: 'Недостаточно средств' };
   }
+  const charged = free || guarantee ? 0 : cost;
 
-  let balance = user.balance - cost;
+  let balance = user.balance - charged;
   const spins: SpinResult['spins'] = [];
 
   const comboTaken = db.prepare(`SELECT 1 FROM ${store.t.plate} WHERE chars = ? AND region = ?${store.scope} LIMIT 1`);
@@ -376,17 +397,18 @@ export function spin(
       const plate = rollUnique(freeGuaranteed);
       const info = store.insertPlate(user.id, plate, 0, null, now);
       spins.push({ plate, plateId: info });
-      store.insertSpin(user.id, { chars: plate.chars, region: plate.region, rarity: plate.rarity, price: plate.price, spent: freeGuaranteed ? 0 : SPIN_COST, outcome: 'kept' }, now);
+      store.insertSpin(user.id, { chars: plate.chars, region: plate.region, rarity: plate.rarity, price: plate.price, spent: freeGuaranteed || free ? 0 : SPIN_COST, outcome: 'kept' }, now);
       // announce only after the player's reel animation is over, not instantly
       const plateInfo = plate;
       setTimeout(() => broadcastRarePlate(user.username, user.tg_id, plateInfo), stats.cooldownMs);
     }
-    store.updateUser(user.id, { balance, lastSpinAt: now });
+    store.updateUser(user.id, { balance, lastSpinAt: now, lastFreeSpinAt: free ? now : user.last_free_spin_at });
   });
   doSpin();
 
   user.balance = balance;
   user.last_spin_at = now;
+  if (free) user.last_free_spin_at = now;
   return { ok: true, result: { spins, balance, lastSpinAt: now } };
 }
 

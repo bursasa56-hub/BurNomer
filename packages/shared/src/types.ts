@@ -44,6 +44,8 @@ export interface PublicUser {
   level: number;
   /** Bot owner — sees the admin panel */
   isAdmin: boolean;
+  /** Last free (broke-safety-net) spin time — drives the 10 min cooldown */
+  lastFreeSpinAt: number | null;
 }
 
 export interface GameState {
