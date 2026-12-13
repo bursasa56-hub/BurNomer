@@ -8,6 +8,7 @@ import { RewardsScreen } from './RewardsScreen';
 import { HistoryScreen } from './HistoryScreen';
 import { PromoScreen } from './PromoScreen';
 import { AdminScreen } from './AdminScreen';
+import { SeasonAdminScreen } from './SeasonAdminScreen';
 import {
   IconArrowLeft,
   IconArrowRight,
@@ -19,7 +20,7 @@ import {
   IconTrophy,
 } from '../components/Icons';
 
-export type ProfileSection = 'overview' | 'rewards' | 'upgrades' | 'history' | 'top' | 'promo' | 'admin';
+export type ProfileSection = 'overview' | 'rewards' | 'upgrades' | 'history' | 'top' | 'promo' | 'admin' | 'season-admin';
 
 interface ProfileScreenProps {
   section: ProfileSection;
@@ -52,7 +53,8 @@ export function ProfileScreen({ section, setSection }: ProfileScreenProps) {
         {section === 'history' && <HistoryScreen />}
         {section === 'top' && <LeaderboardScreen />}
         {section === 'promo' && mode !== 'season' && <PromoScreen />}
-        {section === 'admin' && <AdminScreen />}
+        {section === 'admin' && <AdminScreen setSection={setSection} />}
+        {section === 'season-admin' && <SeasonAdminScreen />}
       </div>
     );
   }
@@ -163,6 +165,18 @@ export function ProfileScreen({ section, setSection }: ProfileScreenProps) {
             <span className="menu-text">
               <span className="menu-title">Админ-панель</span>
               <span className="menu-sub">Статистика бота и промокоды</span>
+            </span>
+            <IconArrowRight size={16} className="menu-arrow" />
+          </button>
+        )}
+        {user.isAdmin && (
+          <button className="menu-item" onClick={() => setSection('season-admin')}>
+            <span className="menu-icon menu-icon-gold">
+              <IconTrophy size={18} />
+            </span>
+            <span className="menu-text">
+              <span className="menu-title">Админка сезона</span>
+              <span className="menu-sub">Сезоны, призы, склад подарков</span>
             </span>
             <IconArrowRight size={16} className="menu-arrow" />
           </button>

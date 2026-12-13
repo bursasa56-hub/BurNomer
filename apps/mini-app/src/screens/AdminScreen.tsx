@@ -12,11 +12,17 @@ import {
   type PromoCodeInfo,
   type PromoKind,
   type ShopItemId,
+  type SeasonPublicInfo,
 } from '@burnomer/shared';
 import { api } from '../api';
 import { useStore } from '../state';
 import { IconCopy, IconClose } from '../components/Icons';
 import { haptic } from '../telegram';
+import type { ProfileSection } from './ProfileScreen';
+
+interface AdminScreenProps {
+  setSection: (s: ProfileSection) => void;
+}
 
 function promoTitle(p: PromoCodeInfo): string {
   if (p.kind === 'money') return `Деньги · ${formatMoney(p.amount)}`;
@@ -24,10 +30,17 @@ function promoTitle(p: PromoCodeInfo): string {
   return `Предмет · ${item ? item.name : p.itemId ?? '?'}${p.amount > 1 ? ` ×${p.amount}` : ''}`;
 }
 
-export function AdminScreen() {
+export function AdminScreen({ setSection }: AdminScreenProps) {
   const { setError } = useStore();
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [promos, setPromos] = useState<PromoCodeInfo[]>([]);
+
+  // Season mode: public info + start flow
+  const [seasonInfo, setSeasonInfo] = useState<SeasonPublicInfo | null>(null);
+  const [duration, setDuration] = useState(7);
+  const [confirmStart, setConfirmStart] = useState(false);
+  const [seasonStarted, setSeasonStarted] = useState(false);
+  const [seasonBusy, setSeasonBusy] = useState(false);
   const [kind, setKind] = useState<PromoKind>('money');
   const [itemId, setItemId] = useState<ShopItemId>('luck_x2');
   const [amount, setAmount] = useState('100000');
@@ -66,15 +79,17 @@ export function AdminScreen() {
 
   const load = useCallback(async () => {
     try {
-      const [s, p, t, sch] = await Promise.all([
+      const [s, p, t, sch, season] = await Promise.all([
         api.adminStats(),
         api.adminPromos(),
         api.adminTemplates(),
         api.adminSchedule(),
+        api.seasonPublic(),
       ]);
       setStats(s);
       setPromos(p.promos);
       setTemplates(t.templates);
+      setSeasonInfo(season);
       if (sch.schedule) {
         setScheduleText(sch.schedule.text);
         setScheduleTime(sch.schedule.timeHm);
@@ -89,6 +104,22 @@ export function AdminScreen() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const actStart = async () => {
+    if (seasonBusy) return;
+    setSeasonBusy(true);
+    try {
+      await api.adminSeasonStart(duration);
+      haptic('success');
+      setSeasonStarted(true);
+      setConfirmStart(false);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Ошибка запуска сезона');
+    } finally {
+      setSeasonBusy(false);
+    }
+  };
 
   const copyCode = async (code: string) => {
     try {
@@ -252,6 +283,32 @@ export function AdminScreen() {
     <div className="screen">
       <div className="screen-title">АДМИН-ПАНЕЛЬ</div>
       <div className="screen-sub">Статистика бота и промокоды</div>
+
+      <div className="card admin-season-card">
+        <div className="shop-section-title">СЕЗОН</div>
+        {seasonInfo?.season?.status === 'active' ? (
+          <button className="btn admin-reset-btn" onClick={() => setSection('season-admin')}>ОТКРЫТЬ АДМИНКУ СЕЗОНА</button>
+        ) : (
+          <div>
+            <p>Сезон не активен. Запусти новый:</p>
+            <div className="season-duration">
+              {[3, 7, 14].map((d) => (
+                <button key={d} className={`btn season-dur ${duration === d ? 'active' : ''}`} onClick={() => setDuration(d)}>{d} дней</button>
+              ))}
+            </div>
+            {confirmStart ? (
+              <div>
+                <p>Запустить сезон на {duration} дней? Игроки получат объявление.</p>
+                <button className={`btn admin-reset-btn ${seasonBusy ? 'is-loading' : ''}`} disabled={seasonBusy} onClick={() => void actStart()}>ЗАПУСТИТЬ</button>
+                <button className="btn" onClick={() => setConfirmStart(false)}>Отмена</button>
+              </div>
+            ) : (
+              <button className="btn admin-reset-btn" onClick={() => setConfirmStart(true)}>ЗАПУСТИТЬ СЕЗОН</button>
+            )}
+            {seasonStarted && <button className="btn" onClick={() => setSection('season-admin')}>Открыть админку сезона</button>}
+          </div>
+        )}
+      </div>
 
       <div className="stat-grid">
         <div className="card stat-card">
