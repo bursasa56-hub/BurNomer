@@ -65,7 +65,8 @@ export function getApiMode(): ApiMode {
 
 /** Game endpoints route to the active mode; admin/market/promo/auth stay fixed */
 function pfx(path: string): string {
-  return apiMode === 'season' ? `/api/season${path}` : path;
+  // '/api/state' → '/api/season/state' (replace, not prepend — paths are full)
+  return apiMode === 'season' ? path.replace('/api/', '/api/season/') : path;
 }
 
 export async function authenticate(): Promise<void> {

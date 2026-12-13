@@ -227,30 +227,29 @@ function esc(s: string): string {
 function formatPrizes(info: SeasonInfo): string {
   const medals = ['🥇', '🥈', '🥉'] as const;
   return info.prizes
-    .map((p, i) => `${medals[i]} ${p.giftName ? `${esc(p.giftName)} (NFT)` : 'приз уточняется'}`)
+    .map((p, i) => `${medals[i]} ${p.giftName ? `NFT «${esc(p.giftName)}»` : 'приз объявим позже'}`)
     .join('\n');
 }
 
 function daysLeftText(endsAt: number): string {
-  const days = Math.max(1, Math.ceil((endsAt - Date.now()) / 86_400_000));
   const until = new Date(endsAt).toLocaleString('ru-RU', { timeZone: 'Europe/Moscow', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
-  return `${days} дн. — до ${until} МСК`;
+  return `Итоги — ${until} МСК`;
 }
 
 export function startSeason(durationDays: number): { ok: true; season: SeasonRow } | { ok: false; error: string } {
   if (!SEASON_DURATION_OPTIONS.includes(durationDays)) {
     return { ok: false, error: `Длительность: ${SEASON_DURATION_OPTIONS.join('/')} дней` };
   }
-  if (getActiveSeason()) return { ok: false, error: 'Сезон уже идёт — сначала заверши его' };
+  if (getActiveSeason()) return { ok: false, error: 'Розыгрыш уже идёт — сначала заверши его' };
   const now = Date.now();
   const tx = db.transaction(() => {
     const info = db
       .prepare(
         `INSERT INTO seasons (name, status, duration_days, starts_at, ends_at, created_at) VALUES (?, 'active', ?, ?, ?, ?)`,
       )
-      .run('Сезон', durationDays, now, now + durationDays * 86_400_000, now);
+      .run('Розыгрыш', durationDays, now, now + durationDays * 86_400_000, now);
     const id = Number(info.lastInsertRowid);
-    db.prepare('UPDATE seasons SET name = ? WHERE id = ?').run(`Сезон ${id}`, id);
+    db.prepare('UPDATE seasons SET name = ? WHERE id = ?').run(`Розыгрыш ${id}`, id);
     // Bind pre-start prize reservations (season_id NULL) to the new season
     db.prepare(`UPDATE season_gifts SET season_id = ? WHERE status = 'assigned' AND tier IS NOT NULL AND season_id IS NULL`).run(id);
     return id;
@@ -260,16 +259,18 @@ export function startSeason(durationDays: number): { ok: true; season: SeasonRow
   const info = seasonInfoOf(season);
   void broadcastText(
     [
-      `<b>🔥 ${esc(info.name)} запущен!</b>`,
+      '🎁 <b>Розыгрыш NFT — старт!</b>',
       '',
-      'Всё с нуля: старт 75 000 ₽, без рынка и ежедневок.',
-      'Топ-3 по балансу получают NFT-подарки:',
+      'У всех участников — 75 000 ₽ и чистый лист: рынка и ежедневных бонусов нет.',
+      'Наращивай баланс — топ-3 заберут призы:',
+      '',
       formatPrizes(info),
       '',
-      `⏳ Длится: ${daysLeftText(info.endsAt)}`,
+      `⏳ ${daysLeftText(info.endsAt)}`,
       '',
       CLICKER_WARNING,
     ].join('\n'),
+    true,
     true,
   ).catch((e) => console.error('[season] start broadcast failed:', e instanceof Error ? e.message : e));
   return { ok: true, season };
@@ -307,8 +308,8 @@ export function seasonHistory(): SeasonHistoryEntry[] {
 
 export async function finishSeason(seasonId: number): Promise<{ ok: true } | { ok: false; error: string }> {
   const season = db.prepare('SELECT * FROM seasons WHERE id = ?').get(seasonId) as SeasonRow | undefined;
-  if (!season) return { ok: false, error: 'Сезон не найден' };
-  if (season.status !== 'active') return { ok: false, error: 'Сезон уже завершён' };
+  if (!season) return { ok: false, error: 'Розыгрыш не найден' };
+  if (season.status !== 'active') return { ok: false, error: 'Розыгрыш уже завершён' };
   const now = Date.now();
   // Freeze first: any concurrent /api/season/* action now fails the active check
   db.prepare(`UPDATE seasons SET status = 'finished', finished_at = ?, reminder_sent = 1 WHERE id = ?`).run(now, seasonId);
@@ -322,7 +323,6 @@ export async function finishSeason(seasonId: number): Promise<{ ok: true } | { o
     )
     .all(seasonId) as Array<{ userId: number; tg_id: number; username: string | null; balance: number; balanceUpdatedAt: number }>;
   const top = rows.sort(seasonTopCompare).slice(0, 10);
-  const prizes = seasonPrizes(seasonId);
   const insertWinner = db.prepare(
     `INSERT OR REPLACE INTO season_winners (season_id, place, user_id, tg_id, username, balance, balance_updated_at)
      VALUES (?, ?, ?, ?, ?, ?, ?)`,
@@ -332,45 +332,46 @@ export async function finishSeason(seasonId: number): Promise<{ ok: true } | { o
   }
 
   // Hand out assigned gifts to places 1-3
+  const medals = ['🥇', '🥈', '🥉'] as const;
   const results: string[] = [];
   for (let place = 1; place <= 3; place++) {
     const winner = top[place - 1];
-    const giftName = prizes[place - 1]?.giftName ?? null;
-    if (!winner) { results.push(`${place}. —`); continue; }
+    if (!winner) { results.push(`${medals[place - 1]} —`); continue; }
     const name = winner.username ? `@${esc(winner.username)}` : `Игрок ${winner.tg_id}`;
     const gift = db
       .prepare(`SELECT * FROM season_gifts WHERE season_id = ? AND tier = ? AND status = 'assigned'`)
       .get(seasonId, place) as SeasonGiftRow | undefined;
-    if (!gift) { results.push(`${place}. ${name} — ${formatMoney(winner.balance)}${giftName ? '' : ' (без приза)'}`); continue; }
+    if (!gift) { results.push(`${medals[place - 1]} ${name} — ${formatMoney(winner.balance)}`); continue; }
     const sent = await transferSeasonGift(gift, winner.tg_id, winner.userId);
     if (sent.ok) {
       db.prepare(`UPDATE season_gifts SET status = 'sent', sent_to_user_id = ?, sent_at = ? WHERE id = ?`).run(winner.userId, Date.now(), gift.id);
       db.prepare(`UPDATE season_winners SET gift_id = ?, gift_sent_at = ? WHERE season_id = ? AND place = ?`).run(gift.gift_id, Date.now(), seasonId, place);
-      results.push(`${place}. ${name} — ${esc(gift.name)} ✅`);
+      results.push(`${medals[place - 1]} ${name} — ${formatMoney(winner.balance)} · NFT «${esc(gift.name)}» ✅`);
       await dmUser(winner.tg_id, [
-        `🏆 Поздравляем! Ты занял ${place}-е место в «${esc(season.name)}».`,
-        `🎁 Приз NFT «${esc(gift.name)}» передан тебе этим сообщением-подарком.`,
+        `🏆 Поздравляем — ты забрал ${place}-е место в «${esc(season.name)}»!`,
+        `Твой приз NFT «${esc(gift.name)}» уже у тебя 🎁`,
         '',
         CLICKER_WARNING,
       ].join('\n'));
     } else {
       db.prepare(`UPDATE season_gifts SET status = 'failed', fail_reason = ? WHERE id = ?`).run(sent.reason, gift.id);
-      results.push(`${place}. ${name} — ${esc(gift.name)} ⚠️ (выдача не удалась)`);
-      void notifyOwner(`⚠️ Не удалось передать подарок «${gift.name}» (${name}): ${sent.reason}. Открой админку сезона → склад → «Повторить».`);
+      results.push(`${medals[place - 1]} ${name} — ${formatMoney(winner.balance)} · приз не передан ⚠️`);
+      void notifyOwner(`⚠️ Не удалось передать подарок «${gift.name}» (${name}): ${sent.reason}. Открой админку розыгрыша → склад → «Повторить».`);
     }
   }
 
   await broadcastText(
     [
-      `<b>🏁 ${esc(season.name)} завершён!</b>`,
+      '🏁 <b>Розыгрыш завершён!</b>',
       '',
       'Победители:',
       ...results,
       '',
-      'Новый сезон скоро — следи за объявлениями.',
+      'Следующий розыгрыш скоро — не пропусти.',
       '',
       CLICKER_WARNING,
     ].join('\n'),
+    true,
     true,
   ).catch((e) => console.error('[season] finish broadcast failed:', e instanceof Error ? e.message : e));
   return { ok: true };
@@ -432,12 +433,12 @@ async function sendSeasonReminder(season: SeasonRow): Promise<void> {
   for (const p of sorted) {
     const rank = sorted.indexOf(p) + 1;
     const text = [
-      `⏳ До конца «${esc(season.name)}» — меньше суток!`,
+      '⏳ До итогов розыгрыша — меньше суток!',
       '',
-      `Ты на ${rank}-м месте с балансом <b>${formatMoney(p.balance)}</b>.`,
+      `Ты на ${rank}-м месте — баланс <b>${formatMoney(p.balance)}</b>.`,
       '',
       ...(topText ? [topText, ''] : []),
-      'Топ-3 получают NFT-подарки. Успей подняться!',
+      'Топ-3 забирают NFT-призы — время подняться ещё есть.',
       '',
       CLICKER_WARNING,
     ].join('\n');
@@ -767,7 +768,7 @@ export function resetSeasonUser(userId: number): { ok: true } | { ok: false; err
   const bot = getBot();
   if (u && bot) {
     void bot.api
-      .sendMessage(u.tg_id, `⛔ Твой сезонный аккаунт в «${esc(season.name)}» обнулён за нарушение правил (автокликер).`, { parse_mode: 'HTML' })
+      .sendMessage(u.tg_id, `⛔ Твой аккаунт в «${esc(season.name)}» обнулён за использование автокликера.`, { parse_mode: 'HTML' })
       .catch(() => {});
   }
   return { ok: true };

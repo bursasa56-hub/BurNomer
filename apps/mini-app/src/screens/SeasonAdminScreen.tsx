@@ -88,19 +88,19 @@ export function SeasonAdminScreen() {
     }
   };
 
-  if (!admin) return <div className="screen"><div className="screen-title">АДМИНКА СЕЗОНА</div><div className="empty-note">Загрузка…{error ? ` — ${error}` : ''}</div></div>;
+  if (!admin) return <div className="screen"><div className="screen-title">АДМИНКА РОЗЫГРЫША</div><div className="empty-note">Загрузка…{error ? ` — ${error}` : ''}</div></div>;
 
   const s = admin.season;
   const warehouseGifts = admin.gifts.filter((g) => g.status !== 'sent');
 
   return (
     <div className="screen season-admin">
-      <div className="screen-title">АДМИНКА СЕЗОНА</div>
+      <div className="screen-title">АДМИНКА РОЗЫГРЫША</div>
       {error && <div className="toast">{error}</div>}
 
       {!s && (
         <div className="card">
-          <div className="shop-section-title">ЗАПУСК СЕЗОНА</div>
+          <div className="shop-section-title">ЗАПУСК РОЗЫГРЫША</div>
           <div className="season-duration">
             {duration === 3 && <button className="btn season-dur active">3 дня</button>}
             {duration !== 3 && <button className="btn season-dur" onClick={() => setDuration(3)}>3 дня</button>}
@@ -110,7 +110,7 @@ export function SeasonAdminScreen() {
             {duration !== 14 && <button className="btn season-dur" onClick={() => setDuration(14)}>14 дней</button>}
           </div>
           <button className="btn admin-reset-btn" onClick={() => void act(() => api.adminSeasonStart(duration))}>
-            ЗАПУСТИТЬ СЕЗОН
+            ЗАПУСТИТЬ РОЗЫГРЫШ
           </button>
         </div>
       )}
@@ -123,16 +123,16 @@ export function SeasonAdminScreen() {
             <button className="btn admin-reset-btn" onClick={() => setConfirm1(true)}>ЗАВЕРШИТЬ СЕЙЧАС</button>
           )}
           {s.status === 'active' && confirm1 && !confirm2 && (
-            <div>
+            <div className="season-actions">
               <p>Точно завершить? Призы будут переданы топ-3 автоматически.</p>
               <button className="btn admin-reset-btn" onClick={() => setConfirm2(true)}>ПОДТВЕРДИТЬ</button>
               <button className="btn" onClick={() => setConfirm1(false)}>Отмена</button>
             </div>
           )}
           {s.status === 'active' && confirm1 && confirm2 && (
-            <div>
+            <div className="season-actions">
               <p><b>Финальное подтверждение. Действие необратимо.</b></p>
-              <button className="btn admin-reset-btn" onClick={() => { setConfirm1(false); setConfirm2(false); void act(() => api.adminSeasonFinish()); }}>ЗАВЕРШИТЬ СЕЗОН</button>
+              <button className="btn admin-reset-btn" onClick={() => { setConfirm1(false); setConfirm2(false); void act(() => api.adminSeasonFinish()); }}>ЗАВЕРШИТЬ РОЗЫГРЫШ</button>
               <button className="btn" onClick={() => { setConfirm1(false); setConfirm2(false); }}>Отмена</button>
             </div>
           )}
@@ -162,12 +162,12 @@ export function SeasonAdminScreen() {
             </div>
           );
         })}
-        <div className="empty-note">Выбери призы из склада — при запуске сезона они закрепятся за ним</div>
+        <div className="season-hint">Выбери призы из склада — при запуске они закрепятся за розыгрышем</div>
       </div>
 
       <div className="card">
         <div className="shop-section-title">СКЛАД NFT ({warehouseGifts.length})</div>
-        <div className="empty-note">Склад — это подарки, переданные боту. Обновляется автоматически</div>
+        <div className="season-hint">Склад — это подарки, переданные боту. Обновляется автоматически</div>
         <button className="btn admin-reset-btn season-deposit-btn" onClick={() => void openDeposit()}>
           + ЗАКИНУТЬ NFT
         </button>
@@ -183,8 +183,8 @@ export function SeasonAdminScreen() {
       </div>
 
       <div className="card">
-        <div className="modal-head">ОБНУЛИТЬ СЕЗОННЫЙ АККАУНТ</div>
-        <div className="empty-note">Затронет только режим сезона — основной аккаунт игрока не изменится</div>
+        <div className="modal-head">ОБНУЛИТЬ АККАУНТ В РОЗЫГРЫШЕ</div>
+        <div className="season-hint">Обнулится только режим розыгрыша — основной аккаунт не изменится</div>
         <div className="detail-row">
           <span>Юзернейм</span>
           <input
@@ -220,23 +220,23 @@ export function SeasonAdminScreen() {
               </span>
               <span>
                 {resetCandidate.participates
-                  ? <>Сезонный баланс: <b>{formatMoney(resetCandidate.seasonBalance)}</b></>
-                  : 'В текущем сезоне не участвует'}
+                  ? <>Баланс в розыгрыше: <b>{formatMoney(resetCandidate.seasonBalance)}</b></>
+                  : 'В текущем розыгрыше не участвует'}
               </span>
               <span>
                 Номеров: <b>{resetCandidate.seasonPlates}</b> · круток: <b>{resetCandidate.seasonSpins}</b>
               </span>
             </div>
             <button className="btn admin-reset-btn" onClick={() => setConfirmReset(true)}>
-              ОБНУЛИТЬ СЕЗОННЫЙ АККАУНТ
+              ОБНУЛИТЬ АККАУНТ В РОЗЫГРЫШЕ
             </button>
           </>
         )}
 
         {resetCandidate && confirmReset && (
-          <>
+          <div className="season-actions">
             <div className="admin-reset-preview">
-              <span><b>Точно обнулить сезонный аккаунт @{resetCandidate.username}?</b></span>
+              <span><b>Точно обнулить аккаунт @{resetCandidate.username}?</b></span>
               <span>Основной аккаунт останется нетронутым.</span>
             </div>
             <button
@@ -254,13 +254,13 @@ export function SeasonAdminScreen() {
               ДА, ОБНУЛИТЬ
             </button>
             <button className="btn" onClick={() => setConfirmReset(false)}>Отмена</button>
-          </>
+          </div>
         )}
 
         {resetDone && (
           <div className="admin-reset-preview">
             <span>
-              ✅ Сезонный аккаунт <b>@{resetDone.username}</b> обнулён
+              ✅ Аккаунт в розыгрыше <b>@{resetDone.username}</b> обнулён
             </span>
           </div>
         )}
@@ -277,7 +277,7 @@ export function SeasonAdminScreen() {
               {a.runMinutes !== null && ` · сессия: ${a.runMinutes} мин`}
               {a.runSpins > 1 && ` · круток подряд: ${a.runSpins}`}
             </span>
-            <button className="btn admin-reset-btn" onClick={() => void act(() => api.adminSeasonResetUser(a.userId))}>Обнулить сезонный акк</button>
+            <button className="btn admin-reset-btn" onClick={() => void act(() => api.adminSeasonResetUser(a.userId))}>Обнулить в розыгрыше</button>
             <button className="btn" onClick={() => void act(() => api.adminSeasonDismissFlag(a.flagId))}>Отклонить</button>
           </div>
         ))}
@@ -285,7 +285,7 @@ export function SeasonAdminScreen() {
       </div>
 
       <div className="card">
-        <div className="shop-section-title">ИСТОРИЯ СЕЗОНОВ</div>
+        <div className="shop-section-title">ПРОШЛЫЕ РОЗЫГРЫШИ</div>
         {history.map((h) => (
           <div className="season-history-row" key={h.id}>
             <b>{h.name} · {h.status === 'active' ? 'идёт' : 'завершён'}</b>
@@ -383,7 +383,7 @@ function GiftCard({ gift, act }: { gift: SeasonGiftInfo; act: (fn: () => Promise
       </div>
       <div className="inventory-card-foot">
         <span className="gift-meta">
-          {isPending ? 'след. сезон' : GIFT_STATUS_TEXT[gift.status]}
+          {isPending ? 'след. розыгрыш' : GIFT_STATUS_TEXT[gift.status]}
           {gift.sentToUsername ? ` · @${gift.sentToUsername}` : ''}
         </span>
         {gift.failReason && <span className="season-gift-fail">{gift.failReason}</span>}

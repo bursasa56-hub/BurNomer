@@ -175,8 +175,8 @@ export function ProfileScreen({ section, setSection }: ProfileScreenProps) {
               <IconTrophy size={18} />
             </span>
             <span className="menu-text">
-              <span className="menu-title">Админка сезона</span>
-              <span className="menu-sub">Сезоны, призы, склад подарков</span>
+              <span className="menu-title">Админка розыгрыша</span>
+              <span className="menu-sub">Розыгрыши, призы, склад NFT</span>
             </span>
             <IconArrowRight size={16} className="menu-arrow" />
           </button>

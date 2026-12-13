@@ -75,7 +75,7 @@ export function createBot(): Bot | null {
         | undefined;
       if (!row) return;
       const credited = creditSeasonItem(row.id, item.id);
-      const where = credited === 'season' ? 'сезонный инвентарь' : 'основной инвентарь (сезон уже завершился)';
+      const where = credited === 'season' ? 'инвентарь розыгрыша' : 'основной инвентарь (розыгрыш уже закончился)';
       await ctx
         .reply(`✅ «${item.name}» куплен за ${payment.total_amount}⭐ — зачислено в ${where}!`, appKeyboardBody())
         .catch(() => {});

@@ -115,7 +115,7 @@ export function AdminScreen({ setSection }: AdminScreenProps) {
       setConfirmStart(false);
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Ошибка запуска сезона');
+      setError(e instanceof Error ? e.message : 'Ошибка запуска розыгрыша');
     } finally {
       setSeasonBusy(false);
     }
@@ -285,12 +285,12 @@ export function AdminScreen({ setSection }: AdminScreenProps) {
       <div className="screen-sub">Статистика бота и промокоды</div>
 
       <div className="card admin-season-card">
-        <div className="shop-section-title">СЕЗОН</div>
+        <div className="shop-section-title">РОЗЫГРЫШ</div>
         {seasonInfo?.season?.status === 'active' ? (
-          <button className="btn admin-reset-btn" onClick={() => setSection('season-admin')}>ОТКРЫТЬ АДМИНКУ СЕЗОНА</button>
+          <button className="btn admin-reset-btn" onClick={() => setSection('season-admin')}>ОТКРЫТЬ АДМИНКУ РОЗЫГРЫША</button>
         ) : (
           <div>
-            <p>Сезон не активен. Запусти новый:</p>
+            <p>Розыгрыш не активен. Запусти новый:</p>
             <div className="season-duration">
               {[3, 7, 14].map((d) => (
                 <button key={d} className={`btn season-dur ${duration === d ? 'active' : ''}`} onClick={() => setDuration(d)}>{d} дней</button>
@@ -298,14 +298,14 @@ export function AdminScreen({ setSection }: AdminScreenProps) {
             </div>
             {confirmStart ? (
               <div>
-                <p>Запустить сезон на {duration} дней? Игроки получат объявление.</p>
+                <p>Запустить розыгрыш на {duration} дней? Игроки получат объявление.</p>
                 <button className={`btn admin-reset-btn ${seasonBusy ? 'is-loading' : ''}`} disabled={seasonBusy} onClick={() => void actStart()}>ЗАПУСТИТЬ</button>
                 <button className="btn" onClick={() => setConfirmStart(false)}>Отмена</button>
               </div>
             ) : (
-              <button className="btn admin-reset-btn" onClick={() => setConfirmStart(true)}>ЗАПУСТИТЬ СЕЗОН</button>
+              <button className="btn admin-reset-btn" onClick={() => setConfirmStart(true)}>ЗАПУСТИТЬ РОЗЫГРЫШ</button>
             )}
-            {seasonStarted && <button className="btn" onClick={() => setSection('season-admin')}>Открыть админку сезона</button>}
+            {seasonStarted && <button className="btn" onClick={() => setSection('season-admin')}>Открыть админку розыгрыша</button>}
           </div>
         )}
       </div>

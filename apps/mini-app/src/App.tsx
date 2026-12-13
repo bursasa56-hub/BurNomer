@@ -46,7 +46,7 @@ function SeasonSummary() {
   }, []);
 
   if (rows === null) return <div className="empty-note">Загрузка итогов…</div>;
-  if (rows.length === 0) return <div className="empty-note">Итоги сезона недоступны</div>;
+  if (rows.length === 0) return <div className="empty-note">Итоги розыгрыша недоступны</div>;
   return (
     <div className="leaderboard">
       {rows.slice(0, 3).map((e) => (
@@ -149,7 +149,7 @@ function Header({ onOpenProfile }: { onOpenProfile(): void }) {
       </button>
       <div className="header-right">
         {mode === 'season' && endsAt != null && seasonStatus !== 'finished' && (
-          <div className="season-timer">⏳ до конца: {formatTimeLeft(endsAt - now)}</div>
+          <div className="season-timer">⏳ До итогов: {formatTimeLeft(endsAt - now)}</div>
         )}
         <div className={`balance-pill ${pulse ? `pulse-${pulse}` : ''}`}>
           <IconCoin size={16} className="balance-coin" />
@@ -162,7 +162,7 @@ function Header({ onOpenProfile }: { onOpenProfile(): void }) {
               Обычный
             </button>
             <button className={mode === 'season' ? 'active' : ''} onClick={() => void setMode('season')}>
-              Сезон
+              Розыгрыш
             </button>
           </div>
         )}
@@ -226,7 +226,7 @@ function Shell() {
           </div>
         ) : seasonEnded ? (
           <div className="screen">
-            <div className="screen-title">СЕЗОН ЗАВЕРШЁН</div>
+            <div className="screen-title">РОЗЫГРЫШ ЗАВЕРШЁНЗАВЕРШЁН</div>
             <SeasonSummary />
             <button className="btn" onClick={() => void setMode('main')}>
               Вернуться в обычный режим

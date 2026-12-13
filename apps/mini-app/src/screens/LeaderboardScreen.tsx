@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { formatMoney } from '@burnomer/shared';
 import { api } from '../api';
+import { useStore } from '../state';
 
 interface Entry {
   rank: number;
@@ -12,6 +13,7 @@ interface Entry {
 }
 
 export function LeaderboardScreen() {
+  const { mode } = useStore();
   const [entries, setEntries] = useState<Entry[]>([]);
 
   useEffect(() => {
@@ -23,7 +25,7 @@ export function LeaderboardScreen() {
 
   return (
     <div className="screen">
-      <div className="screen-title">ТОП ИГРОКОВ</div>
+      <div className="screen-title">{mode === 'season' ? 'ТОП РОЗЫГРЫША' : 'ТОП ИГРОКОВ'}</div>
       {entries.length === 0 && <div className="empty-note">Пока пусто</div>}
       <div className="leaderboard">
         {entries.map((e) => (

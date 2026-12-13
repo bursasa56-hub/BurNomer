@@ -52,6 +52,6 @@ export function checkSpinPattern(season: SeasonRow, user: UserRow, cooldownMs: n
   ).run(season.id, user.id, reason, bestCount, Date.now());
   const name = user.username ? `@${user.username}` : `Игрок ${user.tg_id}`;
   void notifyOwner(
-    `⚠️ Подозрение на автокликер\n${name} — ${reason}.\nАдминка сезона → «Подозрительные аккаунты».`,
+    `⚠️ Подозрение на автокликер\n${name} — ${reason}.\nАдминка розыгрыша → «Подозрительные аккаунты».`,
   );
 }

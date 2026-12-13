@@ -318,9 +318,9 @@ export function registerApi(app: FastifyInstance): void {
   app.post('/api/season/spin', async (request, reply) => {
     const user = (request as unknown as { user: UserRow }).user;
     const season = await requireSeason();
-    if (!season) return reply.code(400).send({ error: 'Сезон не активен' });
+    if (!season) return reply.code(400).send({ error: 'Розыгрыш не активен' });
     const su = getSeasonUser(user, season);
-    if (!su) return reply.code(400).send({ error: 'Сезон не активен' });
+    if (!su) return reply.code(400).send({ error: 'Розыгрыш не активен' });
     const body = request.body as { count?: number } | null;
     const store = seasonStore(season.id);
     const result = spin(su, Math.round(body?.count ?? 1), store);
@@ -338,11 +338,24 @@ export function registerApi(app: FastifyInstance): void {
   app.post('/api/season/plates/:id/sell', async (request, reply) => {
     const user = (request as unknown as { user: UserRow }).user;
     const season = await requireSeason();
-    if (!season) return reply.code(400).send({ error: 'Сезон не активен' });
+    if (!season) return reply.code(400).send({ error: 'Розыгрыш не активен' });
     const su = getSeasonUser(user, season);
-    if (!su) return reply.code(400).send({ error: 'Сезон не активен' });
+    if (!su) return reply.code(400).send({ error: 'Розыгрыш не активен' });
     const id = Number((request.params as { id: string }).id);
     const result = sellPlate(su, id, seasonStore(season.id));
+    if (!result.ok) return reply.code(400).send({ error: result.error });
+    return result;
+  });
+
+  app.post('/api/season/plates/sell-bulk', async (request, reply) => {
+    const user = (request as unknown as { user: UserRow }).user;
+    const season = await requireSeason();
+    if (!season) return reply.code(400).send({ error: 'Розыгрыш не активен' });
+    const su = getSeasonUser(user, season);
+    if (!su) return reply.code(400).send({ error: 'Розыгрыш не активен' });
+    const body = request.body as { ids?: number[] } | null;
+    const ids = Array.isArray(body?.ids) ? body!.ids!.map(Number).filter(Number.isFinite) : [];
+    const result = sellBulk(su, ids, seasonStore(season.id));
     if (!result.ok) return reply.code(400).send({ error: result.error });
     return result;
   });
@@ -350,9 +363,9 @@ export function registerApi(app: FastifyInstance): void {
   app.post('/api/season/plates/:id/equip', async (request, reply) => {
     const user = (request as unknown as { user: UserRow }).user;
     const season = await requireSeason();
-    if (!season) return reply.code(400).send({ error: 'Сезон не активен' });
+    if (!season) return reply.code(400).send({ error: 'Розыгрыш не активен' });
     const su = getSeasonUser(user, season);
-    if (!su) return reply.code(400).send({ error: 'Сезон не активен' });
+    if (!su) return reply.code(400).send({ error: 'Розыгрыш не активен' });
     const id = Number((request.params as { id: string }).id);
     const result = setEquip(su, id, true, seasonStore(season.id));
     if (!result.ok) return reply.code(400).send({ error: result.error });
@@ -362,9 +375,9 @@ export function registerApi(app: FastifyInstance): void {
   app.post('/api/season/plates/:id/unequip', async (request, reply) => {
     const user = (request as unknown as { user: UserRow }).user;
     const season = await requireSeason();
-    if (!season) return reply.code(400).send({ error: 'Сезон не активен' });
+    if (!season) return reply.code(400).send({ error: 'Розыгрыш не активен' });
     const su = getSeasonUser(user, season);
-    if (!su) return reply.code(400).send({ error: 'Сезон не активен' });
+    if (!su) return reply.code(400).send({ error: 'Розыгрыш не активен' });
     const id = Number((request.params as { id: string }).id);
     const result = setEquip(su, id, false, seasonStore(season.id));
     if (!result.ok) return reply.code(400).send({ error: result.error });
@@ -374,18 +387,18 @@ export function registerApi(app: FastifyInstance): void {
   app.post('/api/season/collect', async (request, reply) => {
     const user = (request as unknown as { user: UserRow }).user;
     const season = await requireSeason();
-    if (!season) return reply.code(400).send({ error: 'Сезон не активен' });
+    if (!season) return reply.code(400).send({ error: 'Розыгрыш не активен' });
     const su = getSeasonUser(user, season);
-    if (!su) return reply.code(400).send({ error: 'Сезон не активен' });
+    if (!su) return reply.code(400).send({ error: 'Розыгрыш не активен' });
     return collect(su, seasonStore(season.id));
   });
 
   app.post('/api/season/upgrades/:nodeId', async (request, reply) => {
     const user = (request as unknown as { user: UserRow }).user;
     const season = await requireSeason();
-    if (!season) return reply.code(400).send({ error: 'Сезон не активен' });
+    if (!season) return reply.code(400).send({ error: 'Розыгрыш не активен' });
     const su = getSeasonUser(user, season);
-    if (!su) return reply.code(400).send({ error: 'Сезон не активен' });
+    if (!su) return reply.code(400).send({ error: 'Розыгрыш не активен' });
     const nodeId = (request.params as { nodeId: string }).nodeId;
     const result = buyUpgrade(su, nodeId, seasonStore(season.id));
     if (!result.ok) return reply.code(400).send({ error: result.error });
@@ -395,16 +408,16 @@ export function registerApi(app: FastifyInstance): void {
   app.get('/api/season/history', async (request, reply) => {
     const user = (request as unknown as { user: UserRow }).user;
     const season = await requireSeason();
-    if (!season) return reply.code(400).send({ error: 'Сезон не активен' });
+    if (!season) return reply.code(400).send({ error: 'Розыгрыш не активен' });
     const su = getSeasonUser(user, season);
-    if (!su) return reply.code(400).send({ error: 'Сезон не активен' });
+    if (!su) return reply.code(400).send({ error: 'Розыгрыш не активен' });
     return { items: getHistory(su, 50, seasonStore(season.id)) };
   });
 
   app.post('/api/season/shop/invoice', async (request, reply) => {
     const user = (request as unknown as { user: UserRow }).user;
     const season = await requireSeason();
-    if (!season) return reply.code(400).send({ error: 'Сезон не активен' });
+    if (!season) return reply.code(400).send({ error: 'Розыгрыш не активен' });
     getSeasonUser(user, season);
     const body = request.body as { itemId?: string } | null;
     const item = body?.itemId ? SHOP_ITEMS[body.itemId as ShopItemId] : undefined;
@@ -427,7 +440,7 @@ export function registerApi(app: FastifyInstance): void {
     if (!config.devMode) return reply.code(403).send({ error: 'Доступно только в dev-режиме' });
     const user = (request as unknown as { user: UserRow }).user;
     const season = await requireSeason();
-    if (!season) return reply.code(400).send({ error: 'Сезон не активен' });
+    if (!season) return reply.code(400).send({ error: 'Розыгрыш не активен' });
     getSeasonUser(user, season);
     const body = request.body as { itemId?: string } | null;
     const itemId = body?.itemId as ShopItemId | undefined;
@@ -439,9 +452,9 @@ export function registerApi(app: FastifyInstance): void {
   app.post('/api/season/items/:itemId/activate', async (request, reply) => {
     const user = (request as unknown as { user: UserRow }).user;
     const season = await requireSeason();
-    if (!season) return reply.code(400).send({ error: 'Сезон не активен' });
+    if (!season) return reply.code(400).send({ error: 'Розыгрыш не активен' });
     const su = getSeasonUser(user, season);
-    if (!su) return reply.code(400).send({ error: 'Сезон не активен' });
+    if (!su) return reply.code(400).send({ error: 'Розыгрыш не активен' });
     const itemId = (request.params as { itemId: string }).itemId as ShopItemId;
     const result = activateItem(su, itemId, seasonStore(season.id));
     if (!result.ok) return reply.code(400).send({ error: result.error });
@@ -550,7 +563,7 @@ export function registerApi(app: FastifyInstance): void {
     const body = request.body as { confirm?: boolean } | null;
     if (body?.confirm !== true) return reply.code(400).send({ error: 'Требуется подтверждение' });
     const season = getActiveSeason();
-    if (!season) return reply.code(400).send({ error: 'Нет активного сезона' });
+    if (!season) return reply.code(400).send({ error: 'Нет активного розыгрыша' });
     const result = await finishSeason(season.id);
     if (!result.ok) return reply.code(400).send({ error: result.error });
     return adminSeasonState();
