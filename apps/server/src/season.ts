@@ -248,6 +248,8 @@ export function startSeason(durationDays: number): { ok: true; season: SeasonRow
       .run('Сезон', durationDays, now, now + durationDays * 86_400_000, now);
     const id = Number(info.lastInsertRowid);
     db.prepare('UPDATE seasons SET name = ? WHERE id = ?').run(`Сезон ${id}`, id);
+    // Bind pre-start prize reservations (season_id NULL) to the new season
+    db.prepare(`UPDATE season_gifts SET season_id = ? WHERE status = 'assigned' AND tier IS NOT NULL AND season_id IS NULL`).run(id);
     return id;
   });
   const id = tx();
@@ -495,21 +497,28 @@ export function setSeasonPrizes(
   t3: number | null,
 ): { ok: true } | { ok: false; error: string } {
   const season = getActiveSeason();
-  if (!season) return { ok: false, error: 'Нет активного сезона' };
+  // With an active season prizes bind to it; otherwise this is a pre-start
+  // reservation (season_id NULL) that startSeason() binds to the new season
+  const targetSeasonId = season?.id ?? null;
   const wanted = [t1, t2, t3];
   const tx = db.transaction(() => {
-    // release gifts currently assigned to this season but not in the new set
+    // release gifts currently assigned to this scope but not in the new set
+    const releaseScope = targetSeasonId === null ? 'season_id IS NULL' : 'season_id = ?';
+    const releaseParams = targetSeasonId === null ? [] : [targetSeasonId];
     db.prepare(`UPDATE season_gifts SET status = 'in_warehouse', tier = NULL, season_id = NULL
-                WHERE season_id = ? AND status = 'assigned' AND id NOT IN (${wanted.map((v) => (v === null ? '-1' : '?')).join(',')})`)
-      .run(...[season.id, ...wanted.filter((v): v is number => v !== null)]);
+                WHERE ${releaseScope} AND status = 'assigned' AND id NOT IN (${wanted.map((v) => (v === null ? '-1' : '?')).join(',')})`)
+      .run(...releaseParams, ...wanted.filter((v): v is number => v !== null));
     wanted.forEach((giftId, idx) => {
       if (giftId === null) return;
       const gift = db.prepare('SELECT * FROM season_gifts WHERE id = ?').get(giftId) as SeasonGiftRow | undefined;
       if (!gift) throw new Error(`Подарок #${giftId} не найден`);
-      if (gift.status !== 'in_warehouse' && !(gift.season_id === season.id && gift.status === 'assigned')) {
+      const mine = targetSeasonId === null
+        ? gift.season_id === null && gift.status === 'assigned'
+        : gift.season_id === targetSeasonId && gift.status === 'assigned';
+      if (gift.status !== 'in_warehouse' && !mine) {
         throw new Error(`Подарок «${gift.name}» недоступен`);
       }
-      db.prepare(`UPDATE season_gifts SET status = 'assigned', tier = ?, season_id = ?, fail_reason = NULL WHERE id = ?`).run(idx + 1, season.id, giftId);
+      db.prepare(`UPDATE season_gifts SET status = 'assigned', tier = ?, season_id = ?, fail_reason = NULL WHERE id = ?`).run(idx + 1, targetSeasonId, giftId);
     });
   });
   try {
@@ -566,6 +575,11 @@ export function adminSeasonState(): SeasonAdminState {
   if (season) {
     for (const g of gifts) {
       if (g.seasonId === season.id && g.tier) prizes[g.tier - 1] = g.id;
+    }
+  } else {
+    // No season yet → show pre-start reservations for the NEXT season
+    for (const g of gifts) {
+      if (g.status === 'assigned' && g.tier && g.seasonId === null) prizes[g.tier - 1] = g.id;
     }
   }
   const participants = season

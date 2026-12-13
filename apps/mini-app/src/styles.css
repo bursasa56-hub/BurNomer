@@ -3748,6 +3748,19 @@ body {
 .season-gift-fail { color: #ff6b6b; font-size: 12px; width: 100%; }
 .season-gift-add { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
 .season-history-row { padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,.08); font-size: 13px; }
+
+/* Season NFT warehouse: inventory-style cards */
+.season-deposit-btn { margin-bottom: 10px; }
+.gift-card { display: flex; flex-direction: column; gap: 6px; padding: 10px; }
+.gift-card.gift-sent { opacity: .55; }
+.gift-badge { font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 8px; white-space: nowrap; }
+.gift-badge-in_warehouse { background: rgba(255,255,255,.1); color: var(--text-dim, #9aa0b5); }
+.gift-badge-assigned { background: rgba(255,211,77,.15); color: var(--accent, #ffd34d); }
+.gift-badge-sent { background: rgba(80,220,120,.15); color: #50dc78; }
+.gift-badge-failed { background: rgba(255,68,68,.15); color: #ff6b6b; }
+.gift-meta { font-size: 11px; color: var(--text-dim, #9aa0b5); }
+.gift-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.gift-btn { font-size: 11px; padding: 5px 9px; }
 .season-admin { padding-bottom: 24px; }
 .season-admin .card { margin-bottom: 12px; }
 .btn.admin-reset-btn { background: linear-gradient(180deg, #f87171, #dc2626); border: none; color: #fff; }

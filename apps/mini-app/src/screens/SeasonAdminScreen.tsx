@@ -1,7 +1,14 @@
 import { useEffect, useState } from 'react';
 import { formatMoney } from '@burnomer/shared';
 import { api } from '../api';
-import type { SeasonAdminState, SeasonGiftAddInput, SeasonHistoryEntry, SeasonSuspiciousAccount } from '@burnomer/shared';
+import type { SeasonAdminState, SeasonGiftAddInput, SeasonGiftInfo, SeasonGiftStatus, SeasonHistoryEntry, SeasonSuspiciousAccount } from '@burnomer/shared';
+
+const GIFT_STATUS_TEXT: Record<SeasonGiftStatus, string> = {
+  in_warehouse: 'На складе',
+  assigned: 'Назначен',
+  sent: 'Выдан',
+  failed: 'Ошибка',
+};
 
 export function SeasonAdminScreen() {
   const [admin, setAdmin] = useState<SeasonAdminState | null>(null);
@@ -10,6 +17,7 @@ export function SeasonAdminScreen() {
   const [duration, setDuration] = useState(7);
   const [confirm1, setConfirm1] = useState(false);
   const [confirm2, setConfirm2] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
   const [giftForm, setGiftForm] = useState<SeasonGiftAddInput>({ giftId: '', name: '', details: '' });
   const [error, setError] = useState<string | null>(null);
 
@@ -33,6 +41,7 @@ export function SeasonAdminScreen() {
   if (!admin) return <div className="screen"><div className="screen-title">АДМИНКА СЕЗОНА</div><div className="empty-note">Загрузка…{error ? ` — ${error}` : ''}</div></div>;
 
   const s = admin.season;
+  const warehouseGifts = admin.gifts.filter((g) => g.status !== 'sent');
 
   return (
     <div className="screen season-admin">
@@ -81,10 +90,10 @@ export function SeasonAdminScreen() {
       )}
 
       <div className="card">
-        <div className="shop-section-title">ПРИЗЫ Т1/Т2/Т3</div>
+        <div className="shop-section-title">{s && s.status === 'active' ? 'ПРИЗЫ Т1/Т2/Т3' : 'ПРИЗЫ СЛЕДУЮЩЕГО СЕЗОНА'}</div>
         {[1, 2, 3].map((tier) => {
           const selected = admin.prizes[tier - 1];
-          const warehouse = admin.gifts.filter((g) => g.status === 'in_warehouse' || g.id === selected);
+          const options = admin.gifts.filter((g) => g.status === 'in_warehouse' || g.id === selected);
           return (
             <div className="season-prize-row" key={tier}>
               <span>Т{tier}</span>
@@ -98,40 +107,29 @@ export function SeasonAdminScreen() {
                 }}
               >
                 <option value="">— без приза —</option>
-                {warehouse.map((g) => <option value={g.id} key={g.id}>{g.name}</option>)}
+                {options.map((g) => <option value={g.id} key={g.id}>{g.name}</option>)}
               </select>
             </div>
           );
         })}
-        {!admin.season && <div className="empty-note">Назначать призы можно после запуска сезона</div>}
+        {!s && <div className="empty-note">Призы закрепятся за следующим запущенным сезоном</div>}
+        {s && s.status === 'finished' && <div className="empty-note">Сезон завершён — призы для нового сезона назначай до его запуска</div>}
       </div>
 
       <div className="card">
-        <div className="shop-section-title">СКЛАД ПОДАРКОВ ({admin.gifts.length})</div>
-        {admin.gifts.map((g) => (
-          <div className="season-gift-row" key={g.id}>
-            <b>{g.name}</b>
-            <span className="season-gift-status">{g.status}{g.tier ? ` · Т${g.tier}` : ''}{g.sentToUsername ? ` · @${g.sentToUsername}` : ''}</span>
-            {g.status === 'failed' && <span className="season-gift-fail">{g.failReason}</span>}
-            {g.status === 'failed' && <button className="btn" onClick={() => void act(() => api.adminSeasonRetryGift(g.id))}>Повторить</button>}
-            {(g.status === 'failed' || g.status === 'assigned') && (
-              <button className="btn" onClick={() => void act(() => api.adminSeasonMarkGiftSent(g.id))}>Выдан вручную</button>
-            )}
-            {g.status === 'in_warehouse' && <button className="btn" onClick={() => void act(() => api.adminSeasonDeleteGift(g.id))}>Удалить</button>}
+        <div className="shop-section-title">СКЛАД NFT ({warehouseGifts.length})</div>
+        <button className="btn admin-reset-btn season-deposit-btn" onClick={() => setAddOpen(true)}>
+          + ЗАКИНУТЬ NFT
+        </button>
+        {warehouseGifts.length === 0 ? (
+          <div className="empty-note">Склад пуст — закинь первый подарок</div>
+        ) : (
+          <div className="inventory-grid">
+            {warehouseGifts.map((g) => (
+              <GiftCard key={g.id} gift={g} act={act} />
+            ))}
           </div>
-        ))}
-        <div className="season-gift-add">
-          <input className="promo-input" placeholder="gift_id" value={giftForm.giftId}
-                 onChange={(e) => setGiftForm({ ...giftForm, giftId: e.target.value })} />
-          <input className="promo-input" placeholder="Название" value={giftForm.name}
-                 onChange={(e) => setGiftForm({ ...giftForm, name: e.target.value })} />
-          <input className="promo-input" placeholder="Описание (модель/фон)" value={giftForm.details ?? ''}
-                 onChange={(e) => setGiftForm({ ...giftForm, details: e.target.value })} />
-          <button className="btn admin-reset-btn"
-                  onClick={() => void act(async () => { await api.adminSeasonAddGift(giftForm); setGiftForm({ giftId: '', name: '', details: '' }); })}>
-            ДОБАВИТЬ
-          </button>
-        </div>
+        )}
       </div>
 
       <div className="card">
@@ -161,6 +159,70 @@ export function SeasonAdminScreen() {
           </div>
         ))}
         {history.length === 0 && <div className="empty-note">Пока пусто</div>}
+      </div>
+
+      {addOpen && (
+        <div className="modal-backdrop" onClick={() => setAddOpen(false)}>
+          <div className="modal card" onClick={(e) => e.stopPropagation()}>
+            <button className="modal-close" onClick={() => setAddOpen(false)}>✕</button>
+            <div className="modal-head">ЗАКИНУТЬ NFT</div>
+            <p className="empty-note">Переведи уникальный подарок боту в Telegram, затем добавь его сюда по gift_id</p>
+            <input className="price-input price-input-modal" placeholder="gift_id"
+                   value={giftForm.giftId}
+                   onChange={(e) => setGiftForm({ ...giftForm, giftId: e.target.value })} />
+            <input className="price-input price-input-modal" placeholder="Название"
+                   value={giftForm.name}
+                   onChange={(e) => setGiftForm({ ...giftForm, name: e.target.value })} />
+            <input className="price-input price-input-modal" placeholder="Описание (модель/фон)"
+                   value={giftForm.details ?? ''}
+                   onChange={(e) => setGiftForm({ ...giftForm, details: e.target.value })} />
+            <div className="card-actions">
+              <button className="btn admin-reset-btn"
+                      onClick={() => void act(async () => {
+                        await api.adminSeasonAddGift(giftForm);
+                        setGiftForm({ giftId: '', name: '', details: '' });
+                        setAddOpen(false);
+                      })}>
+                ЗАКИНУТЬ
+              </button>
+              <button className="btn" onClick={() => setAddOpen(false)}>Отмена</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function GiftCard({ gift, act }: { gift: SeasonGiftInfo; act: (fn: () => Promise<unknown>) => Promise<void> }) {
+  const isPending = gift.status === 'assigned' && gift.seasonId === null;
+  const badge = gift.tier ? `Т${gift.tier}` : GIFT_STATUS_TEXT[gift.status];
+  return (
+    <div className={`card inventory-card gift-card gift-${gift.status}`}>
+      <div className="inventory-card-head">
+        <span className="inventory-rarity" title={gift.name}>🎁 {gift.name}</span>
+        <span className={`gift-badge gift-badge-${gift.status}`}>{badge}</span>
+      </div>
+      <div className="inventory-card-foot">
+        <span className="gift-meta">
+          {isPending ? 'след. сезон' : GIFT_STATUS_TEXT[gift.status]}
+          {gift.sentToUsername ? ` · @${gift.sentToUsername}` : ''}
+        </span>
+        {gift.failReason && <span className="season-gift-fail">{gift.failReason}</span>}
+      </div>
+      <div className="gift-actions">
+        {gift.status === 'in_warehouse' && (
+          <button className="btn gift-btn" onClick={() => void act(() => api.adminSeasonDeleteGift(gift.id))}>Удалить</button>
+        )}
+        {gift.status === 'failed' && (
+          <>
+            <button className="btn gift-btn" onClick={() => void act(() => api.adminSeasonRetryGift(gift.id))}>Повторить</button>
+            <button className="btn gift-btn" onClick={() => void act(() => api.adminSeasonMarkGiftSent(gift.id))}>Выдан вручную</button>
+          </>
+        )}
+        {gift.status === 'assigned' && gift.seasonId !== null && (
+          <button className="btn gift-btn" onClick={() => void act(() => api.adminSeasonMarkGiftSent(gift.id))}>Выдан вручную</button>
+        )}
       </div>
     </div>
   );
