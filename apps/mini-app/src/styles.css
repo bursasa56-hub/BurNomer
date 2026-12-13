@@ -206,11 +206,15 @@ body {
 }
 
 .user-level {
-  font-size: 10px;
+  font-size: 9px;
   font-weight: 800;
   letter-spacing: 0.1em;
   color: var(--green-bright);
   white-space: nowrap;
+  margin-top: -7px;
+  background: rgba(11, 13, 18, 0.92);
+  padding: 2px 8px;
+  border-radius: 999px;
 }
 
 .header-right {
