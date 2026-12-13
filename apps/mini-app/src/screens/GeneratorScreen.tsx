@@ -4,6 +4,7 @@ import {
   SPIN_COST,
   activeBuffs,
   formatMoney,
+  freeSpinWaitMs,
   guaranteeRarityOf,
   moneyMultiplier,
   type GeneratedPlate,
@@ -77,12 +78,21 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
   const cooldownEnd = localCooldownEnd ?? (state?.lastSpinAt ?? 0) + (stats?.cooldownMs ?? 0);
   const cooldownRemaining = Math.max(0, cooldownEnd - now);
   const freeSpin = !!guarantee && multi === 1;
+  // Broke-safety-net: balance can't cover a single spin → free spin each 10 min
+  const broke = (user?.balance ?? 0) < SPIN_COST;
+  const brokeWaitMs = broke ? freeSpinWaitMs(user?.lastFreeSpinAt ?? null, now) : 0;
+  const brokeFree = broke && brokeWaitMs === 0 && multi === 1;
   const canSpin =
     !!stats &&
     !spinning &&
     cooldownRemaining === 0 &&
     (!guarantee || multi === 1) &&
-    (freeSpin || (user?.balance ?? 0) >= SPIN_COST * multi);
+    (freeSpin || brokeFree || (user?.balance ?? 0) >= SPIN_COST * multi);
+
+  // A broke player can only use the single free spin
+  useEffect(() => {
+    if (broke && multi !== 1) setMulti(1);
+  }, [broke, multi]);
 
   const doSpin = useCallback(
     async (count: number) => {
@@ -327,7 +337,7 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
         </div>
         <div className="spin-row">
           <button
-            className={`btn btn-primary btn-spin ${spinning ? 'is-loading' : ''} ${freeSpin ? 'btn-spin-free' : ''}`}
+            className={`btn btn-primary btn-spin ${spinning ? 'is-loading' : ''} ${freeSpin || brokeFree ? 'btn-spin-free' : ''}`}
             disabled={!canSpin}
             onClick={() => void doSpin(multi)}
           >
@@ -337,7 +347,11 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
                 ? `ОЖИДАНИЕ ${(cooldownRemaining / 1000).toFixed(1)} С`
                 : freeSpin
                   ? `КРУТИТЬ · БЕСПЛАТНО · ${guaranteeRarityOf(guarantee!.itemId) === 'epic' ? 'ЭПИК' : 'МИФИК'}`
-                  : `КРУТИТЬ${multi > 1 ? ` ×${multi}` : ''} · ${formatMoney(SPIN_COST * multi)}`}
+                  : broke && brokeWaitMs > 0
+                    ? `БЕСПЛАТНАЯ КРУТКА ЧЕРЕЗ ${Math.floor(brokeWaitMs / 60_000)}:${String(Math.floor((brokeWaitMs % 60_000) / 1000)).padStart(2, '0')}`
+                    : brokeFree
+                      ? 'БЕСПЛАТНАЯ КРУТКА'
+                      : `КРУТИТЬ${multi > 1 ? ` ×${multi}` : ''} · ${formatMoney(SPIN_COST * multi)}`}
           </button>
         </div>
         {results.length > 1 && !spinning && sellableIds.length > 0 && (

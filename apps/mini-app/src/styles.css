@@ -3769,5 +3769,5 @@ body {
 .season-admin .card { margin-bottom: 12px; }
 .btn.admin-reset-btn { background: linear-gradient(180deg, #f87171, #dc2626); border: none; color: #fff; }
 .admin-season-card p { font-size: 13px; color: var(--text-dim, #9aa0b5); margin: 4px 0 8px; }
-.admin-season-card { padding-bottom: 16px; }
+.admin-season-card { padding-bottom: 16px; margin-bottom: 18px; }
 .admin-season-card > * + * { margin-top: 10px; }

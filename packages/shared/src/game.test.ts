@@ -5,7 +5,7 @@ import { generatePlate, computePrice, detectModifiers, randomRolls, REGIONS, MOD
 import { PLATE_LETTERS } from './plate';
 import { computeStats, canBuyNode, plateIncomePerHour, BASE_COOLDOWN_MS } from './upgrades';
 import { dailyDayToClaim, dailyStateFor } from './daily';
-import { START_BALANCE, SPIN_COST } from './economy';
+import { START_BALANCE, SPIN_COST, FREE_SPIN_INTERVAL_MS, freeSpinWaitMs } from './economy';
 
 function mulberry32(seed: number): { next(): number } {
   let a = seed;
@@ -190,6 +190,13 @@ test('economy constants', () => {
   assert.equal(SPIN_COST, 2500);
   assert.equal(plateIncomePerHour(10000), 2000);
   assert.equal(Object.keys(MODIFIER_LABELS).length, 6);
+});
+
+test('free spin: ready without history, waiting within the 10 min window', () => {
+  assert.equal(freeSpinWaitMs(null, 1_000_000), 0);
+  const now = Date.now();
+  assert.equal(freeSpinWaitMs(now - FREE_SPIN_INTERVAL_MS, now), 0);
+  assert.equal(freeSpinWaitMs(now - FREE_SPIN_INTERVAL_MS + 30_000, now), 30_000);
 });
 
 test('daily rewards: first claim starts at day 1', () => {

@@ -2,7 +2,9 @@ import { randomBytes } from 'node:crypto';
 import {
   SPIN_COST,
   START_BALANCE,
+  FREE_SPIN_INTERVAL_MS,
   computeStats,
+  freeSpinWaitMs,
   generatePlate,
   randomRolls,
   plateIncomePerHour,
@@ -309,6 +311,7 @@ export function getState(user: UserRow, store: GameStore = MAIN_STORE): GameStat
     spins,
     level: levelFromSpins(spins),
     isAdmin: user.tg_id === config.adminTgId,
+    lastFreeSpinAt: user.last_free_spin_at,
   };
   return {
     user: publicUser,
