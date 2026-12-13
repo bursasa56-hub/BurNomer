@@ -155,59 +155,55 @@ export function PlateView({ chars, region, rarity, reel, reelDuration = 2600, re
 
   // Reel animation — keyed on the target strings so parent re-renders
   // (e.g. the cooldown ticker) do NOT restart the animation.
-  // Light-weight: every ~110 ms ONE random unlanded symbol flips to a random
-  // character — the plate keeps shuffling symbol by symbol for the whole
-  // cooldown, then settles left-to-right near the end. No per-frame churn.
+  // All symbols spin like slot-machine drums; they STOP ONE BY ONE spread
+  // across the WHOLE cooldown (not bunched at the end), region lands last.
   useEffect(() => {
     if (!reelChars || !reelRegion) return;
+    let raf = 0;
     const dur = Math.max(1200, reelDuration);
     const start = performance.now() + reelDelay;
-    const landAt = CELL_KINDS.map((_, i) => start + dur * (0.72 + 0.045 * i));
-    const regionLand = start + dur * 0.985;
-    const TICK_MS = 110;
+    // Landing points spread evenly over the entire duration:
+    // cells at 12% … 74.5%, region at 92% — the spin never looks frozen.
+    const stopAt = CELL_KINDS.map((_, i) => start + dur * (0.12 + 0.125 * i));
+    const regionStop = start + dur * 0.92;
     let finished = false;
-    let timer = 0;
-    let landedPrev: boolean[] = CELL_KINDS.map(() => false);
 
     const tick = () => {
       const now = performance.now();
-      const landed = landAt.map((t) => now >= t);
-      const regionLanded = now >= regionLand;
+      const spinningCells = stopAt.map((t) => now < t);
+      const regionSpin = now < regionStop;
 
-      for (let i = 0; i < landed.length; i++) {
-        if (landed[i] && !landedPrev[i]) haptic('light');
+      for (let i = 0; i < spinningCells.length; i++) {
+        if (now >= stopAt[i]! && now - (stopAt[i]! - 16) <= 16) haptic('light');
       }
-      landedPrev = landed;
 
-      const unlanded = CELL_KINDS.map((_, i) => i).filter((i) => !landed[i]);
-      if (unlanded.length > 0) {
-        const pick = unlanded[Math.floor(Math.random() * unlanded.length)]!;
-        setDisplay((prev) => prev.map((c, i) => (i === pick ? randomChar(CELL_KINDS[pick]!) : c)));
-      }
-      setCellSpinning(landed.map((l) => !l));
-      if (!regionLanded) {
-        setDisplayRegion(String(100 + Math.floor(Math.random() * 900)));
-        setRegionSpinning(true);
-      } else {
-        setDisplayRegion(reelRegion);
-        setRegionSpinning(false);
-      }
-      // Zoom-in while the last symbols spin if a pair has already landed
-      const landedChars = CELL_KINDS.map((_, i) => (landed[i] ? reelChars[i] : null));
-      let hasPair = false;
-      for (let i = 0; i < landedChars.length && !hasPair; i++) {
-        const ci = landedChars[i];
-        if (ci === null) continue;
-        for (let j = i + 1; j < landedChars.length; j++) {
-          if (landedChars[j] === ci && CELL_KINDS[i] === CELL_KINDS[j]) {
-            hasPair = true;
-            break;
+      if (spinningCells.some(Boolean) || regionSpin) {
+        setDisplay((prev) =>
+          CELL_KINDS.map((_, i) => (spinningCells[i] ? randomChar(CELL_KINDS[i]!) : reelChars[i] ?? prev[i] ?? '')),
+        );
+        setCellSpinning(spinningCells);
+        setRegionSpinning(regionSpin);
+        if (regionSpin) {
+          setDisplayRegion(String(100 + Math.floor(Math.random() * 900)));
+        } else {
+          setDisplayRegion(reelRegion);
+        }
+        // Zoom-in while the last symbols spin if a pair has already landed
+        const landed = CELL_KINDS.map((_, i) => (spinningCells[i] ? null : reelChars[i]));
+        let hasPair = false;
+        for (let i = 0; i < landed.length && !hasPair; i++) {
+          const ci = landed[i];
+          if (ci === null) continue;
+          for (let j = i + 1; j < landed.length; j++) {
+            if (landed[j] === ci && CELL_KINDS[i] === CELL_KINDS[j]) {
+              hasPair = true;
+              break;
+            }
           }
         }
-      }
-      setZoom(hasPair);
-
-      if (landed.every(Boolean) && regionLanded) {
+        setZoom(hasPair);
+        raf = requestAnimationFrame(tick);
+      } else {
         if (!finished) {
           finished = true;
           setDisplay(reelChars.split(''));
@@ -218,12 +214,10 @@ export function PlateView({ chars, region, rarity, reel, reelDuration = 2600, re
           haptic('medium');
           doneRef.current?.();
         }
-        return;
       }
-      timer = window.setTimeout(tick, TICK_MS);
     };
-    timer = window.setTimeout(tick, Math.max(reelDelay, TICK_MS));
-    return () => clearTimeout(timer);
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
   }, [reelChars, reelRegion, reelDelay, reelDuration]);
 
   const style = useMemo(
