@@ -1,7 +1,9 @@
 import { getInitData } from './telegram';
 import type {
   ActiveBuff,
+  AdminPlayerPreview,
   AdminPromoCreateInput,
+  AdminResetResult,
   AdminStats,
   GameState,
   HistoryItem,
@@ -102,4 +104,8 @@ export const api = {
   adminPromos: () => request<{ promos: PromoCodeInfo[] }>('/api/admin/promos'),
   adminCreatePromo: (input: AdminPromoCreateInput) =>
     request<PromoCodeInfo>('/api/admin/promos', 'POST', input),
+  adminFindUser: (username: string) =>
+    request<AdminPlayerPreview>(`/api/admin/find-user?username=${encodeURIComponent(username)}`),
+  adminResetAccount: (username: string) =>
+    request<AdminResetResult>('/api/admin/reset-account', 'POST', { username }),
 };

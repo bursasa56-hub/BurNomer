@@ -134,3 +134,20 @@ export interface AdminPromoCreateInput {
   /** Custom code; random when omitted */
   code?: string;
 }
+
+/** Player summary for the admin reset confirmation */
+export interface AdminPlayerPreview {
+  id: number;
+  username: string;
+  balance: number;
+  totalSold: number;
+  spins: number;
+  plates: number;
+}
+
+export interface AdminResetResult {
+  username: string;
+  clearedBalance: number;
+  removedPlates: number;
+  removedSpins: number;
+}

@@ -13,11 +13,13 @@ import {
   buyUpgrade,
   claimDaily,
   collect,
+  findPlayerByUsername,
   getHistory,
   getLeaderboard,
   getOwnedItems,
   getState,
   grantItem,
+  resetPlayerProgress,
   sellBulk,
   sellPlate,
   setEquip,
@@ -272,5 +274,19 @@ export function registerApi(app: FastifyInstance): void {
     const result = createPromo(user.id, body ?? { kind: 'money', amount: 0 });
     if (!result.ok) return reply.code(400).send({ error: result.error });
     return result.promo;
+  });
+
+  app.get('/api/admin/find-user', async (request, reply) => {
+    const q = request.query as { username?: string };
+    const player = findPlayerByUsername(q.username ?? '');
+    if (!player) return reply.code(404).send({ error: 'Игрок с таким юзернеймом не найден' });
+    return player;
+  });
+
+  app.post('/api/admin/reset-account', async (request, reply) => {
+    const body = request.body as { username?: string } | null;
+    const result = resetPlayerProgress(body?.username ?? '');
+    if (!result.ok) return reply.code(400).send({ error: result.error });
+    return result.result;
   });
 }

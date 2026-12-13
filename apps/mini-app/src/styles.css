@@ -3185,15 +3185,18 @@ body {
 
 .market-own-badge {
   margin-left: auto;
-  font-size: 9px;
+  font-size: 8px;
   font-weight: 900;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   color: var(--gold);
   background: rgba(251, 191, 36, 0.12);
   border: 1px solid rgba(251, 191, 36, 0.35);
-  padding: 2px 8px;
+  padding: 1px 6px;
   border-radius: 999px;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 55%;
 }
 
 .market-card-foot {
@@ -3315,7 +3318,38 @@ body {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  margin-bottom: 14px;
+  margin: 16px 0 18px;
+}
+
+.admin-reset {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 18px;
+  border-color: rgba(248, 113, 113, 0.35);
+}
+
+.admin-reset .admin-reset-btn {
+  background: linear-gradient(180deg, #f87171, #dc2626);
+  border: none;
+  color: #fff;
+}
+
+.admin-reset-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  padding: 10px 12px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-dim);
+}
+
+.admin-reset-preview b {
+  color: var(--text);
 }
 
 .admin-create .detail-row {

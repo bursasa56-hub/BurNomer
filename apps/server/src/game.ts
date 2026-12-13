@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import {
   SPIN_COST,
+  START_BALANCE,
   computeStats,
   generatePlate,
   randomRolls,
@@ -28,6 +29,8 @@ import {
   type ActiveBuff,
   type OwnedItem,
   type ShopItemId,
+  type AdminPlayerPreview,
+  type AdminResetResult,
 } from '@burnomer/shared';
 import { db, type PlateRow, type UserRow, type SpinRow, type ItemRow, type BuffRow } from './db/index.js';
 import { broadcastRarePlate } from './notify.js';
@@ -437,4 +440,61 @@ export function getLeaderboard(): LeaderboardEntry[] {
     balance: r.balance,
     collectionValue: r.collectionValue,
   }));
+}
+
+// ---------- Admin: player lookup & full progress reset ----------
+
+const USERNAME_RE = /^[a-zA-Z0-9_]{3,32}$/;
+
+function normalizeUsername(raw: string): string {
+  return raw.trim().replace(/^@/, '');
+}
+
+/** Player summary by username (case-insensitive) for the reset confirmation */
+export function findPlayerByUsername(rawUsername: string): AdminPlayerPreview | null {
+  const username = normalizeUsername(rawUsername);
+  if (!USERNAME_RE.test(username)) return null;
+  const user = db
+    .prepare('SELECT id, username, balance, total_sold FROM users WHERE LOWER(username) = LOWER(?)')
+    .get(username) as { id: number; username: string; balance: number; total_sold: number } | undefined;
+  if (!user) return null;
+  const spins = getSpinsCount(user.id);
+  const plates = (db.prepare('SELECT COUNT(*) AS c FROM plates WHERE user_id = ?').get(user.id) as { c: number }).c;
+  return {
+    id: user.id,
+    username: user.username,
+    balance: user.balance,
+    totalSold: user.total_sold,
+    spins,
+    plates,
+  };
+}
+
+/** Wipe ALL player progress: plates, listings, spins, upgrades, items, buffs,
+ *  daily cycle — balance back to the starting amount. The user row itself
+ *  (tg_id, username) stays so the player can start over */
+export function resetPlayerProgress(rawUsername: string): { ok: true; result: AdminResetResult } | { ok: false; error: string } {
+  const username = normalizeUsername(rawUsername);
+  const user = db
+    .prepare('SELECT * FROM users WHERE LOWER(username) = LOWER(?)')
+    .get(username) as UserRow | undefined;
+  if (!user) return { ok: false, error: 'Игрок с таким юзернеймом не найден' };
+
+  const tx = db.transaction(() => {
+    const removedPlates = (db.prepare('SELECT COUNT(*) AS c FROM plates WHERE user_id = ?').get(user.id) as { c: number }).c;
+    const removedSpins = getSpinsCount(user.id);
+    // Active listings cascade away with their plates; drop sold rows explicitly
+    db.prepare('DELETE FROM market_listings WHERE seller_id = ?').run(user.id);
+    db.prepare('DELETE FROM plates WHERE user_id = ?').run(user.id);
+    db.prepare('DELETE FROM spins WHERE user_id = ?').run(user.id);
+    db.prepare('DELETE FROM items WHERE user_id = ?').run(user.id);
+    db.prepare('DELETE FROM buffs WHERE user_id = ?').run(user.id);
+    db.prepare('DELETE FROM upgrades WHERE user_id = ?').run(user.id);
+    db.prepare(
+      `UPDATE users SET balance = ?, total_sold = 0, last_collect_at = ?, last_spin_at = NULL,
+       daily_streak = 0, daily_last_claim = NULL WHERE id = ?`,
+    ).run(START_BALANCE, Date.now(), user.id);
+    return { username: user.username ?? username, clearedBalance: user.balance, removedPlates, removedSpins };
+  });
+  return { ok: true, result: tx() };
 }

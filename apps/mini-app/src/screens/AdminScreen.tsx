@@ -3,6 +3,8 @@ import {
   SHOP_CATALOG,
   SHOP_ITEMS,
   formatMoney,
+  type AdminPlayerPreview,
+  type AdminResetResult,
   type AdminStats,
   type PromoCodeInfo,
   type PromoKind,
@@ -10,7 +12,7 @@ import {
 } from '@burnomer/shared';
 import { api } from '../api';
 import { useStore } from '../state';
-import { IconCopy } from '../components/Icons';
+import { IconCopy, IconClose } from '../components/Icons';
 import { haptic } from '../telegram';
 
 function promoTitle(p: PromoCodeInfo): string {
@@ -31,6 +33,13 @@ export function AdminScreen() {
   const [customCode, setCustomCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [created, setCreated] = useState<PromoCodeInfo | null>(null);
+
+  // Reset player progress flow: username → preview → confirm
+  const [resetUsername, setResetUsername] = useState('');
+  const [resetCandidate, setResetCandidate] = useState<AdminPlayerPreview | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [resetBusy, setResetBusy] = useState(false);
+  const [resetDone, setResetDone] = useState<AdminResetResult | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -80,6 +89,42 @@ export function AdminScreen() {
   };
 
   const num = (v: string) => Number(v);
+
+  const findResetPlayer = async () => {
+    const username = resetUsername.trim();
+    if (!username || resetBusy) return;
+    setResetBusy(true);
+    setResetCandidate(null);
+    setConfirmReset(false);
+    setResetDone(null);
+    try {
+      const preview = await api.adminFindUser(username);
+      haptic('light');
+      setResetCandidate(preview);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Игрок не найден');
+    } finally {
+      setResetBusy(false);
+    }
+  };
+
+  const doReset = async () => {
+    if (!resetCandidate || resetBusy) return;
+    setResetBusy(true);
+    try {
+      const result = await api.adminResetAccount(resetCandidate.username);
+      haptic('success');
+      setResetDone(result);
+      setResetCandidate(null);
+      setConfirmReset(false);
+      setResetUsername('');
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Ошибка сброса');
+    } finally {
+      setResetBusy(false);
+    }
+  };
 
   return (
     <div className="screen">
@@ -211,6 +256,68 @@ export function AdminScreen() {
         )}
       </div>
 
+      <div className="card admin-reset">
+        <div className="modal-head">СБРОС ПРОГРЕССА ИГРОКА</div>
+        <div className="detail-row">
+          <span>Юзернейм</span>
+          <input
+            className="price-input price-input-modal"
+            type="text"
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
+            maxLength={32}
+            placeholder="@username"
+            value={resetUsername}
+            onChange={(e) => {
+              setResetUsername(e.target.value.replace(/^@/, ''));
+              setResetCandidate(null);
+              setConfirmReset(false);
+              setResetDone(null);
+            }}
+          />
+        </div>
+        <button
+          className={`btn btn-keep ${resetBusy ? 'is-loading' : ''}`}
+          disabled={resetBusy || resetUsername.trim().length < 3}
+          onClick={() => void findResetPlayer()}
+        >
+          НАЙТИ ИГРОКА
+        </button>
+
+        {resetCandidate && !confirmReset && (
+          <>
+            <div className="admin-reset-preview">
+              <span>
+                Игрок: <b>@{resetCandidate.username}</b> (ID {resetCandidate.id})
+              </span>
+              <span>
+                Баланс: <b>{formatMoney(resetCandidate.balance)}</b>
+              </span>
+              <span>
+                Номеров: <b>{resetCandidate.plates}</b> · круток: <b>{resetCandidate.spins}</b> · продано на:{' '}
+                <b>{formatMoney(resetCandidate.totalSold)}</b>
+              </span>
+            </div>
+            <button className="btn admin-reset-btn" onClick={() => setConfirmReset(true)}>
+              СБРОСИТЬ ПРОГРЕСС
+            </button>
+          </>
+        )}
+
+        {resetDone && (
+          <div className="admin-reset-preview">
+            <span>
+              ✅ Прогресс <b>@{resetDone.username}</b> обнулён
+            </span>
+            <span>
+              Списано: <b>{formatMoney(resetDone.clearedBalance)}</b> · удалено номеров:{' '}
+              <b>{resetDone.removedPlates}</b> · круток: <b>{resetDone.removedSpins}</b>
+            </span>
+          </div>
+        )}
+      </div>
+
       <div className="modal-head admin-list-head">ПРОМОКОДЫ ({promos.length})</div>
       {promos.length === 0 ? (
         <div className="empty-note">Промокодов ещё нет</div>
@@ -227,6 +334,39 @@ export function AdminScreen() {
               </span>
             </div>
           ))}
+        </div>
+      )}
+
+      {confirmReset && resetCandidate && (
+        <div className="modal-backdrop" onClick={() => setConfirmReset(false)}>
+          <div className="modal card" onClick={(e) => e.stopPropagation()}>
+            <button className="modal-close" onClick={() => setConfirmReset(false)}>
+              <IconClose size={14} />
+            </button>
+            <div className="modal-head">ТОЧНО СБРОСИТЬ?</div>
+            <div className="admin-reset-preview">
+              <span>
+                Игрок: <b>@{resetCandidate.username}</b> (ID {resetCandidate.id})
+              </span>
+              <span>
+                Будет удалено: <b>{resetCandidate.plates}</b> номеров, <b>{resetCandidate.spins}</b> круток, вся
+                прокачка и <b>{formatMoney(resetCandidate.balance)}</b> баланса
+              </span>
+              <span>Игрок начнёт с 50 000 ₽ и нулевым уровнем. Отменить это нельзя.</span>
+            </div>
+            <div className="card-actions">
+              <button
+                className={`btn admin-reset-btn ${resetBusy ? 'is-loading' : ''}`}
+                disabled={resetBusy}
+                onClick={() => void doReset()}
+              >
+                ДА, ОБНУЛИТЬ
+              </button>
+              <button className="btn btn-keep" disabled={resetBusy} onClick={() => setConfirmReset(false)}>
+                ОТМЕНА
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

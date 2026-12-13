@@ -35,6 +35,7 @@ export function MarketScreen() {
   const [sort, setSort] = useState<MarketSort>('newest');
   const [busyId, setBusyId] = useState<number | null>(null);
   const [sellerId, setSellerId] = useState<number | null>(null);
+  const [confirmBuy, setConfirmBuy] = useState<MarketListing | null>(null);
   const [nonce, setNonce] = useState(0);
   const [picker, setPicker] = useState(false);
   const [pick, setPick] = useState<PublicPlate | null>(null);
@@ -103,10 +104,12 @@ export function MarketScreen() {
       await api.marketBuy(l.id);
       haptic('success');
       setError(`Куплен номер ${toCyrillic(l.plate.chars)} ${l.plate.region}`);
+      setConfirmBuy(null);
       await refresh();
       setNonce((n) => n + 1);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Ошибка покупки');
+      setConfirmBuy(null);
     } finally {
       setBusyId(null);
     }
@@ -295,7 +298,10 @@ export function MarketScreen() {
                     <button
                       className={`btn btn-mini btn-primary market-btn ${busyId === l.id ? 'is-loading' : ''}`}
                       disabled={busyId !== null}
-                      onClick={() => void buy(l)}
+                      onClick={() => {
+                        haptic('light');
+                        setConfirmBuy(l);
+                      }}
                     >
                       КУПИТЬ
                     </button>
@@ -386,6 +392,52 @@ export function MarketScreen() {
                 </div>
               </>
             )}
+          </div>
+        </div>
+      )}
+
+      {confirmBuy && (
+        <div className="modal-backdrop" onClick={() => setConfirmBuy(null)}>
+          <div className="modal card" onClick={(e) => e.stopPropagation()}>
+            <button className="modal-close" onClick={() => setConfirmBuy(null)}>
+              <IconClose size={14} />
+            </button>
+            <div className="modal-head">ПОДТВЕРДИТЕ ПОКУПКУ</div>
+            <div className="market-plate">
+              <PlateView
+                chars={confirmBuy.plate.chars}
+                region={confirmBuy.plate.region}
+                rarity={confirmBuy.plate.rarity as Rarity}
+                quality={confirmBuy.plate.quality}
+                small
+              />
+            </div>
+            <div className="detail-rows">
+              <div className="detail-row">
+                <span>Цена</span>
+                <b>{formatMoney(confirmBuy.price)}</b>
+              </div>
+              <div className="detail-row">
+                <span>Продавец</span>
+                <b>{confirmBuy.seller.username ?? `Игрок ${confirmBuy.seller.id}`}</b>
+              </div>
+              <div className="detail-row">
+                <span>Ваш баланс после</span>
+                <b>{formatMoney(state.user.balance - confirmBuy.price)}</b>
+              </div>
+            </div>
+            <div className="card-actions">
+              <button
+                className={`btn btn-primary ${busyId === confirmBuy.id ? 'is-loading' : ''}`}
+                disabled={busyId !== null}
+                onClick={() => void buy(confirmBuy)}
+              >
+                ПОДТВЕРДИТЬ
+              </button>
+              <button className="btn btn-keep" disabled={busyId !== null} onClick={() => setConfirmBuy(null)}>
+                ОТМЕНА
+              </button>
+            </div>
           </div>
         </div>
       )}
