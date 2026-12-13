@@ -4,16 +4,18 @@ import { StoreProvider, useStore } from './state';
 import { useBackButtonImpl } from './telegram';
 import { GeneratorScreen } from './screens/GeneratorScreen';
 import { PlatesScreen } from './screens/PlatesScreen';
-import { HistoryScreen } from './screens/HistoryScreen';
+import { ShopScreen } from './screens/ShopScreen';
+import { MarketScreen } from './screens/MarketScreen';
 import { ProfileScreen, type ProfileSection } from './screens/ProfileScreen';
-import { IconSlot, IconStack, IconClock, IconUser, IconCoin, IconClose } from './components/Icons';
+import { IconSlot, IconStack, IconUser, IconCoin, IconClose, IconStar, IconTag } from './components/Icons';
 
-type Tab = 'generator' | 'plates' | 'history' | 'profile';
+type Tab = 'generator' | 'plates' | 'shop' | 'market' | 'profile';
 
 const TABS: Array<{ id: Tab; label: string; icon: (size: number) => React.ReactNode }> = [
   { id: 'generator', label: 'Генератор', icon: (s) => <IconSlot size={s} /> },
-  { id: 'plates', label: 'Коллекция', icon: (s) => <IconStack size={s} /> },
-  { id: 'history', label: 'История', icon: (s) => <IconClock size={s} /> },
+  { id: 'plates', label: 'Инвентарь', icon: (s) => <IconStack size={s} /> },
+  { id: 'shop', label: 'Магазин', icon: (s) => <IconStar size={s} /> },
+  { id: 'market', label: 'Рынок', icon: (s) => <IconTag size={s} /> },
   { id: 'profile', label: 'Профиль', icon: (s) => <IconUser size={s} /> },
 ];
 
@@ -186,7 +188,8 @@ function Shell() {
               />
             </div>
             {tab === 'plates' && <PlatesScreen />}
-            {tab === 'history' && <HistoryScreen />}
+            {tab === 'shop' && <ShopScreen />}
+            {tab === 'market' && <MarketScreen />}
             {tab === 'profile' && (
               <ProfileScreen section={profileSection} setSection={setProfileSection} />
             )}

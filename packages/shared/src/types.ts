@@ -1,6 +1,7 @@
 import type { GeneratedPlate } from './plate';
 import type { PlayerStats } from './upgrades';
 import type { DailyRewardState } from './daily';
+import type { ActiveBuff, OwnedItem, ShopItemId } from './shop';
 
 /** Outcome of a single spin row in history. `auto_sold` — legacy rows
  *  from before the auto-sell feature was removed */
@@ -41,6 +42,8 @@ export interface PublicUser {
   totalSold: number;
   spins: number;
   level: number;
+  /** Bot owner — sees the admin panel */
+  isAdmin: boolean;
 }
 
 export interface GameState {
@@ -50,6 +53,12 @@ export interface GameState {
   upgrades: string[];
   lastSpinAt: number | null;
   daily: DailyRewardState;
+  /** Paid buffs bought but not activated yet */
+  items: OwnedItem[];
+  /** Currently running buffs (including unburned guarantees) */
+  buffs: ActiveBuff[];
+  /** Dev build — shop buys are granted without paying */
+  devMode: boolean;
 }
 
 export interface SpinRequest {
@@ -79,4 +88,49 @@ export interface LeaderboardEntry {
   username: string;
   balance: number;
   collectionValue: number;
+}
+
+/** What a promo code grants */
+export type PromoKind = 'money' | 'item';
+
+export interface PromoCodeInfo {
+  id: number;
+  code: string;
+  kind: PromoKind;
+  /** Shop item id for kind='item' */
+  itemId: ShopItemId | null;
+  /** Money amount for kind='money', item quantity for kind='item' */
+  amount: number;
+  maxUses: number;
+  uses: number;
+  createdAt: number;
+}
+
+export interface PromoRedeemResult {
+  kind: PromoKind;
+  message: string;
+  balance?: number;
+}
+
+/** Bot-wide statistics for the admin panel */
+export interface AdminStats {
+  users: number;
+  newUsers24h: number;
+  spins: number;
+  spins24h: number;
+  plates: number;
+  activeListings: number;
+  marketSales: number;
+  /** Sum of all players' total_sold */
+  totalSold: number;
+}
+
+export interface AdminPromoCreateInput {
+  kind: PromoKind;
+  itemId?: ShopItemId | null;
+  /** Money amount or item quantity */
+  amount?: number;
+  maxUses?: number;
+  /** Custom code; random when omitted */
+  code?: string;
 }

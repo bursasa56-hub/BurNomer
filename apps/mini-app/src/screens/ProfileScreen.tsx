@@ -5,16 +5,21 @@ import { useStore } from '../state';
 import { UpgradesScreen } from './UpgradesScreen';
 import { LeaderboardScreen } from './LeaderboardScreen';
 import { RewardsScreen } from './RewardsScreen';
+import { HistoryScreen } from './HistoryScreen';
+import { PromoScreen } from './PromoScreen';
+import { AdminScreen } from './AdminScreen';
 import {
   IconArrowLeft,
   IconArrowRight,
   IconBolt,
+  IconChart,
+  IconClock,
   IconGift,
+  IconTag,
   IconTrophy,
-  IconWallet,
 } from '../components/Icons';
 
-export type ProfileSection = 'overview' | 'rewards' | 'upgrades' | 'top';
+export type ProfileSection = 'overview' | 'rewards' | 'upgrades' | 'history' | 'top' | 'promo' | 'admin';
 
 interface ProfileScreenProps {
   section: ProfileSection;
@@ -44,7 +49,10 @@ export function ProfileScreen({ section, setSection }: ProfileScreenProps) {
         </button>
         {section === 'rewards' && <RewardsScreen />}
         {section === 'upgrades' && <UpgradesScreen />}
+        {section === 'history' && <HistoryScreen />}
         {section === 'top' && <LeaderboardScreen />}
+        {section === 'promo' && <PromoScreen />}
+        {section === 'admin' && <AdminScreen />}
       </div>
     );
   }
@@ -123,6 +131,38 @@ export function ProfileScreen({ section, setSection }: ProfileScreenProps) {
           </span>
           <IconArrowRight size={16} className="menu-arrow" />
         </button>
+        <button className="menu-item" onClick={() => setSection('history')}>
+          <span className="menu-icon menu-icon-blue">
+            <IconClock size={18} />
+          </span>
+          <span className="menu-text">
+            <span className="menu-title">История</span>
+            <span className="menu-sub">Все генерации: что выпало и продано</span>
+          </span>
+          <IconArrowRight size={16} className="menu-arrow" />
+        </button>
+        <button className="menu-item" onClick={() => setSection('promo')}>
+          <span className="menu-icon menu-icon-blue">
+            <IconTag size={18} />
+          </span>
+          <span className="menu-text">
+            <span className="menu-title">Активировать промокод</span>
+            <span className="menu-sub">Введите код и получите награду</span>
+          </span>
+          <IconArrowRight size={16} className="menu-arrow" />
+        </button>
+        {user.isAdmin && (
+          <button className="menu-item" onClick={() => setSection('admin')}>
+            <span className="menu-icon menu-icon-blue">
+              <IconChart size={18} />
+            </span>
+            <span className="menu-text">
+              <span className="menu-title">Админ-панель</span>
+              <span className="menu-sub">Статистика бота и промокоды</span>
+            </span>
+            <IconArrowRight size={16} className="menu-arrow" />
+          </button>
+        )}
         <button className="menu-item" onClick={() => setSection('top')}>
           <span className="menu-icon menu-icon-gold">
             <IconTrophy size={18} />
@@ -133,22 +173,6 @@ export function ProfileScreen({ section, setSection }: ProfileScreenProps) {
           </span>
           <IconArrowRight size={16} className="menu-arrow" />
         </button>
-      </div>
-
-      <div className="card income-mini">
-        <span className="menu-icon menu-icon-green">
-          <IconWallet size={18} />
-        </span>
-        <div className="income-mini-rows">
-          <div className="income-row">
-            <span>Всего продано на</span>
-            <b>{formatMoney(user.totalSold)}</b>
-          </div>
-          <div className="income-row">
-            <span>Доход со слотов</span>
-            <b>+{formatMoney(user.pendingIncome)}</b>
-          </div>
-        </div>
       </div>
     </div>
   );

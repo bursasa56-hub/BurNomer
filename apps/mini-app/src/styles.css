@@ -519,6 +519,7 @@ body {
   flex: none;
   display: flex;
   justify-content: space-between;
+  gap: 3px;
   background: linear-gradient(180deg, #fdfdfe, #f3f5f8);
   border: 1.5px solid #1a1d24;
   border-radius: 8px;
@@ -535,7 +536,7 @@ body {
   font-size: 32px;
   line-height: 1.1;
   color: #14161b;
-  width: 1.1ch;
+  width: 1.2ch;
   text-align: center;
   border-radius: 4px;
 }
@@ -935,7 +936,9 @@ body {
   }
 }
 
-.rarity-legendary {
+/* Only the label — this trick (transparent text + clipped gradient) applied
+   to the whole plate made legendary/secret plates render blank */
+.rarity-label.rarity-legendary {
   background: linear-gradient(100deg, var(--gold) 30%, #fff8dd 46%, var(--gold) 60%);
   background-size: 220% 100%;
   -webkit-background-clip: text;
@@ -954,7 +957,7 @@ body {
 }
 
 /* Secret — rainbow animated label + cycling plate glow */
-.rarity-secret {
+.rarity-label.rarity-secret {
   background: linear-gradient(
     90deg,
     #ff5757,
@@ -1253,6 +1256,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  margin-top: 18px;
   margin-bottom: 14px;
 }
 
@@ -1355,6 +1359,19 @@ body {
   font-size: 10.5px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
+}
+
+.inventory-quality {
+  margin-left: 7px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--text-dim);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .inventory-price {
@@ -2409,4 +2426,1048 @@ body {
     opacity: 1;
     transform: translate(-50%, 0);
   }
+}
+
+/* ============================================================
+   Shop (Telegram Stars) + paid buffs
+   ============================================================ */
+
+.menu-icon-star {
+  color: #fbbf24;
+  background: rgba(251, 191, 36, 0.12);
+  border: 1px solid rgba(251, 191, 36, 0.35);
+}
+
+/* Active buff chips */
+.buff-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.buff-chips-empty {
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+.buff-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  border: 1px solid;
+  animation: buff-pulse 2.4s ease-in-out infinite;
+}
+
+@keyframes buff-pulse {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.25); }
+}
+
+.buff-chip-icon {
+  display: inline-flex;
+  align-items: center;
+}
+
+.buff-chip-luck {
+  color: #4ade80;
+  background: rgba(74, 222, 128, 0.1);
+  border-color: rgba(74, 222, 128, 0.35);
+}
+
+.buff-chip-speed {
+  color: var(--gold);
+  background: rgba(251, 191, 36, 0.1);
+  border-color: rgba(251, 191, 36, 0.35);
+}
+
+.buff-chip-money {
+  color: var(--blue);
+  background: rgba(124, 196, 255, 0.1);
+  border-color: rgba(124, 196, 255, 0.35);
+}
+
+.buff-chip-guarantee {
+  color: #c084fc;
+  background: rgba(192, 132, 252, 0.12);
+  border-color: rgba(192, 132, 252, 0.4);
+}
+
+.buff-chip-label b {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Shop screen */
+.shop-section {
+  margin-top: 14px;
+}
+
+.shop-section-title {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  color: var(--text-dim);
+  margin: 0 0 8px 4px;
+}
+
+.shop-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.shop-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px;
+}
+
+.shop-card {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+
+.shop-card-wide {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  align-items: stretch;
+}
+
+.shop-card-wide .shop-art {
+  width: 92px;
+  height: auto;
+  min-height: 84px;
+  flex: none;
+}
+
+.shop-art {
+  position: relative;
+  height: 76px;
+  display: grid;
+  place-items: center;
+}
+
+.shop-art svg {
+  position: relative;
+  filter: drop-shadow(0 0 12px currentColor);
+  z-index: 1;
+}
+
+/* colored aura behind the artwork */
+.shop-art::before {
+  content: '';
+  position: absolute;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: radial-gradient(circle, currentColor 0%, transparent 70%);
+  opacity: 0.22;
+}
+
+.shop-card-luck .shop-art { color: #4ade80; background: linear-gradient(165deg, rgba(74, 222, 128, 0.16), rgba(74, 222, 128, 0.03) 70%); }
+.shop-card-speed .shop-art { color: var(--gold); background: linear-gradient(165deg, rgba(251, 191, 36, 0.16), rgba(251, 191, 36, 0.03) 70%); }
+.shop-card-money .shop-art { color: var(--blue); background: linear-gradient(165deg, rgba(124, 196, 255, 0.16), rgba(124, 196, 255, 0.03) 70%); }
+.shop-card-guarantee .shop-art {
+  color: #c084fc;
+  background: linear-gradient(165deg, rgba(192, 132, 252, 0.2), rgba(192, 132, 252, 0.04) 70%);
+}
+
+/* гарантированный мифик — красный */
+.shop-card-mythic.shop-card-guarantee .shop-art {
+  color: #f87171;
+  background: linear-gradient(165deg, rgba(248, 113, 113, 0.2), rgba(248, 113, 113, 0.04) 70%);
+}
+
+.shop-qty-badge {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  z-index: 2;
+  background: var(--grad-green);
+  color: #04180c;
+  font-size: 10px;
+  font-weight: 900;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+}
+
+.shop-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 10px 11px;
+  flex: 1;
+}
+
+.shop-card-wide .shop-card-body {
+  justify-content: center;
+  padding: 10px 12px;
+}
+
+.shop-card-name {
+  font-size: 12.5px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.shop-card-wide .shop-card-name {
+  font-size: 14px;
+}
+
+.shop-card-desc {
+  font-size: 11px;
+  color: var(--text-dim);
+  line-height: 1.35;
+  flex: 1;
+}
+
+.shop-card .btn-shop {
+  align-self: stretch;
+  justify-content: center;
+  margin-top: 7px;
+  padding: 6px 13px;
+}
+
+.btn-shop {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 14px;
+  border-radius: var(--r-sm);
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  background: rgba(251, 191, 36, 0.12);
+  color: var(--gold);
+  font-family: var(--font);
+  font-size: 14px;
+  font-weight: 900;
+  cursor: pointer;
+  position: relative;
+}
+
+.btn-shop:active {
+  background: rgba(251, 191, 36, 0.22);
+}
+
+.btn-shop:disabled {
+  opacity: 0.55;
+}
+
+.shop-item-qty-badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  background: var(--grad-green);
+  color: #04180c;
+  font-size: 10px;
+  font-weight: 900;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+}
+
+/* Owned buffs grid (collection tab) */
+.shop-owned-grid .shop-owned-icon {
+  color: #c084fc;
+}
+
+/* Owned buffs grid */
+.shop-owned-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.shop-owned-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 12px;
+  text-align: left;
+  cursor: pointer;
+  border: 1px solid rgba(192, 132, 252, 0.35);
+  background: linear-gradient(180deg, rgba(192, 132, 252, 0.08), rgba(192, 132, 252, 0.02));
+  color: var(--text);
+  font-family: var(--font);
+  position: relative;
+}
+
+.shop-owned-card:active {
+  transform: scale(0.98);
+}
+
+.shop-owned-card:disabled {
+  opacity: 0.55;
+}
+
+.shop-owned-card.locked {
+  border-color: var(--border);
+  background: var(--surface);
+}
+
+.shop-owned-icon {
+  font-size: 20px;
+  line-height: 1;
+}
+
+.shop-owned-qty {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  font-size: 11px;
+  font-weight: 900;
+  color: #c084fc;
+}
+
+.shop-owned-name {
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.shop-owned-action {
+  font-size: 10.5px;
+  color: var(--text-dim);
+}
+
+.shop-owned-card:not(.locked) .shop-owned-action {
+  color: #c084fc;
+  font-weight: 700;
+}
+
+.shop-dev-hint {
+  margin-top: 10px;
+  font-size: 11.5px;
+  color: var(--text-faint);
+  text-align: center;
+}
+
+/* Free guaranteed spin */
+.btn-spin-free {
+  animation: spin-free-glow 1.6s ease-in-out infinite;
+}
+
+@keyframes spin-free-glow {
+  0%, 100% { box-shadow: 0 8px 24px rgba(34, 197, 94, 0.28); }
+  50% { box-shadow: 0 8px 30px rgba(192, 132, 252, 0.55); }
+}
+
+.multi-btn:disabled:not(.locked) small {
+  color: var(--text-faint);
+}
+
+/* Buffs inventory section inside the collection tab */
+.buffs-inventory {
+  margin-top: 14px;
+  margin-bottom: 4px;
+}
+
+/* Collection tab: whole content scrolls as a site-like frame */
+.collection-scroll {
+  max-height: calc(100dvh - 236px - var(--safe-bottom));
+  min-height: 320px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  padding-right: 2px;
+  padding-bottom: 6px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.collection-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+
+.collection-scroll::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 4px;
+}
+
+/* ?2 money buff marker on sell buttons and income */
+.mult-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  margin-left: 5px;
+  border-radius: 999px;
+  background: rgba(251, 191, 36, 0.15);
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  color: var(--gold);
+  font-size: 10px;
+  font-weight: 900;
+  vertical-align: middle;
+  line-height: 1.4;
+}
+
+/* Shop tab: scrolling frame like the collection */
+.shop-scroll {
+  max-height: calc(100dvh - 236px - var(--safe-bottom));
+  min-height: 320px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  padding-right: 2px;
+  padding-bottom: 6px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.shop-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+
+.shop-scroll::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 4px;
+}
+
+/* ============================================================
+   Rarity aura tiers: epic < mythic < legendary < secret
+   ============================================================ */
+
+/* epic � ������ ��������� ����������� ������ */
+.plate.rarity-epic {
+  animation: aura-pulse-epic 2.2s ease-in-out infinite;
+}
+
+@keyframes aura-pulse-epic {
+  0%, 100% { box-shadow: 0 0 14px var(--plate-glow), 0 10px 26px rgba(0, 0, 0, 0.5); }
+  50% { box-shadow: 0 0 32px var(--plate-glow), 0 10px 26px rgba(0, 0, 0, 0.5); }
+}
+
+/* mythic � ������� ����, ����� ������� ������� */
+.plate.rarity-mythic {
+  animation: aura-pulse-mythic 1.6s ease-in-out infinite;
+}
+
+@keyframes aura-pulse-mythic {
+  0%, 100% { box-shadow: 0 0 16px rgba(248, 113, 113, 0.45), 0 10px 26px rgba(0, 0, 0, 0.5); }
+  50% { box-shadow: 0 0 42px rgba(248, 113, 113, 0.85), 0 0 74px rgba(248, 113, 113, 0.3), 0 10px 26px rgba(0, 0, 0, 0.5); }
+}
+
+/* legendary � ������� ���� + ����������� ������� ���� �� ������� */
+.plate.rarity-legendary {
+  animation: aura-pulse-legendary 1.9s ease-in-out infinite;
+}
+
+@keyframes aura-pulse-legendary {
+  0%, 100% { box-shadow: 0 0 18px rgba(251, 191, 36, 0.5), 0 10px 26px rgba(0, 0, 0, 0.5); }
+  50% { box-shadow: 0 0 46px rgba(251, 191, 36, 0.9), 0 0 84px rgba(251, 191, 36, 0.35), 0 10px 26px rgba(0, 0, 0, 0.5); }
+}
+
+.plate.rarity-legendary::after {
+  background: linear-gradient(
+    115deg,
+    transparent 22%,
+    rgba(255, 222, 89, 0.55) 40%,
+    rgba(255, 255, 255, 0.85) 50%,
+    rgba(255, 222, 89, 0.55) 60%,
+    transparent 78%
+  );
+  background-size: 240% 100%;
+  animation: shine-sweep 2.2s linear infinite;
+}
+
+/* secret � ����� ������: ����������� ����� + �������������� ����� */
+.plate.rarity-secret {
+  animation: aura-secret 2.8s linear infinite;
+}
+
+@keyframes aura-secret {
+  0%   { box-shadow: 0 0 24px rgba(255, 87, 87, 0.6),  0 0 66px rgba(255, 87, 87, 0.28),  0 10px 26px rgba(0, 0, 0, 0.5); border-color: #ff5757; }
+  14%  { box-shadow: 0 0 28px rgba(255, 188, 87, 0.6), 0 0 74px rgba(255, 188, 87, 0.3),  0 10px 26px rgba(0, 0, 0, 0.5); border-color: #ffbc57; }
+  28%  { box-shadow: 0 0 30px rgba(248, 255, 87, 0.6), 0 0 80px rgba(248, 255, 87, 0.3),  0 10px 26px rgba(0, 0, 0, 0.5); border-color: #f8ff57; }
+  42%  { box-shadow: 0 0 30px rgba(87, 255, 110, 0.6), 0 0 80px rgba(87, 255, 110, 0.3),  0 10px 26px rgba(0, 0, 0, 0.5); border-color: #57ff6e; }
+  57%  { box-shadow: 0 0 30px rgba(87, 215, 255, 0.6), 0 0 80px rgba(87, 215, 255, 0.3),  0 10px 26px rgba(0, 0, 0, 0.5); border-color: #57d7ff; }
+  71%  { box-shadow: 0 0 30px rgba(161, 87, 255, 0.6), 0 0 80px rgba(161, 87, 255, 0.3),  0 10px 26px rgba(0, 0, 0, 0.5); border-color: #a157ff; }
+  85%  { box-shadow: 0 0 28px rgba(255, 87, 199, 0.6), 0 0 74px rgba(255, 87, 199, 0.3),  0 10px 26px rgba(0, 0, 0, 0.5); border-color: #ff57c7; }
+  100% { box-shadow: 0 0 24px rgba(255, 87, 87, 0.6),  0 0 66px rgba(255, 87, 87, 0.28),  0 10px 26px rgba(0, 0, 0, 0.5); border-color: #ff5757; }
+}
+
+.plate.rarity-secret::after {
+  background: linear-gradient(
+    115deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.65) 40%,
+    rgba(255, 255, 255, 0.9) 50%,
+    rgba(255, 255, 255, 0.65) 60%,
+    transparent 80%
+  );
+  background-size: 240% 100%;
+  animation: shine-sweep 1.5s linear infinite;
+}
+
+@keyframes shine-sweep {
+  0% { background-position: 130% 0; }
+  100% { background-position: -130% 0; }
+}
+
+/* flashes */
+.flash-mythic {
+  background: radial-gradient(
+    circle at center,
+    rgba(248, 113, 113, 0.65),
+    rgba(255, 130, 90, 0.28) 45%,
+    transparent 75%
+  );
+}
+
+.flash-secret {
+  background: linear-gradient(
+    45deg,
+    rgba(255, 87, 87, 0.55),
+    rgba(255, 188, 87, 0.55),
+    rgba(87, 255, 110, 0.5),
+    rgba(87, 215, 255, 0.5),
+    rgba(161, 87, 255, 0.55),
+    rgba(255, 87, 199, 0.5)
+  );
+  animation:
+    flash-out 0.9s ease-out forwards,
+    secret-hue 0.8s linear infinite;
+}
+
+@keyframes secret-hue {
+  to { filter: hue-rotate(360deg); }
+}
+
+/* ultra confetti for secret */
+.confetti-ultra {
+  z-index: 66;
+}
+
+.confetti-ultra .confetti-piece {
+  filter: saturate(1.4);
+}
+
+/* ---------- Market ---------- */
+
+.market-panel {
+  background:
+    radial-gradient(600px 260px at 50% -50px, rgba(34, 197, 94, 0.07), transparent 72%),
+    var(--bg-soft);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  padding: 10px 8px 12px;
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+/* tighter header — free vertical space so 4 lots stay above the fold */
+.market-screen .screen-title {
+  margin: 2px 0 2px;
+}
+
+.market-screen .screen-sub {
+  margin-bottom: 8px;
+}
+
+.market-panel .plates-toolbar {
+  margin-top: 0;
+  margin-bottom: 0;
+  padding: 0 4px;
+  gap: 8px;
+}
+
+/* compact filter chips — free vertical space so 4 lots stay above the fold */
+.market-panel .filter-chip {
+  padding: 6px 11px;
+  font-size: 11.5px;
+}
+
+.market-panel .price-input {
+  width: 84px;
+  padding: 6px 9px;
+  font-size: 12.5px;
+}
+
+.market-list-btn {
+  width: 100%;
+  margin: 0 4px 8px;
+}
+
+.price-input {
+  width: 92px;
+  background: var(--surface-2);
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  padding: 7px 10px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.price-input::placeholder {
+  color: var(--text-faint);
+  font-weight: 600;
+}
+
+.price-input:focus {
+  outline: none;
+  border-color: var(--green);
+}
+
+.price-input::-webkit-outer-spin-button,
+.price-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.price-input[type='number'] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.price-dash {
+  color: var(--text-faint);
+  font-weight: 800;
+}
+
+.price-input-modal {
+  width: 130px;
+  text-align: right;
+}
+
+.market-hint {
+  font-size: 11.5px;
+  color: var(--text-dim);
+  text-align: center;
+  margin-top: 6px;
+}
+
+.market-scroll {
+  max-height: calc(100dvh - 395px);
+  min-height: 280px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  padding-right: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.market-card {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 12px 10px 11px;
+  border-left: 3px solid var(--rarity);
+}
+
+.market-card-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+/* the dot is the only rarity cue on a market card — keep it visible */
+.market-card-head .rarity-dot {
+  width: 11px;
+  height: 11px;
+}
+
+.market-plate {
+  display: flex;
+  justify-content: center;
+  padding: 4px 0;
+}
+
+.market-rarity {
+  flex: 1;
+  min-width: 0;
+  font-weight: 800;
+  color: var(--rarity);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-size: 10.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.market-quality {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--text-dim);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.market-card .market-price {
+  margin-left: auto;
+  flex: none;
+  font-weight: 900;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.market-seller {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 5px 10px;
+  cursor: pointer;
+  font-family: inherit;
+  min-width: 0;
+  text-align: left;
+  transition: border-color 0.15s ease;
+}
+
+.market-seller:hover {
+  border-color: var(--border-strong);
+}
+
+.market-seller-avatar {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  flex: none;
+  display: grid;
+  place-items: center;
+  font-size: 10px;
+  font-weight: 900;
+  color: #fff;
+  background: linear-gradient(135deg, var(--surface-3, #3a4157), var(--surface-2));
+  border: 1px solid var(--border-strong);
+}
+
+.market-seller-name {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.market-seller:hover .market-seller-name {
+  color: var(--text);
+}
+
+.market-seller-level {
+  flex: none;
+  font-size: 9px;
+  font-weight: 800;
+  color: var(--text-faint);
+}
+
+.market-own-badge {
+  margin-left: auto;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: var(--gold);
+  background: rgba(251, 191, 36, 0.12);
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  padding: 2px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.market-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+.market-payout {
+  font-size: 10px;
+  color: var(--text-faint);
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.market-btn {
+  width: 100%;
+}
+
+/* ---------- Promo codes & admin panel ---------- */
+
+.promo-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.promo-input {
+  width: 100%;
+  background: var(--surface-2);
+  border: 1.5px solid var(--border-strong);
+  border-radius: 12px;
+  color: var(--text);
+  padding: 14px;
+  font-family: inherit;
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-align: center;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+}
+
+.promo-input::placeholder {
+  color: var(--text-faint);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+
+.promo-input:focus {
+  outline: none;
+  border-color: var(--green);
+}
+
+.promo-success {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--green-tint);
+  border: 1px solid rgba(34, 197, 94, 0.4);
+  border-radius: 11px;
+  padding: 12px;
+  color: var(--green-bright);
+  font-weight: 800;
+  font-size: 13px;
+  font-family: inherit;
+  text-align: left;
+  cursor: default;
+}
+
+.promo-success-icon {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--green);
+  color: #052a15;
+}
+
+.promo-code-created {
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+.promo-code-created:active {
+  transform: scale(0.98);
+}
+
+.promo-code-created b {
+  letter-spacing: 0.1em;
+}
+
+.promo-select {
+  flex: none;
+  width: 210px;
+  max-width: 60%;
+  background: var(--surface-2);
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  padding: 8px 10px;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.promo-select:focus {
+  outline: none;
+  border-color: var(--green);
+}
+
+.admin-create {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.admin-create .detail-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-dim);
+}
+
+.admin-list-head {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  color: var(--text-dim);
+  margin: 4px 2px 10px;
+}
+
+.admin-promo-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.admin-promo-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 12px;
+}
+
+.admin-promo-code {
+  flex: none;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: var(--green-bright);
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+.admin-promo-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.admin-promo-uses {
+  flex: none;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--gold);
+  background: rgba(251, 191, 36, 0.12);
+  border: 1px solid rgba(251, 191, 36, 0.32);
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-promo-uses.is-exhausted {
+  color: var(--text-faint);
+  background: var(--surface-2);
+  border-color: var(--border);
+}
+
+/* ---------- Player profile (other players) ---------- */
+
+.pp-section-title {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  color: var(--text-dim);
+  margin: 4px 0 8px 4px;
+}
+
+.pp-scroll {
+  max-height: calc(100dvh - 420px);
+  min-height: 140px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  padding-right: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.pp-readonly {
+  cursor: default;
+}
+
+.pp-readonly:active {
+  transform: none;
+}
+
+/* ��������������� ����� � ������� ��� ����� */
+.buff-chip-mythic {
+  color: #f87171;
+  background: rgba(248, 113, 113, 0.1);
+  border-color: rgba(248, 113, 113, 0.4);
+}
+
+/* ============================================================
+   UX fixes: no visible scrollbars, touch scrolling everywhere,
+   modal buttons never overflow
+   ============================================================ */
+
+.collection-scroll,
+.shop-scroll,
+.market-scroll,
+.history-scroll,
+.modal {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.collection-scroll::-webkit-scrollbar,
+.shop-scroll::-webkit-scrollbar,
+.market-scroll::-webkit-scrollbar,
+.history-scroll::-webkit-scrollbar,
+.modal::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+/* ������� ��������� ��������, ��� ��������� ������ */
+.modal {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+}
+
+/* ��� ������ �������: �����������, ����� �� �������� �� ������� */
+.modal .card-actions {
+  flex-wrap: wrap;
+}
+
+.modal .card-actions .btn {
+  flex: 1 1 auto;
+  white-space: nowrap;
+  height: 42px;
+  padding: 0 12px;
+  font-size: 12.5px;
 }

@@ -33,6 +33,10 @@ export const BRANCHES: BranchInfo[] = [
 ];
 
 export const BASE_COOLDOWN_MS = 10_000;
+/** Each speed node shortens the whole spin cycle by this much (level 10 → 2.5 s) */
+export const SPEED_STEP_MS = 750;
+/** Cooldown floor at the final speed level */
+export const MIN_COOLDOWN_MS = 2_500;
 export const START_SLOTS = 2;
 export const MAX_SLOTS = 6;
 export const MAX_MULTI_SPIN = 4;
@@ -40,20 +44,19 @@ export const MAX_MULTI_SPIN = 4;
 function buildNodes(): UpgradeNode[] {
   const nodes: UpgradeNode[] = [];
 
-  // Speed branch: 10 × "Быстрее 5%"
-  // Each node shortens the whole spin cycle (animation + cooldown) by 5%
+  // Speed branch: 10 × −0.75 с — even progression from 10 s down to 2.5 s
   let prev: string | null = null;
   for (let i = 1; i <= 10; i++) {
     const id = `speed_${i}`;
     nodes.push({
       id,
       branch: 'speed',
-      title: 'Быстрее 5%',
+      title: 'Быстрее 0.75 с',
       subtitle: 'Крутка быстрее',
       icon: '⚡',
       cost: Math.round(8000 * Math.pow(1.55, i - 1)),
       requires: prev,
-      effect: { type: 'cooldown', value: 0.95 },
+      effect: { type: 'cooldown', value: SPEED_STEP_MS },
     });
     prev = id;
   }
@@ -140,7 +143,7 @@ export interface PlayerStats {
 
 /** Derived player stats from the set of purchased node ids */
 export function computeStats(purchased: string[]): PlayerStats {
-  let cooldownMult = 1;
+  let cooldownReduce = 0;
   let luck = 0;
   let maxSpins = 1;
   let slots = START_SLOTS;
@@ -148,13 +151,13 @@ export function computeStats(purchased: string[]): PlayerStats {
     const node = UPGRADE_NODES_BY_ID[id];
     if (!node) continue;
     const { type, value } = node.effect;
-    if (type === 'cooldown') cooldownMult *= value;
+    if (type === 'cooldown') cooldownReduce += value;
     else if (type === 'luck') luck += value;
     else if (type === 'multiSpin') maxSpins = Math.max(maxSpins, value);
     else if (type === 'slot') slots += value;
   }
   return {
-    cooldownMs: Math.round(BASE_COOLDOWN_MS * cooldownMult),
+    cooldownMs: Math.max(MIN_COOLDOWN_MS, BASE_COOLDOWN_MS - cooldownReduce),
     luck: Number(luck.toFixed(2)),
     maxSpins,
     slots: Math.min(slots, MAX_SLOTS),
@@ -169,7 +172,7 @@ export function canBuyNode(purchased: string[], nodeId: string): boolean {
 }
 
 /** Rate of passive income per hour as a fraction of plate price */
-export const PASSIVE_RATE_PER_HOUR = 1;
+export const PASSIVE_RATE_PER_HOUR = 0.2;
 
 /** Passive income per hour for one plate */
 export function plateIncomePerHour(price: number): number {

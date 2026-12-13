@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { UserRow } from './db/index.js';
 import { db } from './db/index.js';
+import { SHOP_ITEMS, RARITY_ORDER, type MarketFilters, type MarketSort, type Rarity, type ShopItemId } from '@burnomer/shared';
 import {
   getOrCreateUser,
   signSession,
@@ -8,18 +9,25 @@ import {
   verifySession,
 } from './auth.js';
 import {
+  activateItem,
   buyUpgrade,
   claimDaily,
   collect,
   getHistory,
   getLeaderboard,
+  getOwnedItems,
   getState,
+  grantItem,
   sellBulk,
   sellPlate,
   setEquip,
   spin,
 } from './game.js';
+import { buyListing, cancelListing, getPlayerProfile, getMarket, listPlate } from './market.js';
+import { getBot } from './notify.js';
+import { adminStats, createPromo, listPromos, redeemPromo } from './promo.js';
 import { config } from './config.js';
+import type { AdminPromoCreateInput } from '@burnomer/shared';
 
 export interface AuthedRequest extends FastifyInstance {
   user?: UserRow;
@@ -127,6 +135,62 @@ export function registerApi(app: FastifyInstance): void {
     return { items: getHistory(user) };
   });
 
+  app.get('/api/market', async (request) => {
+    const q = request.query as {
+      rarity?: string;
+      priceMin?: string;
+      priceMax?: string;
+      sort?: string;
+      limit?: string;
+    };
+    const filters: MarketFilters = {
+      rarities: q.rarity
+        ? q.rarity.split(',').filter((r): r is Rarity => RARITY_ORDER.includes(r as Rarity))
+        : undefined,
+      priceMin: q.priceMin !== undefined && q.priceMin !== '' ? Number(q.priceMin) : null,
+      priceMax: q.priceMax !== undefined && q.priceMax !== '' ? Number(q.priceMax) : null,
+      sort: (['price_asc', 'price_desc', 'newest', 'rarity'].includes(q.sort ?? '')
+        ? q.sort
+        : 'newest') as MarketSort,
+    };
+    const limitRaw = Number(q.limit);
+    const limit = Number.isFinite(limitRaw) && limitRaw >= 1 ? Math.min(Math.round(limitRaw), 200) : 200;
+    return { items: getMarket(filters, limit) };
+  });
+
+  app.post('/api/market/list', async (request, reply) => {
+    const user = (request as unknown as { user: UserRow }).user;
+    const body = request.body as { plateId?: number; price?: number } | null;
+    const plateId = Math.round(Number(body?.plateId));
+    const price = Math.round(Number(body?.price));
+    const result = listPlate(user, plateId, price);
+    if (!result.ok) return reply.code(400).send({ error: result.error });
+    return result;
+  });
+
+  app.post('/api/market/:id/cancel', async (request, reply) => {
+    const user = (request as unknown as { user: UserRow }).user;
+    const id = Number((request.params as { id: string }).id);
+    const result = cancelListing(user, id);
+    if (!result.ok) return reply.code(400).send({ error: result.error });
+    return result;
+  });
+
+  app.post('/api/market/:id/buy', async (request, reply) => {
+    const user = (request as unknown as { user: UserRow }).user;
+    const id = Number((request.params as { id: string }).id);
+    const result = buyListing(user, id);
+    if (!result.ok) return reply.code(400).send({ error: result.error });
+    return result;
+  });
+
+  app.get('/api/players/:id', async (request, reply) => {
+    const id = Number((request.params as { id: string }).id);
+    const profile = Number.isFinite(id) ? getPlayerProfile(Math.round(id)) : null;
+    if (!profile) return reply.code(404).send({ error: 'Игрок не найден' });
+    return profile;
+  });
+
   app.post('/api/plates/sell-bulk', async (request, reply) => {
     const user = (request as unknown as { user: UserRow }).user;
     const body = request.body as { ids?: number[] } | null;
@@ -134,5 +198,79 @@ export function registerApi(app: FastifyInstance): void {
     const result = sellBulk(user, ids);
     if (!result.ok) return reply.code(400).send({ error: result.error });
     return result;
+  });
+
+  app.post('/api/shop/invoice', async (request, reply) => {
+    const user = (request as unknown as { user: UserRow }).user;
+    const body = request.body as { itemId?: string } | null;
+    const itemId = body?.itemId as ShopItemId | undefined;
+    const item = itemId ? SHOP_ITEMS[itemId] : undefined;
+    if (!item) return reply.code(400).send({ error: 'Предмет не найден' });
+    const bot = getBot();
+    if (!bot) return reply.code(503).send({ error: 'Платежи недоступны' });
+    // Stars invoices: empty provider_token, currency XTR
+    const url = await bot.api.createInvoiceLink(
+      item.name.slice(0, 32),
+      item.description.slice(0, 255),
+      `item:${item.id}:${user.tg_id}`,
+      '',
+      'XTR',
+      [{ label: item.name.slice(0, 32), amount: item.priceStars }],
+    );
+    return { url };
+  });
+
+  app.post('/api/shop/dev-buy', async (request, reply) => {
+    if (!config.devMode) return reply.code(403).send({ error: 'Доступно только в dev-режиме' });
+    const user = (request as unknown as { user: UserRow }).user;
+    const body = request.body as { itemId?: string } | null;
+    const itemId = body?.itemId as ShopItemId | undefined;
+    if (!itemId || !SHOP_ITEMS[itemId]) return reply.code(400).send({ error: 'Предмет не найден' });
+    grantItem(user.id, itemId);
+    return { items: getOwnedItems(user.id) };
+  });
+
+  app.post('/api/items/:itemId/activate', async (request, reply) => {
+    const user = (request as unknown as { user: UserRow }).user;
+    const itemId = (request.params as { itemId: string }).itemId as ShopItemId;
+    const result = activateItem(user, itemId);
+    if (!result.ok) return reply.code(400).send({ error: result.error });
+    return result;
+  });
+
+  // ---------- Promo codes ----------
+
+  app.post('/api/promo/redeem', async (request, reply) => {
+    const user = (request as unknown as { user: UserRow }).user;
+    const body = request.body as { code?: string } | null;
+    const result = redeemPromo(user, body?.code ?? '');
+    if (!result.ok) return reply.code(400).send({ error: result.error });
+    return result;
+  });
+
+  // ---------- Admin panel (bot owner only) ----------
+
+  app.addHook('preHandler', async (request, reply) => {
+    if (!request.url.startsWith('/api/admin/')) return;
+    const user = (request as unknown as { user?: UserRow }).user;
+    if (!user || user.tg_id !== config.adminTgId) {
+      await reply.code(403).send({ error: 'Доступ только для администратора' });
+    }
+  });
+
+  app.get('/api/admin/stats', async () => {
+    return adminStats();
+  });
+
+  app.get('/api/admin/promos', async () => {
+    return { promos: listPromos() };
+  });
+
+  app.post('/api/admin/promos', async (request, reply) => {
+    const user = (request as unknown as { user: UserRow }).user;
+    const body = request.body as AdminPromoCreateInput | null;
+    const result = createPromo(user.id, body ?? { kind: 'money', amount: 0 });
+    if (!result.ok) return reply.code(400).send({ error: result.error });
+    return result.promo;
   });
 }

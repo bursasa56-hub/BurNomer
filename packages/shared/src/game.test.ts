@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { RARITIES, RARITY_ORDER } from './rarity';
-import { generatePlate, computePrice, detectModifiers, randomRolls, REGIONS, MODIFIER_LABELS, comboRarity } from './plate';
+import { generatePlate, computePrice, detectModifiers, randomRolls, REGIONS, MODIFIER_LABELS, comboRarity, toCyrillic } from './plate';
+import { PLATE_LETTERS } from './plate';
 import { computeStats, canBuyNode, plateIncomePerHour, BASE_COOLDOWN_MS } from './upgrades';
 import { dailyDayToClaim, dailyStateFor } from './daily';
 import { START_BALANCE, SPIN_COST } from './economy';
@@ -158,10 +159,19 @@ test('legendary and secret are pattern-based', () => {
 
 test('computeStats aggregates purchases', () => {
   const stats = computeStats(['speed_1', 'speed_2', 'luck_1', 'luck_2', 'slot_1', 'multi_x2']);
-  assert.equal(stats.cooldownMs, Math.round(BASE_COOLDOWN_MS * 0.95 * 0.95));
+  assert.equal(stats.cooldownMs, 8500); // 10000 − 750 × 2
   assert.equal(stats.luck, 0.6);
   assert.equal(stats.maxSpins, 2);
   assert.equal(stats.slots, 3);
+});
+
+test('speed upgrades reduce cooldown evenly down to 2.5 s at max', () => {
+  assert.equal(computeStats([]).cooldownMs, 10000);
+  assert.equal(computeStats(['speed_1']).cooldownMs, 9250);
+  assert.equal(computeStats(['speed_1', 'speed_2']).cooldownMs, 8500);
+  assert.equal(computeStats(['speed_1', 'speed_2', 'speed_3', 'speed_4', 'speed_5']).cooldownMs, 6250);
+  const allSpeed = ['speed_1', 'speed_2', 'speed_3', 'speed_4', 'speed_5', 'speed_6', 'speed_7', 'speed_8', 'speed_9', 'speed_10'];
+  assert.equal(computeStats(allSpeed).cooldownMs, 2500);
 });
 
 test('upgrade tree requires previous node', () => {
@@ -178,29 +188,52 @@ test('upgrade tree requires previous node', () => {
 test('economy constants', () => {
   assert.equal(START_BALANCE, 50000);
   assert.equal(SPIN_COST, 2500);
-  assert.equal(plateIncomePerHour(10000), 10000);
+  assert.equal(plateIncomePerHour(10000), 2000);
   assert.equal(Object.keys(MODIFIER_LABELS).length, 6);
 });
 
 test('daily rewards: first claim starts at day 1', () => {
-  assert.equal(dailyDayToClaim(null, '2026-01-10', 0), 1);
-  // skipped days reset the cycle
-  assert.equal(dailyDayToClaim('2026-01-08', '2026-01-10', 5), 1);
+  assert.equal(dailyDayToClaim(null, Date.parse('2026-01-10T12:00:00Z'), 0), 1);
+  // missed the 48h window → cycle resets
+  assert.equal(
+    dailyDayToClaim(Date.parse('2026-01-08T12:00:00Z'), Date.parse('2026-01-10T13:00:00Z'), 5),
+    1,
+  );
 });
 
-test('daily rewards: consecutive day continues the streak', () => {
-  assert.equal(dailyDayToClaim('2026-01-09', '2026-01-10', 3), 4);
-  // day 7 done yesterday → cycle starts over at day 1
-  assert.equal(dailyDayToClaim('2026-01-09', '2026-01-10', 7), 1);
+test('daily rewards: claim 24h+ after the previous one continues the streak', () => {
+  const last = Date.parse('2026-01-09T12:00:00Z');
+  assert.equal(dailyDayToClaim(last, last + 25 * 3_600_000, 3), 4);
+  // day 7 done → cycle starts over at day 1
+  assert.equal(dailyDayToClaim(last, last + 25 * 3_600_000, 7), 1);
 });
 
-test('daily rewards: already claimed today', () => {
-  assert.equal(dailyDayToClaim('2026-01-10', '2026-01-10', 3), null);
+test('daily rewards: still on the 24h cooldown', () => {
+  const last = Date.parse('2026-01-10T12:00:00Z');
+  assert.equal(dailyDayToClaim(last, last + 23 * 3_600_000, 3), null);
 });
 
-test('daily rewards: state resets reported streak on cycle restart', () => {
-  const s = dailyStateFor(Date.parse('2026-01-08T12:00:00Z'), Date.parse('2026-01-10T12:00:00Z'), 5);
-  assert.deepEqual(s, { streak: 0, claimedToday: false, day: 1, reward: 10000 });
-  const t = dailyStateFor(Date.parse('2026-01-10T08:00:00Z'), Date.parse('2026-01-10T12:00:00Z'), 3);
-  assert.deepEqual(t, { streak: 3, claimedToday: true, day: null, reward: null });
+test('daily rewards: state reports the countdown target', () => {
+  const last = Date.parse('2026-01-08T12:00:00Z');
+  const s = dailyStateFor(last, last + 50 * 3_600_000, 5);
+  assert.deepEqual(s, { streak: 0, claimedToday: false, nextClaimAt: null, day: 1, reward: 10000 });
+  const t = dailyStateFor(last, last + 3_600_000, 3);
+  assert.deepEqual(t, {
+    streak: 3,
+    claimedToday: true,
+    nextClaimAt: last + 24 * 3_600_000,
+    day: null,
+    reward: null,
+  });
+});
+
+test('toCyrillic maps plate letters to Cyrillic lookalikes for display', () => {
+  assert.equal(toCyrillic('X090MA'), 'Х090МА');
+  assert.equal(toCyrillic('A123BA'), 'А123ВА');
+  assert.equal(toCyrillic('O000OO'), 'О000ОО');
+  assert.equal(toCyrillic('B888BB'), 'В888ВВ');
+  // digits are untouched
+  assert.equal(toCyrillic('777'), '777');
+  // every allowed plate letter has a Cyrillic lookalike
+  for (const l of PLATE_LETTERS) assert.notEqual(toCyrillic(l), l, `${l} has no Cyrillic mapping`);
 });

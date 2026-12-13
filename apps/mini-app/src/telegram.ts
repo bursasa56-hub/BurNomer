@@ -6,6 +6,7 @@ export interface TelegramWebApp {
   expand(): void;
   ready(): void;
   disableVerticalSwipes?(): void;
+  openInvoice?(url: string, callback?: (status: InvoiceStatus) => void): void;
   BackButton?: {
     isVisible: boolean;
     show(): void;
@@ -18,6 +19,8 @@ export interface TelegramWebApp {
     notificationOccurred(type: 'error' | 'success' | 'warning'): void;
   };
 }
+
+export type InvoiceStatus = 'paid' | 'failed' | 'pending' | 'cancelled' | 'closed';
 
 declare global {
   interface Window {
@@ -41,6 +44,25 @@ export function haptic(type: 'light' | 'medium' | 'heavy' | 'success' | 'error' 
   } else {
     wa.HapticFeedback.impactOccurred(type);
   }
+}
+
+/** Open a Telegram Stars invoice; resolves with the final status.
+ *  Outside Telegram (browser dev) it resolves with 'cancelled'. */
+export function openInvoice(url: string): Promise<InvoiceStatus> {
+  return new Promise((resolve) => {
+    const wa = getWebApp();
+    if (!wa?.openInvoice) {
+      resolve('cancelled');
+      return;
+    }
+    let settled = false;
+    const finish = (status: InvoiceStatus) => {
+      if (settled) return;
+      settled = true;
+      resolve(status);
+    };
+    wa.openInvoice(url, (status) => finish(status));
+  });
 }
 
 /** Show Telegram BackButton wired to cb; returns a cleanup fn */

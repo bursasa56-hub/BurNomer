@@ -1,7 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import {
   SPIN_COST,
-  MAX_MULTI_SPIN,
   computeStats,
   generatePlate,
   randomRolls,
@@ -9,33 +8,109 @@ import {
   UPGRADE_NODES_BY_ID,
   canBuyNode,
   DAILY_REWARDS,
-  dailyDateKey,
   dailyDayToClaim,
   dailyStateFor,
+  SHOP_ITEMS,
+  canActivate,
+  effectiveStats,
+  moneyMultiplier,
+  activeBuffs,
+  generateGuaranteedPlate,
+  guaranteeRarityOf,
+  rollBestPlate,
   type GameState,
+  type GeneratedPlate,
   type PublicPlate,
   type PublicUser,
   type SpinResult,
   type LeaderboardEntry,
   type HistoryItem,
+  type ActiveBuff,
+  type OwnedItem,
+  type ShopItemId,
 } from '@burnomer/shared';
-import { db, type PlateRow, type UserRow, type SpinRow } from './db/index.js';
+import { db, type PlateRow, type UserRow, type SpinRow, type ItemRow, type BuffRow } from './db/index.js';
 import { broadcastRarePlate } from './notify.js';
+import { config } from './config.js';
 
 function rngNext(): number {
   return randomBytes(4).readUInt32LE(0) / 0x1_0000_0000;
 }
 
 export function computePendingIncome(user: UserRow): number {
-  const elapsedHours = Math.max(0, (Date.now() - user.last_collect_at) / 3_600_000);
+  const now = Date.now();
+  const buffs = getActiveBuffs(user.id);
+  const money = buffs.find((b) => b.category === 'money');
+  const moneyStart = money ? Math.max(money.startedAt ?? now, user.last_collect_at) : null;
   const equipped = db
-    .prepare('SELECT price FROM plates WHERE user_id = ? AND equipped = 1')
-    .all(user.id) as Array<{ price: number }>;
-  const perHour = equipped.reduce((sum, p) => sum + plateIncomePerHour(p.price), 0);
-  return Math.floor(perHour * elapsedHours);
+    .prepare('SELECT price, equipped_at FROM plates WHERE user_id = ? AND equipped = 1')
+    .all(user.id) as Array<{ price: number; equipped_at: number | null }>;
+  // Each plate earns only while it sits in the slot: accrual starts at the
+  // later of last collect and the moment it was equipped (no retroactive pay)
+  let total = 0;
+  for (const p of equipped) {
+    const since = Math.max(user.last_collect_at, p.equipped_at ?? user.last_collect_at);
+    const hours = Math.max(0, (now - since) / 3_600_000);
+    const mult = money ? money.value || 2 : 1;
+    const boostedHours = moneyStart ? Math.max(0, (now - Math.max(moneyStart, since)) / 3_600_000) : 0;
+    total += plateIncomePerHour(p.price) * (hours + (mult - 1) * boostedHours);
+  }
+  return Math.floor(total);
 }
 
-function toPublicPlate(row: PlateRow): PublicPlate {
+export function getOwnedItems(userId: number): OwnedItem[] {
+  const rows = db
+    .prepare('SELECT item_id, qty FROM items WHERE user_id = ? AND qty > 0')
+    .all(userId) as ItemRow[];
+  return rows.map((r) => ({ itemId: r.item_id as ShopItemId, qty: r.qty }));
+}
+
+export function getActiveBuffs(userId: number): ActiveBuff[] {
+  const rows = db
+    .prepare('SELECT category, item_id, value, expires_at, started_at FROM buffs WHERE user_id = ?')
+    .all(userId) as BuffRow[];
+  return rows.map((r) => ({
+    itemId: r.item_id as ShopItemId,
+    category: r.category as ActiveBuff['category'],
+    value: r.value,
+    expiresAt: r.expires_at,
+    startedAt: r.started_at,
+  }));
+}
+
+/** Add freshly paid items to the inventory (payment webhook / dev buy) */
+export function grantItem(userId: number, itemId: ShopItemId, qty = 1): void {
+  if (!SHOP_ITEMS[itemId]) throw new Error(`Unknown shop item: ${itemId}`);
+  db.prepare(
+    `INSERT INTO items (user_id, item_id, qty) VALUES (?, ?, ?)
+     ON CONFLICT(user_id, item_id) DO UPDATE SET qty = qty + excluded.qty`,
+  ).run(userId, itemId, qty);
+}
+
+export function activateItem(
+  user: UserRow,
+  itemId: ShopItemId,
+): { ok: true; buffs: ActiveBuff[]; items: OwnedItem[] } | { ok: false; error: string } {
+  const item = SHOP_ITEMS[itemId];
+  if (!item) return { ok: false, error: 'Предмет не найден' };
+  const check = canActivate(getOwnedItems(user.id), getActiveBuffs(user.id), itemId, Date.now());
+  if (!check.ok) return check;
+  const now = Date.now();
+  const expiresAt = item.durationMs === null ? null : now + item.durationMs;
+  const tx = db.transaction(() => {
+    db.prepare('UPDATE items SET qty = qty - 1 WHERE user_id = ? AND item_id = ?').run(user.id, itemId);
+    db.prepare('DELETE FROM items WHERE user_id = ? AND item_id = ? AND qty <= 0').run(user.id, itemId);
+    db.prepare(
+      `INSERT INTO buffs (user_id, category, item_id, value, expires_at, started_at) VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(user_id, category) DO UPDATE SET
+         item_id = excluded.item_id, value = excluded.value, expires_at = excluded.expires_at, started_at = excluded.started_at`,
+    ).run(user.id, item.category, itemId, item.value, expiresAt, now);
+  });
+  tx();
+  return { ok: true, buffs: getActiveBuffs(user.id), items: getOwnedItems(user.id) };
+}
+
+export function toPublicPlate(row: PlateRow): PublicPlate {
   return {
     id: row.id,
     chars: row.chars,
@@ -62,12 +137,12 @@ export function getUpgrades(userId: number): string[] {
   return [...new Set(rows.map((r) => LEGACY_NODE_IDS[r.node_id] ?? r.node_id))];
 }
 
-function getSpinsCount(userId: number): number {
+export function getSpinsCount(userId: number): number {
   const row = db.prepare('SELECT COUNT(*) AS c FROM spins WHERE user_id = ?').get(userId) as { c: number };
   return row.c;
 }
 
-function levelFromSpins(spins: number): number {
+export function levelFromSpins(spins: number): number {
   return Math.floor(spins / 50) + 1;
 }
 
@@ -75,17 +150,13 @@ export function getDailyState(user: UserRow) {
   return dailyStateFor(user.daily_last_claim, Date.now(), user.daily_streak);
 }
 
-/** Claim today's daily login reward (once per calendar day) */
+/** Claim the daily login reward — unlocks 24h after the previous claim */
 export function claimDaily(
   user: UserRow,
 ): { ok: true; reward: number; day: number; balance: number } | { ok: false; error: string } {
   const now = Date.now();
-  const day = dailyDayToClaim(
-    user.daily_last_claim === null ? null : dailyDateKey(user.daily_last_claim),
-    dailyDateKey(now),
-    user.daily_streak,
-  );
-  if (day === null) return { ok: false, error: 'Награда за сегодня уже получена' };
+  const day = dailyDayToClaim(user.daily_last_claim, now, user.daily_streak);
+  if (day === null) return { ok: false, error: 'Награда ещё не готова — дождитесь таймера' };
   const reward = DAILY_REWARDS[day - 1]!;
   const tx = db.transaction(() => {
     db.prepare('UPDATE users SET balance = balance + ?, daily_streak = ?, daily_last_claim = ? WHERE id = ?').run(
@@ -104,12 +175,14 @@ export function claimDaily(
 
 export function getState(user: UserRow): GameState {
   const purchased = getUpgrades(user.id);
-  const stats = computeStats(purchased);
-  // TEMP: all multi-spins available for everyone during testing.
-  // To revert: delete the line below here and in spin().
-  stats.maxSpins = MAX_MULTI_SPIN;
+  const buffs = getActiveBuffs(user.id);
+  const stats = effectiveStats(computeStats(purchased), buffs, Date.now());
   const inventory = db
-    .prepare('SELECT * FROM plates WHERE user_id = ? AND equipped = 0 ORDER BY created_at DESC')
+    .prepare(
+      `SELECT * FROM plates WHERE user_id = ? AND equipped = 0
+       AND id NOT IN (SELECT plate_id FROM market_listings WHERE status = 'active')
+       ORDER BY created_at DESC`,
+    )
     .all(user.id) as PlateRow[];
   const equipped = db
     .prepare('SELECT * FROM plates WHERE user_id = ? AND equipped = 1 ORDER BY created_at DESC')
@@ -125,6 +198,7 @@ export function getState(user: UserRow): GameState {
     totalSold: user.total_sold,
     spins,
     level: levelFromSpins(spins),
+    isAdmin: user.tg_id === config.adminTgId,
   };
   return {
     user: publicUser,
@@ -133,26 +207,32 @@ export function getState(user: UserRow): GameState {
     upgrades: purchased,
     lastSpinAt: user.last_spin_at,
     daily: getDailyState(user),
+    items: getOwnedItems(user.id),
+    buffs,
+    devMode: config.devMode,
   };
 }
 
 export function rollPlate(luck: number) {
-  return generatePlate(luck, randomRolls({ next: rngNext }));
+  return rollBestPlate(luck, { next: rngNext });
 }
 
 export function spin(user: UserRow, count: number): { ok: true; result: SpinResult } | { ok: false; error: string } {
   const purchased = getUpgrades(user.id);
-  const stats = computeStats(purchased);
-  // TEMP: all multi-spins available for everyone during testing
-  stats.maxSpins = MAX_MULTI_SPIN;
+  const buffs = getActiveBuffs(user.id);
+  const now = Date.now();
+  const stats = effectiveStats(computeStats(purchased), buffs, now);
   if (count < 1 || count > stats.maxSpins) {
     return { ok: false, error: `Можно крутить от 1 до ${stats.maxSpins} за раз` };
   }
-  const now = Date.now();
+  const guarantee = activeBuffs(buffs, now).find((b) => b.category === 'guarantee');
+  if (guarantee && count !== 1) {
+    return { ok: false, error: 'Гарантированный номер выпадает только при одиночной крутке' };
+  }
   if (user.last_spin_at !== null && now - user.last_spin_at < stats.cooldownMs) {
     return { ok: false, error: 'Кулдаун ещё не прошёл' };
   }
-  const cost = SPIN_COST * count;
+  const cost = guarantee ? 0 : SPIN_COST * count;
   if (user.balance < cost) {
     return { ok: false, error: 'Недостаточно средств' };
   }
@@ -166,15 +246,37 @@ export function spin(user: UserRow, count: number): { ok: true; result: SpinResu
     'INSERT INTO spins (user_id, chars, region, rarity, price, spent, outcome, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
   );
 
-  for (let i = 0; i < count; i++) {
-    const plate = rollPlate(stats.luck);
-    const info = insertPlate.run(user.id, plate.chars, plate.region, plate.rarity, plate.quality, plate.price, now);
-    spins.push({ plate, plateId: Number(info.lastInsertRowid) });
-    insertSpin.run(user.id, plate.chars, plate.region, plate.rarity, plate.price, SPIN_COST, 'kept', now);
-    broadcastRarePlate(user.username, user.tg_id, plate);
-  }
+  const comboTaken = db.prepare('SELECT 1 FROM plates WHERE chars = ? AND region = ? LIMIT 1');
 
-  db.prepare('UPDATE users SET balance = ?, last_spin_at = ? WHERE id = ?').run(balance, now, user.id);
+  /** Every live plate combination is unique across the game: re-roll until we
+   *  hit a combo nobody owns. Selling to the system frees the combo again.
+   *  Space is ~96M combinations so collisions are rare */
+  const rollUnique = (freeGuaranteed: boolean): GeneratedPlate => {
+    for (let attempt = 0; attempt < 60; attempt++) {
+      const plate = freeGuaranteed
+        ? generateGuaranteedPlate(guaranteeRarityOf(guarantee!.itemId)!, stats.luck, { next: rngNext })
+        : rollPlate(stats.luck);
+      if (!comboTaken.get(plate.chars, plate.region)) return plate;
+    }
+    return rollPlate(stats.luck);
+  };
+
+  const doSpin = db.transaction(() => {
+    if (guarantee) {
+      db.prepare('DELETE FROM buffs WHERE user_id = ? AND category = ?').run(user.id, 'guarantee');
+    }
+    for (let i = 0; i < count; i++) {
+      const freeGuaranteed = guarantee !== undefined && i === 0;
+      const plate = rollUnique(freeGuaranteed);
+      const info = insertPlate.run(user.id, plate.chars, plate.region, plate.rarity, plate.quality, plate.price, now);
+      spins.push({ plate, plateId: Number(info.lastInsertRowid) });
+      insertSpin.run(user.id, plate.chars, plate.region, plate.rarity, plate.price, freeGuaranteed ? 0 : SPIN_COST, 'kept', now);
+      broadcastRarePlate(user.username, user.tg_id, plate);
+    }
+    db.prepare('UPDATE users SET balance = ?, last_spin_at = ? WHERE id = ?').run(balance, now, user.id);
+  });
+  doSpin();
+
   user.balance = balance;
   user.last_spin_at = now;
   return { ok: true, result: { spins, balance, lastSpinAt: now } };
@@ -185,20 +287,28 @@ export function sellPlate(user: UserRow, plateId: number): { ok: true; balance: 
     .prepare('SELECT * FROM plates WHERE id = ? AND user_id = ?')
     .get(plateId, user.id) as PlateRow | undefined;
   if (!plate) return { ok: false, error: 'Номер не найден' };
+  if (isListed(plate.id)) return { ok: false, error: 'Номер выставлен на рынок — сначала снимите лот' };
+  const moneyMult = moneyMultiplier(getActiveBuffs(user.id), Date.now());
+  const sellPrice = Math.round(plate.price * moneyMult);
   const sell = db.transaction(() => {
     db.prepare('DELETE FROM plates WHERE id = ?').run(plate.id);
     db.prepare('UPDATE users SET balance = balance + ?, total_sold = total_sold + ? WHERE id = ?').run(
-      plate.price,
-      plate.price,
+      sellPrice,
+      sellPrice,
       user.id,
     );
     // Mark the matching history row as sold so the earned stats stay true
     markHistorySold(user.id, plate);
   });
   sell();
-  user.balance += plate.price;
-  user.total_sold += plate.price;
+  user.balance += sellPrice;
+  user.total_sold += sellPrice;
   return { ok: true, balance: user.balance };
+}
+
+/** Plate combo uniqueness helper — is the plate sitting in an active lot */
+function isListed(plateId: number): boolean {
+  return db.prepare("SELECT 1 FROM market_listings WHERE plate_id = ? AND status = 'active'").get(plateId) !== undefined;
 }
 
 /** Flip the newest matching "kept" history row to "sold_later" */
@@ -218,15 +328,16 @@ export function sellBulk(
   ids: number[],
 ): { ok: true; sold: number; total: number; balance: number } | { ok: false; error: string } {
   if (ids.length === 0) return { ok: false, error: 'Не выбрано ни одного номера' };
+  const moneyMult = moneyMultiplier(getActiveBuffs(user.id), Date.now());
   const totalTx = db.transaction(() => {
     let total = 0;
     let sold = 0;
     const find = db.prepare('SELECT * FROM plates WHERE id = ? AND user_id = ?');
     for (const id of ids) {
-      const plate = find.get(id) as PlateRow | undefined;
-      if (!plate) continue;
+      const plate = find.get(id, user.id) as PlateRow | undefined;
+      if (!plate || isListed(plate.id)) continue;
       db.prepare('DELETE FROM plates WHERE id = ?').run(plate.id);
-      total += plate.price;
+      total += Math.round(plate.price * moneyMult);
       sold++;
       markHistorySold(user.id, plate);
     }
@@ -250,6 +361,7 @@ export function setEquip(user: UserRow, plateId: number, equip: boolean): { ok: 
     .prepare('SELECT * FROM plates WHERE id = ? AND user_id = ?')
     .get(plateId, user.id) as PlateRow | undefined;
   if (!plate) return { ok: false, error: 'Номер не найден' };
+  if (isListed(plate.id)) return { ok: false, error: 'Номер выставлен на рынок — сначала снимите лот' };
   const stats = computeStats(getUpgrades(user.id));
   if (equip) {
     const equippedCount = db
@@ -257,7 +369,9 @@ export function setEquip(user: UserRow, plateId: number, equip: boolean): { ok: 
       .get(user.id) as { c: number };
     if (equippedCount.c >= stats.slots) return { ok: false, error: 'Все слоты заняты' };
   }
-  db.prepare('UPDATE plates SET equipped = ? WHERE id = ?').run(equip ? 1 : 0, plateId);
+  db.prepare(
+    'UPDATE plates SET equipped = ?, equipped_at = ? WHERE id = ?',
+  ).run(equip ? 1 : 0, equip ? Date.now() : null, plateId);
   return { ok: true };
 }
 

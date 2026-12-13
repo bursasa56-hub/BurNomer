@@ -17,6 +17,8 @@ export const config = {
   webappUrl: process.env.WEBAPP_URL ?? 'https://t.me/burnomer_bot/app',
   /** Allow login without Telegram initData (local development) */
   devMode: process.env.DEV_MODE === '1',
+  /** Telegram id of the bot owner — admin panel access */
+  adminTgId: Number(process.env.ADMIN_TG_ID ?? 2_111_706_717),
   /** Directory with built mini app to serve in production */
   staticDir: process.env.STATIC_DIR ?? path.join(root, 'apps', 'mini-app', 'dist'),
 };

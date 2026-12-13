@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { PLATE_LETTERS, RARITIES, type Rarity } from '@burnomer/shared';
+import { PLATE_LETTERS, RARITIES, toCyrillic, type Rarity } from '@burnomer/shared';
 import { haptic } from '../telegram';
 
 const DIGITS = '0123456789';
@@ -93,9 +93,11 @@ const CELL_KINDS: Array<'letter' | 'digit'> = ['letter', 'digit', 'digit', 'digi
  * sequentially; identical pairs trigger the zoom-in effect.
  */
 export function PlateView({ chars, region, rarity, reel, reelDuration = 2600, reelDelay = 0, onReelDone, quality, small }: PlateViewProps) {
-  const hasReel = reel != null;
-  const reelChars = reel?.chars;
-  const reelRegion = reel?.region;
+  // A reel is only valid when it carries full plate data; an empty/partial
+  // reel (interrupted animation, stale state) falls back to the static plate
+  const hasReel = !!(reel && reel.chars && reel.chars.length === 6 && reel.region);
+  const reelChars = hasReel ? reel!.chars : undefined;
+  const reelRegion = hasReel ? reel!.region : undefined;
 
   const [display, setDisplay] = useState<string[]>(() => (reelChars ?? chars).split(''));
   const [displayRegion, setDisplayRegion] = useState<string>(reelRegion ?? region);
@@ -143,7 +145,7 @@ export function PlateView({ chars, region, rarity, reel, reelDuration = 2600, re
   // Show the static plate whenever there is no active reel
   useEffect(() => {
     if (!hasReel) {
-      setDisplay(chars.split(''));
+      setDisplay((chars || '').split(''));
       setDisplayRegion(region);
       setCellSpinning(CELL_KINDS.map(() => false));
       setRegionSpinning(false);
@@ -243,15 +245,15 @@ export function PlateView({ chars, region, rarity, reel, reelDuration = 2600, re
         style={{ ...style, '--fit-scale': fit.scale } as React.CSSProperties}
       >
         <div className="plate-main">
-          {display.map((c, i) => (
+          {(display.length === CELL_KINDS.length ? display : (chars || '').split('')).map((c, i) => (
             <span key={i} className={`plate-cell ${cellSpinning[i] ? 'is-spinning' : ''}`}>
-              {c}
+              {toCyrillic(c)}
             </span>
           ))}
         </div>
         <div className="plate-region">
           <span className={`plate-region-num ${regionSpinning ? 'is-spinning' : ''}`}>
-            {displayRegion}
+            {displayRegion || region}
           </span>
           <span className="plate-region-rus">RUS</span>
           <span className="plate-flag" aria-hidden>

@@ -1,11 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { RARITIES, SPIN_COST, formatMoney, type GeneratedPlate, type Rarity } from '@burnomer/shared';
+import {
+  RARITIES,
+  SPIN_COST,
+  activeBuffs,
+  formatMoney,
+  guaranteeRarityOf,
+  moneyMultiplier,
+  type GeneratedPlate,
+  type Rarity,
+} from '@burnomer/shared';
 import { api } from '../api';
 import { useStore } from '../state';
 import { PlateCard } from '../components/PlateCard';
 import { Confetti, Flash } from '../components/Confetti';
 import { IconSlot, IconLock, IconGift, IconArrowRight } from '../components/Icons';
 import { haptic } from '../telegram';
+import { BuffChip } from './ShopScreen';
 
 interface ResultCard {
   key: number;
@@ -23,8 +33,11 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
   const [multi, setMulti] = useState(1);
   const [now, setNow] = useState(Date.now());
   const [burst, setBurst] = useState(0);
-  const [flash, setFlash] = useState<{ n: number; kind: 'epic' | 'legendary' } | null>(null);
+  const [flash, setFlash] = useState<{ n: number; kind: 'epic' | 'mythic' | 'legendary' | 'secret' } | null>(null);
   const [localCooldownEnd, setLocalCooldownEnd] = useState<number | null>(null);
+  /** Reel duration frozen at spin start — a buff expiring mid-spin must not
+   *  restart / shorten the running reel animation */
+  const [spinReelMs, setSpinReelMs] = useState<number | null>(null);
   const keyRef = useRef(0);
   const spinInFlight = useRef(false);
   /** True only after a successful spin whose reels are still spinning —
@@ -34,9 +47,19 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
   const user = state?.user;
   const stats = user?.stats;
 
+  // Paid buffs currently running (timed + unburned guarantees)
+  const runningBuffs = state ? activeBuffs(state.buffs, now) : [];
+  const guarantee = runningBuffs.find((b) => b.category === 'guarantee');
+  const moneyMult = state ? moneyMultiplier(state.buffs, now) : 1;
+
   useEffect(() => {
     if (multi > (stats?.maxSpins ?? 1)) setMulti(1);
   }, [stats?.maxSpins, multi]);
+
+  // A guarantee only works on a single spin — force ×1 and lock the rest
+  useEffect(() => {
+    if (guarantee && multi !== 1) setMulti(1);
+  }, [guarantee, multi]);
 
   // Cooldown ticker
   useEffect(() => {
@@ -46,13 +69,21 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
 
   const cooldownEnd = localCooldownEnd ?? (state?.lastSpinAt ?? 0) + (stats?.cooldownMs ?? 0);
   const cooldownRemaining = Math.max(0, cooldownEnd - now);
-  const canSpin = !!stats && !spinning && cooldownRemaining === 0 && (user?.balance ?? 0) >= SPIN_COST * multi;
+  const freeSpin = !!guarantee && multi === 1;
+  const canSpin =
+    !!stats &&
+    !spinning &&
+    cooldownRemaining === 0 &&
+    (!guarantee || multi === 1) &&
+    (freeSpin || (user?.balance ?? 0) >= SPIN_COST * multi);
 
   const doSpin = useCallback(
     async (count: number) => {
       if (spinInFlight.current || !stats) return;
       spinInFlight.current = true;
       setSpinning(true);
+      const reelMs = stats.cooldownMs ?? 10000;
+      setSpinReelMs(reelMs);
       try {
         const result = await api.spin(count);
         haptic('medium');
@@ -67,11 +98,12 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
         revealPendingRef.current = true;
         // Local cooldown (immune to server clock skew): next spin is allowed
         // exactly when the reel animation ends
-        setLocalCooldownEnd(Date.now() + (stats.cooldownMs ?? 10000));
+        setLocalCooldownEnd(Date.now() + reelMs);
         // Update balance + lastSpinAt locally, then re-sync in background
         await refresh();
       } catch (e) {
         revealPendingRef.current = false;
+        setSpinReelMs(null);
         setError(e instanceof Error ? e.message : 'Ошибка прокрутки');
         setSpinning(false);
         spinInFlight.current = false;
@@ -95,9 +127,20 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
     if (
       best.plate.rarity === 'legendary' ||
       best.plate.rarity === 'epic' ||
+      best.plate.rarity === 'mythic' ||
       best.plate.rarity === 'secret'
     ) {
-      setFlash({ n: keyRef.current, kind: best.plate.rarity === 'epic' ? 'epic' : 'legendary' });
+      setFlash({
+        n: keyRef.current,
+        kind:
+          best.plate.rarity === 'epic'
+            ? 'epic'
+            : best.plate.rarity === 'mythic'
+              ? 'mythic'
+              : best.plate.rarity === 'secret'
+                ? 'secret'
+                : 'legendary',
+      });
       haptic('success');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -105,6 +148,7 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
 
   const onReelDone = useCallback(() => {
     setSpinning(false);
+    setSpinReelMs(null);
     spinInFlight.current = false;
   }, []);
 
@@ -114,10 +158,11 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
     if (!spinning) return;
     const t = setTimeout(() => {
       setSpinning(false);
+      setSpinReelMs(null);
       spinInFlight.current = false;
-    }, (stats?.cooldownMs ?? 10000) + 6000);
+    }, (spinReelMs ?? stats?.cooldownMs ?? 10000) + 6000);
     return () => clearTimeout(t);
-  }, [spinning, stats?.cooldownMs]);
+  }, [spinning, spinReelMs, stats?.cooldownMs]);
 
   const sell = async (card: ResultCard) => {
     if (card.plateId === null) return;
@@ -142,7 +187,7 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
   }, null);
 
   const sellableIds = results.filter((r) => !r.sold && r.plateId !== null).map((r) => r.plateId!);
-  const sellAllTotal = results.filter((r) => !r.sold).reduce((s, r) => s + r.plate.price, 0);
+  const sellAllTotal = results.filter((r) => !r.sold).reduce((s, r) => s + r.plate.price, 0) * moneyMult;
 
   const sellAll = async () => {
     if (sellableIds.length === 0) return;
@@ -160,12 +205,16 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
       setSellingAll(false);
     }
   };
-  const megaBurst =
-    bestRarity === 'legendary' || bestRarity === 'epic' || bestRarity === 'secret' ? 'mega' : 'normal';
+  const burstIntensity =
+    bestRarity === 'secret'
+      ? 'ultra'
+      : bestRarity === 'legendary' || bestRarity === 'epic' || bestRarity === 'mythic'
+        ? 'mega'
+        : 'normal';
 
   return (
     <div className="screen generator-screen">
-      <Confetti burst={burst} intensity={megaBurst} />
+      <Confetti burst={burst} intensity={burstIntensity} />
       {flash && <Flash trigger={flash.n} kind={flash.kind} />}
 
       {state?.daily && !state.daily.claimedToday && state.daily.reward !== null && (
@@ -183,6 +232,14 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
         </button>
       )}
 
+      {runningBuffs.length > 0 && (
+        <div className="buff-chips">
+          {runningBuffs.map((b) => (
+            <BuffChip key={b.category} itemId={b.itemId} expiresAt={b.expiresAt} now={now} />
+          ))}
+        </div>
+      )}
+
       <div className="generator-stage">
         <div className="stage-head">
           <span className="stage-title">ГЕНЕРАТОР НОМЕРОВ</span>
@@ -194,9 +251,10 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
               <PlateCard
                 key={card.key}
                 plate={card.plate}
+                sellPrice={moneyMult > 1 ? Math.round(card.plate.price * moneyMult) : undefined}
                 reel={spinning ? { chars: card.plate.chars, region: card.plate.region } : null}
                 revealed={!spinning}
-                reelDuration={stats?.cooldownMs ?? 10000}
+                reelDuration={spinReelMs ?? stats?.cooldownMs ?? 10000}
                 reelDelay={i * 150}
                 onReelDone={i === results.length - 1 ? onReelDone : undefined}
                 onSell={card.sold ? undefined : () => void sell(card)}
@@ -224,10 +282,10 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
               key={n}
               className={`multi-btn ${multi === n ? 'active' : ''}`}
               onClick={() => setMulti(n)}
-              disabled={spinning}
+              disabled={spinning || (!!guarantee && n !== 1)}
             >
               <span>×{n}</span>
-              <small>{formatMoney(SPIN_COST * n)}</small>
+              <small>{guarantee && n !== 1 ? 'гарант' : formatMoney(SPIN_COST * n)}</small>
             </button>
           ))}
           {Array.from({ length: 4 - (stats?.maxSpins ?? 1) }, (_, i) => (
@@ -239,7 +297,7 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
         </div>
         <div className="spin-row">
           <button
-            className={`btn btn-primary btn-spin ${spinning ? 'is-loading' : ''}`}
+            className={`btn btn-primary btn-spin ${spinning ? 'is-loading' : ''} ${freeSpin ? 'btn-spin-free' : ''}`}
             disabled={!canSpin}
             onClick={() => void doSpin(multi)}
           >
@@ -247,7 +305,9 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
               ? 'КРУТИМ…'
               : cooldownRemaining > 0
                 ? `ОЖИДАНИЕ ${(cooldownRemaining / 1000).toFixed(1)} С`
-                : `КРУТИТЬ${multi > 1 ? ` ×${multi}` : ''} · ${formatMoney(SPIN_COST * multi)}`}
+                : freeSpin
+                  ? `КРУТИТЬ · БЕСПЛАТНО · ${guaranteeRarityOf(guarantee!.itemId) === 'epic' ? 'ЭПИК' : 'МИФИК'}`
+                  : `КРУТИТЬ${multi > 1 ? ` ×${multi}` : ''} · ${formatMoney(SPIN_COST * multi)}`}
           </button>
         </div>
         {results.length > 1 && !spinning && sellableIds.length > 0 && (
@@ -257,6 +317,7 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
             onClick={() => void sellAll()}
           >
             ПРОДАТЬ ВСЕ ({sellableIds.length}) · {formatMoney(sellAllTotal)}
+            {moneyMult > 1 && <span className="mult-badge">×2</span>}
           </button>
         )}
       </div>

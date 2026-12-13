@@ -6,14 +6,9 @@ import { Confetti } from '../components/Confetti';
 import { IconCheck } from '../components/Icons';
 import { haptic } from '../telegram';
 
-function nextUtcMidnight(nowMs: number): number {
-  const d = new Date(nowMs);
-  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1);
-}
-
-/** Countdown to the next UTC midnight — when the server rolls the day over */
-function timeToNextUtcDay(nowMs: number): string {
-  const remain = Math.max(0, nextUtcMidnight(nowMs) - nowMs);
+/** Countdown to a future timestamp — HH:MM:SS */
+function countdownTo(targetMs: number, nowMs: number): string {
+  const remain = Math.max(0, targetMs - nowMs);
   const hh = Math.floor(remain / 3_600_000);
   const mm = Math.floor((remain % 3_600_000) / 60_000);
   const ss = Math.floor((remain % 60_000) / 1000);
@@ -34,18 +29,19 @@ export function RewardsScreen() {
   }, []);
 
   const claimedToday = state?.daily.claimedToday ?? false;
+  const nextClaimAt = state?.daily.nextClaimAt ?? null;
 
-  // Auto-refresh right after the UTC day rolls over so the claim unlocks
+  // Auto-refresh when the 24h timer runs out so the claim unlocks
   useEffect(() => {
-    if (!claimedToday) return;
-    const delay = Math.max(1000, nextUtcMidnight(Date.now()) - Date.now()) + 1000;
+    if (!claimedToday || nextClaimAt === null) return;
+    const delay = Math.max(1000, nextClaimAt - Date.now()) + 1000;
     const t = setTimeout(() => void refresh(), delay);
     return () => clearTimeout(t);
-  }, [claimedToday, refresh]);
+  }, [claimedToday, nextClaimAt, refresh]);
 
   if (!state) return null;
   const daily = state.daily;
-  const timer = timeToNextUtcDay(nowMs);
+  const timer = nextClaimAt !== null ? countdownTo(nextClaimAt, nowMs) : '00:00:00';
 
   // Reward for tomorrow: next day of the cycle after the claimed one
   const nextAfterClaim = daily.streak >= DAILY_CYCLE ? DAILY_REWARDS[0]! : DAILY_REWARDS[daily.streak]!;

@@ -1,0 +1,141 @@
+import { randomBytes } from 'node:crypto';
+import {
+  SHOP_ITEMS,
+  formatMoney,
+  type AdminPromoCreateInput,
+  type AdminStats,
+  type PromoCodeInfo,
+  type PromoKind,
+  type ShopItemId,
+} from '@burnomer/shared';
+import { db, type PromoRow, type UserRow } from './db/index.js';
+import { grantItem } from './game.js';
+
+/** No visually confusing chars (0/O, 1/I) in generated codes */
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+function generateCode(): string {
+  const bytes = randomBytes(8);
+  let code = '';
+  for (let i = 0; i < 8; i++) code += CODE_ALPHABET[bytes[i]! % CODE_ALPHABET.length];
+  return code;
+}
+
+function normalizeCode(raw: string): string {
+  return raw.trim().toUpperCase();
+}
+
+function promoToInfo(row: PromoRow, uses: number): PromoCodeInfo {
+  return {
+    id: row.id,
+    code: row.code,
+    kind: row.kind as PromoKind,
+    itemId: (row.item_id as PromoCodeInfo['itemId']) ?? null,
+    amount: row.amount,
+    maxUses: row.max_uses,
+    uses,
+    createdAt: row.created_at,
+  };
+}
+
+export function createPromo(
+  adminId: number,
+  input: AdminPromoCreateInput,
+): { ok: true; promo: PromoCodeInfo } | { ok: false; error: string } {
+  const kind = input.kind;
+  if (kind !== 'money' && kind !== 'item') return { ok: false, error: 'Неверный тип промокода' };
+
+  let amount = Math.round(Number(input.amount ?? 1));
+  let itemId: string | null = null;
+  if (kind === 'money') {
+    if (!Number.isFinite(amount) || amount < 1 || amount > 1_000_000_000) {
+      return { ok: false, error: 'Сумма от 1 ₽' };
+    }
+  } else {
+    itemId = input.itemId ?? null;
+    if (!itemId || !SHOP_ITEMS[itemId as ShopItemId]) return { ok: false, error: 'Предмет не найден' };
+    if (!Number.isFinite(amount) || amount < 1) amount = 1;
+    amount = Math.min(amount, 100);
+  }
+
+  const maxUses = Math.min(Math.max(1, Math.round(Number(input.maxUses ?? 1))), 10_000);
+  const code = input.code ? normalizeCode(input.code) : generateCode();
+  if (!/^[A-Z0-9]{3,24}$/.test(code)) {
+    return { ok: false, error: 'Код: 3–24 символа, только латиница и цифры' };
+  }
+  const exists = db.prepare('SELECT 1 FROM promo_codes WHERE code = ?').get(code);
+  if (exists) return { ok: false, error: 'Такой промокод уже существует' };
+
+  const info = db
+    .prepare(
+      'INSERT INTO promo_codes (code, kind, item_id, amount, max_uses, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    )
+    .run(code, kind, itemId, amount, maxUses, adminId, Date.now());
+  const row = db.prepare('SELECT * FROM promo_codes WHERE id = ?').get(info.lastInsertRowid) as PromoRow;
+  return { ok: true, promo: promoToInfo(row, 0) };
+}
+
+export function listPromos(): PromoCodeInfo[] {
+  const rows = db
+    .prepare(
+      `SELECT p.*, (SELECT COUNT(*) FROM promo_redeems r WHERE r.code_id = p.id) AS uses
+       FROM promo_codes p ORDER BY p.created_at DESC, p.id DESC LIMIT 200`,
+    )
+    .all() as Array<PromoRow & { uses: number }>;
+  return rows.map((r) => promoToInfo(r, r.uses));
+}
+
+export function redeemPromo(
+  user: UserRow,
+  rawCode: string,
+): { ok: true; message: string; balance: number } | { ok: false; error: string } {
+  const code = normalizeCode(rawCode);
+  if (!code) return { ok: false, error: 'Введите промокод' };
+  const promo = db.prepare('SELECT * FROM promo_codes WHERE code = ?').get(code) as PromoRow | undefined;
+  if (!promo) return { ok: false, error: 'Промокод не найден' };
+  const now = Date.now();
+
+  const tx = db.transaction((): { ok: true; message: string } | { ok: false; error: string } => {
+    const used = (db.prepare('SELECT COUNT(*) AS c FROM promo_redeems WHERE code_id = ?').get(promo.id) as { c: number }).c;
+    if (used >= promo.max_uses) return { ok: false, error: 'Лимит активаций промокода исчерпан' };
+    const mine = db.prepare('SELECT 1 FROM promo_redeems WHERE code_id = ? AND user_id = ?').get(promo.id, user.id);
+    if (mine) return { ok: false, error: 'Вы уже активировали этот промокод' };
+    db.prepare('INSERT INTO promo_redeems (code_id, user_id, redeemed_at) VALUES (?, ?, ?)').run(
+      promo.id,
+      user.id,
+      now,
+    );
+    let message: string;
+    if (promo.kind === 'money') {
+      db.prepare('UPDATE users SET balance = balance + ? WHERE id = ?').run(promo.amount, user.id);
+      message = `Промокод активирован: +${formatMoney(promo.amount)}`;
+    } else {
+      const item = SHOP_ITEMS[promo.item_id as keyof typeof SHOP_ITEMS];
+      if (!item) return { ok: false, error: 'Предмет промокода больше не существует' };
+      grantItem(user.id, item.id, promo.amount);
+      message = `Промокод активирован: «${item.name}»${promo.amount > 1 ? ` ×${promo.amount}` : ''} — активируйте в инвентаре магазина`;
+    }
+    return { ok: true, message };
+  });
+  const res = tx();
+  if (!res.ok) return res;
+  const fresh = db.prepare('SELECT balance FROM users WHERE id = ?').get(user.id) as { balance: number };
+  user.balance = fresh.balance;
+  return { ok: true, message: res.message, balance: fresh.balance };
+}
+
+export function adminStats(): AdminStats {
+  const dayAgo = Date.now() - 24 * 3_600_000;
+  const count = (sql: string, ...params: unknown[]): number =>
+    (db.prepare(sql).get(...params) as { c: number }).c;
+  return {
+    users: count('SELECT COUNT(*) AS c FROM users'),
+    newUsers24h: count('SELECT COUNT(*) AS c FROM users WHERE created_at > ?', dayAgo),
+    spins: count('SELECT COUNT(*) AS c FROM spins'),
+    spins24h: count('SELECT COUNT(*) AS c FROM spins WHERE created_at > ?', dayAgo),
+    plates: count('SELECT COUNT(*) AS c FROM plates'),
+    activeListings: count("SELECT COUNT(*) AS c FROM market_listings WHERE status = 'active'"),
+    marketSales: count("SELECT COUNT(*) AS c FROM market_listings WHERE status = 'sold'"),
+    totalSold: (db.prepare('SELECT COALESCE(SUM(total_sold), 0) AS c FROM users').get() as { c: number }).c,
+  };
+}

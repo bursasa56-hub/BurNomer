@@ -15,24 +15,44 @@ export interface TelegramUser {
  */
 export function validateInitData(initData: string): TelegramUser | null {
   if (!config.botToken) return null;
-  const params = new URLSearchParams(initData);
-  const hash = params.get('hash');
+  const rawItems = initData.split('&').filter((item) => item.includes('='));
+  const getRaw = (key: string): string | null => {
+    for (const item of rawItems) {
+      const idx = item.indexOf('=');
+      if (idx > 0 && item.slice(0, idx) === key) return item.slice(idx + 1);
+    }
+    return null;
+  };
+  const hash = getRaw('hash');
   if (!hash) return null;
-  params.delete('hash');
-  params.delete('signature');
-  const dataCheckString = [...params.entries()]
+
+  const secretKey = crypto.createHmac('sha256', 'WebAppData').update(config.botToken).digest();
+  // Telegram signs the data-check-string built from RAW (still percent-encoded)
+  // values; some tools sign the decoded form. Only `hash` is excluded from the
+  // chain per Telegram docs — `signature` (if present) must stay included.
+  const rawCheckString = rawItems
+    .filter((item) => item.slice(0, item.indexOf('=')) !== 'hash')
+    .sort()
+    .join('\n');
+  const decoded = new URLSearchParams(initData);
+  const decodedCheckString = [...decoded.entries()]
+    .filter(([k]) => k !== 'hash')
     .map(([k, v]) => `${k}=${v}`)
     .sort()
     .join('\n');
+  const computedRaw = crypto.createHmac('sha256', secretKey).update(rawCheckString).digest('hex');
+  const computedDecoded = crypto.createHmac('sha256', secretKey).update(decodedCheckString).digest('hex');
+  if (computedRaw !== hash && computedDecoded !== hash) {
+    console.error(
+      `[auth] initData hash mismatch: got=${hash.slice(0, 16)} raw=${computedRaw.slice(0, 16)} decoded=${computedDecoded.slice(0, 16)} fields=${rawItems.map((i) => i.slice(0, i.indexOf('='))).join(',')}`,
+    );
+    return null;
+  }
 
-  const secretKey = crypto.createHmac('sha256', 'WebAppData').update(config.botToken).digest();
-  const computed = crypto.createHmac('sha256', secretKey).update(dataCheckString).digest('hex');
-  if (computed !== hash) return null;
-
-  const authDate = Number(params.get('auth_date') ?? 0);
+  const authDate = Number(decoded.get('auth_date') ?? 0);
   if (authDate > 0 && Date.now() / 1000 - authDate > 24 * 3600) return null;
 
-  const userJson = params.get('user');
+  const userJson = decoded.get('user');
   if (!userJson) return null;
   try {
     const user = JSON.parse(userJson) as TelegramUser;

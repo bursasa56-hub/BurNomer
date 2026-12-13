@@ -20,6 +20,8 @@ interface PlateCardProps {
   selling?: boolean;
   /** Player sold it manually */
   sold?: boolean;
+  /** Actual payout with an active ×2 money buff — shows «×2» on the sell button */
+  sellPrice?: number;
 }
 
 export function PlateCard({
@@ -32,6 +34,7 @@ export function PlateCard({
   onSell,
   selling,
   sold,
+  sellPrice,
 }: PlateCardProps) {
   const rarity = plate.rarity as Rarity;
   const meta = RARITIES[rarity] ?? RARITIES.common;
@@ -90,26 +93,11 @@ export function PlateCard({
         </div>
       )}
 
-      {showMeta && plate.modifiersDetail.some((m) => m.id !== 'quality') && (
-        <div className="mod-chips">
-          {plate.modifiersDetail
-            .filter((m) => m.id !== 'quality')
-            .map((m) => {
-              const positive = m.mult >= 1;
-              return (
-                <div className="info-chip" key={m.id}>
-                  <span className="info-chip-label">{m.label}</span>
-                  <span className={`info-chip-value ${positive ? 'mod-up' : 'mod-down'}`}>
-                    ×{Number(m.mult.toFixed(2))}
-                  </span>
-                </div>
-              );
-            })}
-        </div>
-      )}
-
       {sold ? (
-        <div className="autosold-note">Продано · +{formatMoney(plate.price)}</div>
+        <div className="autosold-note">
+          Продано · +{formatMoney(sellPrice ?? plate.price)}
+          {sellPrice !== undefined && sellPrice !== plate.price && <span className="mult-badge">×2</span>}
+        </div>
       ) : showMeta ? (
         <div className="card-actions">
           <button
@@ -117,7 +105,8 @@ export function PlateCard({
             onClick={onSell}
             disabled={selling || !onSell}
           >
-            ПРОДАТЬ
+            ПРОДАТЬ{sellPrice !== undefined && sellPrice !== plate.price ? ` · ${formatMoney(sellPrice)}` : ''}
+            {sellPrice !== undefined && sellPrice !== plate.price && <span className="mult-badge">×2</span>}
           </button>
         </div>
       ) : (

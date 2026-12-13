@@ -1,5 +1,19 @@
 import { getInitData } from './telegram';
-import type { GameState, HistoryItem, LeaderboardEntry, SpinResult } from '@burnomer/shared';
+import type {
+  ActiveBuff,
+  AdminPromoCreateInput,
+  AdminStats,
+  GameState,
+  HistoryItem,
+  LeaderboardEntry,
+  MarketFilters,
+  MarketListing,
+  OwnedItem,
+  PromoCodeInfo,
+  PromoRedeemResult,
+  PublicPlayerProfile,
+  SpinResult,
+} from '@burnomer/shared';
 
 const TOKEN_KEY = 'burnomer_token';
 
@@ -64,4 +78,28 @@ export const api = {
   history: () => request<{ items: HistoryItem[] }>('/api/history'),
   claimDaily: () =>
     request<{ reward: number; day: number; balance: number }>('/api/daily', 'POST'),
+  shopInvoice: (itemId: string) => request<{ url: string }>('/api/shop/invoice', 'POST', { itemId }),
+  devBuy: (itemId: string) => request<{ items: OwnedItem[] }>('/api/shop/dev-buy', 'POST', { itemId }),
+  activateItem: (itemId: string) =>
+    request<{ buffs: ActiveBuff[]; items: OwnedItem[] }>(`/api/items/${itemId}/activate`, 'POST'),
+  market: (filters: MarketFilters) => {
+    const q = new URLSearchParams();
+    if (filters.rarities?.length) q.set('rarity', filters.rarities.join(','));
+    if (filters.priceMin != null) q.set('priceMin', String(filters.priceMin));
+    if (filters.priceMax != null) q.set('priceMax', String(filters.priceMax));
+    if (filters.sort) q.set('sort', filters.sort);
+    return request<{ items: MarketListing[] }>(`/api/market${q.size ? `?${q}` : ''}`);
+  },
+  marketList: (plateId: number, price: number) =>
+    request<{ ok: boolean }>('/api/market/list', 'POST', { plateId, price }),
+  marketCancel: (listingId: number) => request<{ ok: boolean }>(`/api/market/${listingId}/cancel`, 'POST'),
+  marketBuy: (listingId: number) =>
+    request<{ ok: boolean; balance: number }>(`/api/market/${listingId}/buy`, 'POST'),
+  playerProfile: (userId: number) => request<PublicPlayerProfile>(`/api/players/${userId}`),
+  redeemPromo: (code: string) =>
+    request<PromoRedeemResult>('/api/promo/redeem', 'POST', { code }),
+  adminStats: () => request<AdminStats>('/api/admin/stats'),
+  adminPromos: () => request<{ promos: PromoCodeInfo[] }>('/api/admin/promos'),
+  adminCreatePromo: (input: AdminPromoCreateInput) =>
+    request<PromoCodeInfo>('/api/admin/promos', 'POST', input),
 };

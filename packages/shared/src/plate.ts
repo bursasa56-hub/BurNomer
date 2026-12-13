@@ -3,6 +3,28 @@ import { RARITIES, type Rarity } from './rarity';
 /** Letters allowed on Russian plates (A B E K M H O P C T Y X) */
 export const PLATE_LETTERS = ['A', 'B', 'E', 'K', 'M', 'H', 'O', 'P', 'C', 'T', 'Y', 'X'] as const;
 
+/** Cyrillic lookalikes of the allowed letters — for display only.
+ *  Data (DB, rarity logic) always stores Latin chars */
+const CYRILLIC_LOOKALIKE: Record<string, string> = {
+  A: 'А',
+  B: 'В',
+  E: 'Е',
+  K: 'К',
+  M: 'М',
+  H: 'Н',
+  O: 'О',
+  P: 'Р',
+  C: 'С',
+  T: 'Т',
+  Y: 'У',
+  X: 'Х',
+};
+
+/** Latin plate chars → Cyrillic lookalikes (digits unchanged) */
+export function toCyrillic(chars: string): string {
+  return [...chars].map((ch) => CYRILLIC_LOOKALIKE[ch] ?? ch).join('');
+}
+
 export interface RegionInfo {
   code: string;
   mult: number;
