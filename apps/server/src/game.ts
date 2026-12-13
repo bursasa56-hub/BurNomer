@@ -36,18 +36,124 @@ import { db, type PlateRow, type UserRow, type SpinRow, type ItemRow, type BuffR
 import { broadcastRarePlate } from './notify.js';
 import { config } from './config.js';
 
+/** Which tables game functions operate on. Main mode uses the live tables;
+ *  season mode passes a store bound to the season_* tables (Task 4) */
+export interface GameStore {
+  /** table names for child tables */
+  t: { plate: string; spin: string; upgrade: string; item: string; buff: string };
+  /** extra WHERE fragment appended after `user_id = ?` + its params */
+  scope: string;
+  scopeParams: unknown[];
+  /** market features exist only in the main mode */
+  market: boolean;
+  /** user-state balance mutation (users / season_users) */
+  updateUser(
+    userId: number,
+    patch: {
+      balance?: number;
+      balanceDelta?: number;
+      totalSoldDelta?: number;
+      lastSpinAt?: number | null;
+      lastCollectAt?: number;
+    },
+  ): void;
+  insertPlate(
+    userId: number,
+    plate: { chars: string; region: string; rarity: string; quality: number; price: number },
+    equipped: 0 | 1,
+    equippedAt: number | null,
+    now: number,
+  ): number; // returns lastInsertRowid
+  insertSpin(
+    userId: number,
+    row: { chars: string; region: string; rarity: string; price: number; spent: number; outcome: string },
+    now: number,
+  ): void;
+  insertUpgrade(userId: number, nodeId: string): void;
+  insertItem(userId: number, itemId: string, qty: number): void;
+  upsertBuff(
+    userId: number,
+    row: { category: string; itemId: string; value: number; expiresAt: number | null; startedAt: number },
+  ): void;
+  deleteBuff(userId: number, category: string): void;
+  markHistorySold(
+    userId: number,
+    plate: { chars: string; region: string; price: number },
+  ): void;
+}
+
+export const MAIN_STORE: GameStore = {
+  t: { plate: 'plates', spin: 'spins', upgrade: 'upgrades', item: 'items', buff: 'buffs' },
+  scope: '',
+  scopeParams: [],
+  market: true,
+  updateUser(userId, p) {
+    const sets: string[] = [];
+    const vals: unknown[] = [];
+    if (p.balance !== undefined) { sets.push('balance = ?'); vals.push(p.balance); }
+    if (p.balanceDelta !== undefined) { sets.push('balance = balance + ?'); vals.push(p.balanceDelta); }
+    if (p.totalSoldDelta !== undefined) { sets.push('total_sold = total_sold + ?'); vals.push(p.totalSoldDelta); }
+    if (p.lastSpinAt !== undefined) { sets.push('last_spin_at = ?'); vals.push(p.lastSpinAt); }
+    if (p.lastCollectAt !== undefined) { sets.push('last_collect_at = ?'); vals.push(p.lastCollectAt); }
+    if (sets.length === 0) return;
+    db.prepare(`UPDATE users SET ${sets.join(', ')} WHERE id = ?`).run(...vals, userId);
+  },
+  insertPlate(userId, plate, equipped, equippedAt, now) {
+    const info = db
+      .prepare(
+        'INSERT INTO plates (user_id, chars, region, rarity, quality, price, equipped, equipped_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      )
+      .run(userId, plate.chars, plate.region, plate.rarity, plate.quality, plate.price, equipped, equippedAt, now);
+    return Number(info.lastInsertRowid);
+  },
+  insertSpin(userId, row, now) {
+    db.prepare(
+      'INSERT INTO spins (user_id, chars, region, rarity, price, spent, outcome, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    ).run(userId, row.chars, row.region, row.rarity, row.price, row.spent, row.outcome, now);
+  },
+  insertUpgrade(userId, nodeId) {
+    db.prepare('INSERT INTO upgrades (user_id, node_id) VALUES (?, ?)').run(userId, nodeId);
+  },
+  insertItem(userId, itemId, qty) {
+    db.prepare(
+      `INSERT INTO items (user_id, item_id, qty) VALUES (?, ?, ?)
+       ON CONFLICT(user_id, item_id) DO UPDATE SET qty = qty + excluded.qty`,
+    ).run(userId, itemId, qty);
+  },
+  upsertBuff(userId, row) {
+    db.prepare(
+      `INSERT INTO buffs (user_id, category, item_id, value, expires_at, started_at) VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(user_id, category) DO UPDATE SET
+         item_id = excluded.item_id, value = excluded.value, expires_at = excluded.expires_at, started_at = excluded.started_at`,
+    ).run(userId, row.category, row.itemId, row.value, row.expiresAt, row.startedAt);
+  },
+  deleteBuff(userId, category) {
+    db.prepare('DELETE FROM buffs WHERE user_id = ? AND category = ?').run(userId, category);
+  },
+  markHistorySold(userId, plate) {
+    db.prepare(
+      `UPDATE spins SET outcome = 'sold_later'
+       WHERE id = (
+         SELECT id FROM spins
+         WHERE user_id = ? AND chars = ? AND region = ? AND price = ? AND outcome = 'kept'
+         ORDER BY id DESC LIMIT 1
+       )`,
+    ).run(userId, plate.chars, plate.region, plate.price);
+  },
+};
+
 function rngNext(): number {
   return randomBytes(4).readUInt32LE(0) / 0x1_0000_0000;
 }
 
-export function computePendingIncome(user: UserRow): number {
+export function computePendingIncome(user: UserRow, store: GameStore = MAIN_STORE): number {
   const now = Date.now();
-  const buffs = getActiveBuffs(user.id);
+  const buffs = getActiveBuffs(user.id, store);
   const money = buffs.find((b) => b.category === 'money');
   const moneyStart = money ? Math.max(money.startedAt ?? now, user.last_collect_at) : null;
   const equipped = db
-    .prepare('SELECT price, equipped_at FROM plates WHERE user_id = ? AND equipped = 1')
-    .all(user.id) as Array<{ price: number; equipped_at: number | null }>;
+    .prepare(`SELECT price, equipped_at FROM ${store.t.plate} WHERE user_id = ?${store.scope} AND equipped = 1`)
+    .all(user.id, ...store.scopeParams) as Array<{ price: number; equipped_at: number | null }>;
   // Each plate earns only while it sits in the slot: accrual starts at the
   // later of last collect and the moment it was equipped (no retroactive pay)
   let total = 0;
@@ -61,17 +167,17 @@ export function computePendingIncome(user: UserRow): number {
   return Math.floor(total);
 }
 
-export function getOwnedItems(userId: number): OwnedItem[] {
+export function getOwnedItems(userId: number, store: GameStore = MAIN_STORE): OwnedItem[] {
   const rows = db
-    .prepare('SELECT item_id, qty FROM items WHERE user_id = ? AND qty > 0')
-    .all(userId) as ItemRow[];
+    .prepare(`SELECT item_id, qty FROM ${store.t.item} WHERE user_id = ?${store.scope} AND qty > 0`)
+    .all(userId, ...store.scopeParams) as ItemRow[];
   return rows.map((r) => ({ itemId: r.item_id as ShopItemId, qty: r.qty }));
 }
 
-export function getActiveBuffs(userId: number): ActiveBuff[] {
+export function getActiveBuffs(userId: number, store: GameStore = MAIN_STORE): ActiveBuff[] {
   const rows = db
-    .prepare('SELECT category, item_id, value, expires_at, started_at FROM buffs WHERE user_id = ?')
-    .all(userId) as BuffRow[];
+    .prepare(`SELECT category, item_id, value, expires_at, started_at FROM ${store.t.buff} WHERE user_id = ?${store.scope}`)
+    .all(userId, ...store.scopeParams) as BuffRow[];
   return rows.map((r) => ({
     itemId: r.item_id as ShopItemId,
     category: r.category as ActiveBuff['category'],
@@ -82,35 +188,29 @@ export function getActiveBuffs(userId: number): ActiveBuff[] {
 }
 
 /** Add freshly paid items to the inventory (payment webhook / dev buy) */
-export function grantItem(userId: number, itemId: ShopItemId, qty = 1): void {
+export function grantItem(userId: number, itemId: ShopItemId, qty = 1, store: GameStore = MAIN_STORE): void {
   if (!SHOP_ITEMS[itemId]) throw new Error(`Unknown shop item: ${itemId}`);
-  db.prepare(
-    `INSERT INTO items (user_id, item_id, qty) VALUES (?, ?, ?)
-     ON CONFLICT(user_id, item_id) DO UPDATE SET qty = qty + excluded.qty`,
-  ).run(userId, itemId, qty);
+  store.insertItem(userId, itemId, qty);
 }
 
 export function activateItem(
   user: UserRow,
   itemId: ShopItemId,
+  store: GameStore = MAIN_STORE,
 ): { ok: true; buffs: ActiveBuff[]; items: OwnedItem[] } | { ok: false; error: string } {
   const item = SHOP_ITEMS[itemId];
   if (!item) return { ok: false, error: 'Предмет не найден' };
-  const check = canActivate(getOwnedItems(user.id), getActiveBuffs(user.id), itemId, Date.now());
+  const check = canActivate(getOwnedItems(user.id, store), getActiveBuffs(user.id, store), itemId, Date.now());
   if (!check.ok) return check;
   const now = Date.now();
   const expiresAt = item.durationMs === null ? null : now + item.durationMs;
   const tx = db.transaction(() => {
-    db.prepare('UPDATE items SET qty = qty - 1 WHERE user_id = ? AND item_id = ?').run(user.id, itemId);
-    db.prepare('DELETE FROM items WHERE user_id = ? AND item_id = ? AND qty <= 0').run(user.id, itemId);
-    db.prepare(
-      `INSERT INTO buffs (user_id, category, item_id, value, expires_at, started_at) VALUES (?, ?, ?, ?, ?, ?)
-       ON CONFLICT(user_id, category) DO UPDATE SET
-         item_id = excluded.item_id, value = excluded.value, expires_at = excluded.expires_at, started_at = excluded.started_at`,
-    ).run(user.id, item.category, itemId, item.value, expiresAt, now);
+    db.prepare(`UPDATE ${store.t.item} SET qty = qty - 1 WHERE user_id = ?${store.scope} AND item_id = ?`).run(user.id, ...store.scopeParams, itemId);
+    db.prepare(`DELETE FROM ${store.t.item} WHERE user_id = ?${store.scope} AND item_id = ? AND qty <= 0`).run(user.id, ...store.scopeParams, itemId);
+    store.upsertBuff(user.id, { category: item.category, itemId, value: item.value, expiresAt, startedAt: now });
   });
   tx();
-  return { ok: true, buffs: getActiveBuffs(user.id), items: getOwnedItems(user.id) };
+  return { ok: true, buffs: getActiveBuffs(user.id, store), items: getOwnedItems(user.id, store) };
 }
 
 export function toPublicPlate(row: PlateRow): PublicPlate {
@@ -135,13 +235,17 @@ const LEGACY_NODE_IDS: Record<string, string> = {
   multispin_x4: 'multi_x4',
 };
 
-export function getUpgrades(userId: number): string[] {
-  const rows = db.prepare('SELECT node_id FROM upgrades WHERE user_id = ?').all(userId) as Array<{ node_id: string }>;
+export function getUpgrades(userId: number, store: GameStore = MAIN_STORE): string[] {
+  const rows = db
+    .prepare(`SELECT node_id FROM ${store.t.upgrade} WHERE user_id = ?${store.scope}`)
+    .all(userId, ...store.scopeParams) as Array<{ node_id: string }>;
   return [...new Set(rows.map((r) => LEGACY_NODE_IDS[r.node_id] ?? r.node_id))];
 }
 
-export function getSpinsCount(userId: number): number {
-  const row = db.prepare('SELECT COUNT(*) AS c FROM spins WHERE user_id = ?').get(userId) as { c: number };
+export function getSpinsCount(userId: number, store: GameStore = MAIN_STORE): number {
+  const row = db
+    .prepare(`SELECT COUNT(*) AS c FROM ${store.t.spin} WHERE user_id = ?${store.scope}`)
+    .get(userId, ...store.scopeParams) as { c: number };
   return row.c;
 }
 
@@ -176,27 +280,28 @@ export function claimDaily(
   return { ok: true, reward, day, balance: user.balance };
 }
 
-export function getState(user: UserRow): GameState {
-  const purchased = getUpgrades(user.id);
-  const buffs = getActiveBuffs(user.id);
+export function getState(user: UserRow, store: GameStore = MAIN_STORE): GameState {
+  const purchased = getUpgrades(user.id, store);
+  const buffs = getActiveBuffs(user.id, store);
   const stats = effectiveStats(computeStats(purchased), buffs, Date.now());
+  const marketExclude = store.market
+    ? `AND id NOT IN (SELECT plate_id FROM market_listings WHERE status = 'active')`
+    : '';
   const inventory = db
     .prepare(
-      `SELECT * FROM plates WHERE user_id = ? AND equipped = 0
-       AND id NOT IN (SELECT plate_id FROM market_listings WHERE status = 'active')
-       ORDER BY created_at DESC`,
+      `SELECT * FROM ${store.t.plate} WHERE user_id = ?${store.scope} AND equipped = 0 ${marketExclude} ORDER BY created_at DESC`,
     )
-    .all(user.id) as PlateRow[];
+    .all(user.id, ...store.scopeParams) as PlateRow[];
   const equipped = db
-    .prepare('SELECT * FROM plates WHERE user_id = ? AND equipped = 1 ORDER BY created_at DESC')
-    .all(user.id) as PlateRow[];
-  const spins = getSpinsCount(user.id);
+    .prepare(`SELECT * FROM ${store.t.plate} WHERE user_id = ?${store.scope} AND equipped = 1 ORDER BY created_at DESC`)
+    .all(user.id, ...store.scopeParams) as PlateRow[];
+  const spins = getSpinsCount(user.id, store);
   const publicUser: PublicUser = {
     id: user.id,
     tgId: user.tg_id,
     username: user.username,
     balance: user.balance,
-    pendingIncome: computePendingIncome(user),
+    pendingIncome: computePendingIncome(user, store),
     stats,
     totalSold: user.total_sold,
     spins,
@@ -210,7 +315,7 @@ export function getState(user: UserRow): GameState {
     upgrades: purchased,
     lastSpinAt: user.last_spin_at,
     daily: getDailyState(user),
-    items: getOwnedItems(user.id),
+    items: getOwnedItems(user.id, store),
     buffs,
     devMode: config.devMode,
   };
@@ -220,9 +325,13 @@ export function rollPlate(luck: number) {
   return rollBestPlate(luck, { next: rngNext });
 }
 
-export function spin(user: UserRow, count: number): { ok: true; result: SpinResult } | { ok: false; error: string } {
-  const purchased = getUpgrades(user.id);
-  const buffs = getActiveBuffs(user.id);
+export function spin(
+  user: UserRow,
+  count: number,
+  store: GameStore = MAIN_STORE,
+): { ok: true; result: SpinResult } | { ok: false; error: string } {
+  const purchased = getUpgrades(user.id, store);
+  const buffs = getActiveBuffs(user.id, store);
   const now = Date.now();
   const stats = effectiveStats(computeStats(purchased), buffs, now);
   if (count < 1 || count > stats.maxSpins) {
@@ -242,14 +351,8 @@ export function spin(user: UserRow, count: number): { ok: true; result: SpinResu
 
   let balance = user.balance - cost;
   const spins: SpinResult['spins'] = [];
-  const insertPlate = db.prepare(
-    'INSERT INTO plates (user_id, chars, region, rarity, quality, price, equipped, created_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?)',
-  );
-  const insertSpin = db.prepare(
-    'INSERT INTO spins (user_id, chars, region, rarity, price, spent, outcome, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-  );
 
-  const comboTaken = db.prepare('SELECT 1 FROM plates WHERE chars = ? AND region = ? LIMIT 1');
+  const comboTaken = db.prepare(`SELECT 1 FROM ${store.t.plate} WHERE chars = ? AND region = ?${store.scope} LIMIT 1`);
 
   /** Every live plate combination is unique across the game: re-roll until we
    *  hit a combo nobody owns. Selling to the system frees the combo again.
@@ -259,26 +362,26 @@ export function spin(user: UserRow, count: number): { ok: true; result: SpinResu
       const plate = freeGuaranteed
         ? generateGuaranteedPlate(guaranteeRarityOf(guarantee!.itemId)!, stats.luck, { next: rngNext })
         : rollPlate(stats.luck);
-      if (!comboTaken.get(plate.chars, plate.region)) return plate;
+      if (!comboTaken.get(plate.chars, plate.region, ...store.scopeParams)) return plate;
     }
     return rollPlate(stats.luck);
   };
 
   const doSpin = db.transaction(() => {
     if (guarantee) {
-      db.prepare('DELETE FROM buffs WHERE user_id = ? AND category = ?').run(user.id, 'guarantee');
+      store.deleteBuff(user.id, 'guarantee');
     }
     for (let i = 0; i < count; i++) {
       const freeGuaranteed = guarantee !== undefined && i === 0;
       const plate = rollUnique(freeGuaranteed);
-      const info = insertPlate.run(user.id, plate.chars, plate.region, plate.rarity, plate.quality, plate.price, now);
-      spins.push({ plate, plateId: Number(info.lastInsertRowid) });
-      insertSpin.run(user.id, plate.chars, plate.region, plate.rarity, plate.price, freeGuaranteed ? 0 : SPIN_COST, 'kept', now);
+      const info = store.insertPlate(user.id, plate, 0, null, now);
+      spins.push({ plate, plateId: info });
+      store.insertSpin(user.id, { chars: plate.chars, region: plate.region, rarity: plate.rarity, price: plate.price, spent: freeGuaranteed ? 0 : SPIN_COST, outcome: 'kept' }, now);
       // announce only after the player's reel animation is over, not instantly
       const plateInfo = plate;
       setTimeout(() => broadcastRarePlate(user.username, user.tg_id, plateInfo), stats.cooldownMs);
     }
-    db.prepare('UPDATE users SET balance = ?, last_spin_at = ? WHERE id = ?').run(balance, now, user.id);
+    store.updateUser(user.id, { balance, lastSpinAt: now });
   });
   doSpin();
 
@@ -287,23 +390,23 @@ export function spin(user: UserRow, count: number): { ok: true; result: SpinResu
   return { ok: true, result: { spins, balance, lastSpinAt: now } };
 }
 
-export function sellPlate(user: UserRow, plateId: number): { ok: true; balance: number } | { ok: false; error: string } {
+export function sellPlate(
+  user: UserRow,
+  plateId: number,
+  store: GameStore = MAIN_STORE,
+): { ok: true; balance: number } | { ok: false; error: string } {
   const plate = db
-    .prepare('SELECT * FROM plates WHERE id = ? AND user_id = ?')
-    .get(plateId, user.id) as PlateRow | undefined;
+    .prepare(`SELECT * FROM ${store.t.plate} WHERE id = ? AND user_id = ?${store.scope}`)
+    .get(plateId, user.id, ...store.scopeParams) as PlateRow | undefined;
   if (!plate) return { ok: false, error: 'Номер не найден' };
-  if (isListed(plate.id)) return { ok: false, error: 'Номер выставлен на рынок — сначала снимите лот' };
-  const moneyMult = moneyMultiplier(getActiveBuffs(user.id), Date.now());
+  if (store.market && isListed(plate.id)) return { ok: false, error: 'Номер выставлен на рынок — сначала снимите лот' };
+  const moneyMult = moneyMultiplier(getActiveBuffs(user.id, store), Date.now());
   const sellPrice = Math.round(plate.price * moneyMult);
   const sell = db.transaction(() => {
-    db.prepare('DELETE FROM plates WHERE id = ?').run(plate.id);
-    db.prepare('UPDATE users SET balance = balance + ?, total_sold = total_sold + ? WHERE id = ?').run(
-      sellPrice,
-      sellPrice,
-      user.id,
-    );
+    db.prepare(`DELETE FROM ${store.t.plate} WHERE id = ?`).run(plate.id);
+    store.updateUser(user.id, { balanceDelta: sellPrice, totalSoldDelta: sellPrice });
     // Mark the matching history row as sold so the earned stats stay true
-    markHistorySold(user.id, plate);
+    markHistorySold(user.id, plate, store);
   });
   sell();
   user.balance += sellPrice;
@@ -317,41 +420,31 @@ function isListed(plateId: number): boolean {
 }
 
 /** Flip the newest matching "kept" history row to "sold_later" */
-function markHistorySold(userId: number, plate: PlateRow): void {
-  db.prepare(
-    `UPDATE spins SET outcome = 'sold_later'
-     WHERE id = (
-       SELECT id FROM spins
-       WHERE user_id = ? AND chars = ? AND region = ? AND price = ? AND outcome = 'kept'
-       ORDER BY id DESC LIMIT 1
-     )`,
-  ).run(userId, plate.chars, plate.region, plate.price);
+function markHistorySold(userId: number, plate: PlateRow, store: GameStore = MAIN_STORE): void {
+  store.markHistorySold(userId, plate);
 }
 
 export function sellBulk(
   user: UserRow,
   ids: number[],
+  store: GameStore = MAIN_STORE,
 ): { ok: true; sold: number; total: number; balance: number } | { ok: false; error: string } {
   if (ids.length === 0) return { ok: false, error: 'Не выбрано ни одного номера' };
-  const moneyMult = moneyMultiplier(getActiveBuffs(user.id), Date.now());
+  const moneyMult = moneyMultiplier(getActiveBuffs(user.id, store), Date.now());
   const totalTx = db.transaction(() => {
     let total = 0;
     let sold = 0;
-    const find = db.prepare('SELECT * FROM plates WHERE id = ? AND user_id = ?');
+    const find = db.prepare(`SELECT * FROM ${store.t.plate} WHERE id = ? AND user_id = ?${store.scope}`);
     for (const id of ids) {
-      const plate = find.get(id, user.id) as PlateRow | undefined;
-      if (!plate || isListed(plate.id)) continue;
-      db.prepare('DELETE FROM plates WHERE id = ?').run(plate.id);
+      const plate = find.get(id, user.id, ...store.scopeParams) as PlateRow | undefined;
+      if (!plate || (store.market && isListed(plate.id))) continue;
+      db.prepare(`DELETE FROM ${store.t.plate} WHERE id = ?`).run(plate.id);
       total += Math.round(plate.price * moneyMult);
       sold++;
-      markHistorySold(user.id, plate);
+      markHistorySold(user.id, plate, store);
     }
     if (sold === 0) return { ok: false as const, error: 'Номера не найдены' };
-    db.prepare('UPDATE users SET balance = balance + ?, total_sold = total_sold + ? WHERE id = ?').run(
-      total,
-      total,
-      user.id,
-    );
+    store.updateUser(user.id, { balanceDelta: total, totalSoldDelta: total });
     return { ok: true as const, sold, total };
   });
   const result = totalTx();
@@ -361,30 +454,35 @@ export function sellBulk(
   return { ok: true, sold: result.sold, total: result.total, balance: user.balance };
 }
 
-export function setEquip(user: UserRow, plateId: number, equip: boolean): { ok: true } | { ok: false; error: string } {
+export function setEquip(
+  user: UserRow,
+  plateId: number,
+  equip: boolean,
+  store: GameStore = MAIN_STORE,
+): { ok: true } | { ok: false; error: string } {
   const plate = db
-    .prepare('SELECT * FROM plates WHERE id = ? AND user_id = ?')
-    .get(plateId, user.id) as PlateRow | undefined;
+    .prepare(`SELECT * FROM ${store.t.plate} WHERE id = ? AND user_id = ?${store.scope}`)
+    .get(plateId, user.id, ...store.scopeParams) as PlateRow | undefined;
   if (!plate) return { ok: false, error: 'Номер не найден' };
-  if (isListed(plate.id)) return { ok: false, error: 'Номер выставлен на рынок — сначала снимите лот' };
-  const stats = computeStats(getUpgrades(user.id));
+  if (store.market && isListed(plate.id)) return { ok: false, error: 'Номер выставлен на рынок — сначала снимите лот' };
+  const stats = computeStats(getUpgrades(user.id, store));
   if (equip) {
     const equippedCount = db
-      .prepare('SELECT COUNT(*) AS c FROM plates WHERE user_id = ? AND equipped = 1')
-      .get(user.id) as { c: number };
+      .prepare(`SELECT COUNT(*) AS c FROM ${store.t.plate} WHERE user_id = ?${store.scope} AND equipped = 1`)
+      .get(user.id, ...store.scopeParams) as { c: number };
     if (equippedCount.c >= stats.slots) return { ok: false, error: 'Все слоты заняты' };
   }
   db.prepare(
-    'UPDATE plates SET equipped = ?, equipped_at = ? WHERE id = ?',
+    `UPDATE ${store.t.plate} SET equipped = ?, equipped_at = ? WHERE id = ?`,
   ).run(equip ? 1 : 0, equip ? Date.now() : null, plateId);
   return { ok: true };
 }
 
-export function collect(user: UserRow): { ok: true; collected: number; balance: number } {
-  const pending = computePendingIncome(user);
+export function collect(user: UserRow, store: GameStore = MAIN_STORE): { ok: true; collected: number; balance: number } {
+  const pending = computePendingIncome(user, store);
   const now = Date.now();
   const tx = db.transaction(() => {
-    db.prepare('UPDATE users SET balance = balance + ?, last_collect_at = ? WHERE id = ?').run(pending, now, user.id);
+    store.updateUser(user.id, { balanceDelta: pending, lastCollectAt: now });
   });
   tx();
   user.balance += pending;
@@ -395,25 +493,26 @@ export function collect(user: UserRow): { ok: true; collected: number; balance: 
 export function buyUpgrade(
   user: UserRow,
   nodeId: string,
+  store: GameStore = MAIN_STORE,
 ): { ok: true; purchased: string[]; balance: number } | { ok: false; error: string } {
   const node = UPGRADE_NODES_BY_ID[nodeId];
   if (!node) return { ok: false, error: 'Улучшение не найдено' };
-  const purchased = getUpgrades(user.id);
+  const purchased = getUpgrades(user.id, store);
   if (!canBuyNode(purchased, nodeId)) return { ok: false, error: 'Улучшение недоступно' };
   if (user.balance < node.cost) return { ok: false, error: 'Недостаточно средств' };
   const tx = db.transaction(() => {
-    db.prepare('INSERT INTO upgrades (user_id, node_id) VALUES (?, ?)').run(user.id, nodeId);
-    db.prepare('UPDATE users SET balance = balance - ? WHERE id = ?').run(node.cost, user.id);
+    store.insertUpgrade(user.id, nodeId);
+    store.updateUser(user.id, { balanceDelta: -node.cost });
   });
   tx();
   user.balance -= node.cost;
   return { ok: true, purchased: [...purchased, nodeId], balance: user.balance };
 }
 
-export function getHistory(user: UserRow, limit = 50): HistoryItem[] {
+export function getHistory(user: UserRow, limit = 50, store: GameStore = MAIN_STORE): HistoryItem[] {
   const rows = db
-    .prepare('SELECT * FROM spins WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT ?')
-    .all(user.id, limit) as SpinRow[];
+    .prepare(`SELECT * FROM ${store.t.spin} WHERE user_id = ?${store.scope} ORDER BY created_at DESC, id DESC LIMIT ?`)
+    .all(user.id, ...store.scopeParams, limit) as SpinRow[];
   return rows.map((r) => ({
     id: r.id,
     chars: r.chars,
