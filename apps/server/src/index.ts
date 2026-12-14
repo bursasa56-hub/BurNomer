@@ -28,6 +28,9 @@ if (bot) {
 // HTML is always revalidated (no-cache) so players get fresh bundles
 // immediately after a deploy; hashed assets are immutable — cache hard.
 if (fs.existsSync(config.staticDir)) {
+  // the menu-button entry (/app, with or without a query) redirects with a
+  // timestamp — the WebView can never serve a stale cached app shell
+  app.get('/app', async (_req, reply) => reply.redirect(`/app/?t=${Date.now()}`));
   await app.register(fastifyStatic, {
     root: config.staticDir,
     prefix: '/app/',
