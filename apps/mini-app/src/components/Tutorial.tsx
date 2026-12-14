@@ -69,7 +69,7 @@ const STEPS: Step[] = [
     kind: 'center',
     emoji: '🎉',
     title: 'Первый номер — твой!',
-    text: 'Барабаны докрутились — номер уже лежит в инвентаре. Дальше: слот и прокачка.',
+    text: 'Номер появился в инвентаре. Из него можно получить деньги: продать или поставить в слот на пассивный доход.',
     cta: 'ДАЛЬШЕ',
   },
   {
@@ -112,6 +112,7 @@ export function Tutorial({ open, onClose, navigate, progress, screen }: Tutorial
   const scrolledRef = useRef('');
   const phaseTimerRef = useRef<number | null>(null);
   const baseline = useRef({ spins: 0, upgrades: 0, equipped: 0 });
+  const elevatedRef = useRef<Element[]>([]);
 
   const step = STEPS[stepIndex]!;
   const last = stepIndex === STEPS.length - 1;
@@ -119,24 +120,42 @@ export function Tutorial({ open, onClose, navigate, progress, screen }: Tutorial
   // --- spotlight: fixed viewport panels — the spot area stays fully visible ---
   const clearSpotlight = () => {
     document.querySelectorAll('[data-tutorial-dim="1"]').forEach((d) => d.remove());
+    elevatedRef.current.forEach((el) => el.classList.remove('tutorial-target'));
+    elevatedRef.current = [];
   };
 
   const panel = (css: Record<string, string>, dim: string): HTMLDivElement => {
     const d = document.createElement('div');
     for (const [k, v] of Object.entries(css)) (d.style as unknown as Record<string, string>)[k] = v;
     d.style.background = dim;
-    d.style.pointerEvents = 'none';
+    // panels intercept clicks — nothing outside the highlighted target is pressable
     d.setAttribute('data-tutorial-dim', '1');
     document.body.appendChild(d);
     return d;
   };
 
+  /** Elevate the clickable target (and its modal, if any) above the dim panels */
+  const elevate = (el: Element) => {
+    el.classList.add('tutorial-target');
+    elevatedRef.current.push(el);
+    const modal = el.closest('.modal');
+    if (modal) {
+      modal.classList.add('tutorial-target');
+      elevatedRef.current.push(modal);
+    }
+    const backdrop = el.closest('.modal-backdrop');
+    if (backdrop) {
+      backdrop.classList.add('tutorial-target');
+      elevatedRef.current.push(backdrop);
+    }
+  };
+
   /** Dim everything outside spotRect; inside it — dim only around targetRect */
-  const applySpotlight = (spotRect: DOMRect | null, targetRect: DOMRect) => {
+  const applySpotlight = (spotRect: DOMRect | null, targetRect: DOMRect, withPanels: boolean) => {
     clearSpotlight();
     const vh = window.innerHeight;
     const vw = window.innerWidth;
-    if (spotRect) {
+    if (withPanels && spotRect) {
       // outside the spot area
       panel({ position: 'fixed', left: '0', top: '0', width: `${vw}px`, height: `${Math.max(0, spotRect.top)}px` }, DIM_OUT);
       panel(
@@ -183,7 +202,7 @@ export function Tutorial({ open, onClose, navigate, progress, screen }: Tutorial
       height: `${t.height + 6}px`,
       border: `3px solid ${ACCENT}`,
       borderRadius: '14px',
-      zIndex: '95',
+      zIndex: '97',
       pointerEvents: 'none',
       boxShadow: '0 0 20px rgba(255, 211, 77, 0.5)',
     })) {
@@ -195,7 +214,6 @@ export function Tutorial({ open, onClose, navigate, progress, screen }: Tutorial
 
   // Lock page scroll while the coach is on screen:
   // block wheel/touchmove so the player can't scroll away manually
-  // (programmatic scrollIntoView fires no events and still works)
   useEffect(() => {
     if (!open) return;
     const block = (e: Event) => e.preventDefault();
@@ -239,6 +257,7 @@ export function Tutorial({ open, onClose, navigate, progress, screen }: Tutorial
       return;
     }
     const tick = () => {
+      clearSpotlight();
       if (step.kind !== 'action') {
         setTipPos(null);
         return;
@@ -265,13 +284,16 @@ export function Tutorial({ open, onClose, navigate, progress, screen }: Tutorial
           phaseTimerRef.current = window.setTimeout(() => {
             phaseTimerRef.current = null;
             setPhase(1);
-          }, 900);
+          }, 500);
         }
       }
       const spotEl = document.querySelector(step.spot);
       const spotRect = spotEl?.getBoundingClientRect() ?? null;
       const rect = el.getBoundingClientRect();
-      applySpotlight(spotRect, rect);
+      // picker phase: the modal must float above the dim panels
+      const withPanels = !(step.waitFor === 'equip' && phase === 1);
+      applySpotlight(spotRect, rect, withPanels);
+      elevate(el);
       // center the target once per step/phase
       const key = `${stepIndex}:${phase}`;
       if (scrolledRef.current !== key) {
@@ -308,7 +330,7 @@ export function Tutorial({ open, onClose, navigate, progress, screen }: Tutorial
       (step.waitFor === 'upgrade' && progress.upgrades > baseline.current.upgrades);
     if (!done) return;
     advancedRef.current = true;
-    const delay = step.waitFor === 'spin' ? (progress.cooldownMs || 10_000) + 600 : 800;
+    const delay = step.waitFor === 'spin' ? (progress.cooldownMs || 10_000) + 300 : 300;
     const t = setTimeout(() => setStepIndex((i) => Math.min(i + 1, STEPS.length - 1)), delay);
     return () => clearTimeout(t);
   }, [progress.spins, progress.upgrades, progress.equipped, progress.cooldownMs, stepIndex, open]);
