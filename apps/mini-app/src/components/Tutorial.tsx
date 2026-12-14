@@ -274,8 +274,13 @@ export function Tutorial({ open, onClose, navigate, screen, clockOffset }: Tutor
     if (backdrop) backdrop.classList.add('tutorial-target');
   };
 
-  // Scrolling stays allowed during the coach — the rAF spotlight follows the
-  // target every frame. Only clicks outside the target are blocked.
+  // The tutorial-lock class: raises the tabbar above the dim panels so the
+  // guided tabs stay clickable. Scrolling stays allowed — the rAF spotlight
+  // follows the target every frame. Only clicks outside the target are blocked.
+  useEffect(() => {
+    document.body.classList.toggle('tutorial-lock', open);
+    return () => document.body.classList.remove('tutorial-lock');
+  }, [open]);
 
   // Reset the transient state when the step changes
   useEffect(() => {
