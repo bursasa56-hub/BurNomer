@@ -90,6 +90,7 @@ export interface HistoryItem {
 
 export interface LeaderboardEntry {
   rank: number;
+  userId: number;
   username: string;
   balance: number;
   collectionValue: number;

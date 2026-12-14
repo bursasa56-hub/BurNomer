@@ -5,9 +5,9 @@ import { useStore } from '../state';
 
 interface Entry {
   rank: number;
+  userId: number;
   username: string;
   balance: number;
-  /** Absent in the season leaderboard (it ranks by balance only) */
   collectionValue?: number | null;
   prizeGiftName?: string | null;
 }
@@ -31,6 +31,16 @@ export function LeaderboardScreen() {
         {entries.map((e) => (
           <div className={`lb-row ${e.rank <= 3 ? `lb-top lb-${e.rank}` : ''}`} key={e.rank}>
             <span className="lb-rank">{e.rank <= 3 ? ['🥇', '🥈', '🥉'][e.rank - 1] : e.rank}</span>
+            {e.userId != null && (
+              <img
+                className="lb-avatar"
+                src={`/api/avatar/${e.userId}`}
+                alt=""
+                onError={(ev) => {
+                  ev.currentTarget.style.display = 'none';
+                }}
+              />
+            )}
             <span className="lb-name">{e.username}</span>
             {e.prizeGiftName && <span className="lb-prize">🎁 {e.prizeGiftName}</span>}
             <span className="lb-value">

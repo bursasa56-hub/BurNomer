@@ -564,6 +564,7 @@ export function getLeaderboard(): LeaderboardEntry[] {
     .all() as Array<{ id: number; username: string | null; balance: number; collectionValue: number }>;
   return rows.map((r, i) => ({
     rank: i + 1,
+    userId: r.id,
     username: r.username ?? `Игрок ${r.id}`,
     balance: r.balance,
     collectionValue: r.collectionValue,
