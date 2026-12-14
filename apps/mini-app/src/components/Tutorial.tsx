@@ -138,15 +138,17 @@ export function Tutorial({ open, onClose, navigate, progress, screen }: Tutorial
 
   /** Elevate the clickable target (and its modal, if any) above the dim panels */
   const elevate = (el: Element) => {
-    el.classList.add('tutorial-target');
-    elevatedRef.current.push(el);
+    if (!el.classList.contains('tutorial-target')) {
+      el.classList.add('tutorial-target');
+      elevatedRef.current.push(el);
+    }
     const modal = el.closest('.modal');
-    if (modal) {
+    if (modal && !modal.classList.contains('tutorial-target')) {
       modal.classList.add('tutorial-target');
       elevatedRef.current.push(modal);
     }
     const backdrop = el.closest('.modal-backdrop');
-    if (backdrop) {
+    if (backdrop && !backdrop.classList.contains('tutorial-target')) {
       backdrop.classList.add('tutorial-target');
       elevatedRef.current.push(backdrop);
     }

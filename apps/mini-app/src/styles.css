@@ -3755,8 +3755,9 @@ body {
 .lb-row.lb-clickable:active { transform: scale(0.99); }
 .pp-mode-switch { margin-bottom: 12px; width: 100%; }
 
-/* Tutorial: elevated clickable target above dim panels */
-.tutorial-target { position: relative !important; z-index: 96 !important; pointer-events: auto !important; }
+/* Tutorial: elevated clickable target above dim panels.
+   NOTE: no `position` override — the target may be a fixed modal-backdrop */
+.tutorial-target { z-index: 96 !important; pointer-events: auto !important; }
 
 /* Tutorial scroll lock */
 body.tutorial-lock { overflow: hidden; overscroll-behavior: contain; }
