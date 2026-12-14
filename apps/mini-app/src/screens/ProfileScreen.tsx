@@ -81,7 +81,17 @@ export function ProfileScreen({ section, setSection }: ProfileScreenProps) {
   return (
     <div className="screen profile-screen">
       <div className="card profile-hero">
-        <div className="avatar avatar-lg">{initial}</div>
+        <div className="avatar avatar-lg">
+          {initial}
+          <img
+            className="avatar-img"
+            src={`/api/avatar/${user.tgId}`}
+            alt=""
+            onError={(ev) => {
+              ev.currentTarget.style.display = 'none';
+            }}
+          />
+        </div>
         <div className="profile-hero-meta">
           <span className="profile-name">{name}</span>
           <span className="profile-level">
