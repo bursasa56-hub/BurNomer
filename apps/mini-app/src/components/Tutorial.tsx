@@ -323,13 +323,9 @@ export function Tutorial({ open, onClose, navigate, screen, clockOffset }: Tutor
     if (!done) return;
     advancedRef.current = true;
     setReady(true);
-    if (wait === 'spin') {
-      // reel ends at lastSpinAt + cooldown; reward modal 1 s later
-      const reelEnd = (state?.lastSpinAt ?? Date.now()) + (state?.user.stats.cooldownMs || 10_000);
-      readyAdvanceAtRef.current = reelEnd + 1000 + clockOffset;
-    } else {
-      readyAdvanceAtRef.current = Date.now() + 700;
-    }
+    // reward modal ~1 s after the reel animation ends (relative schedule —
+    // immune to device clock skew)
+    readyAdvanceAtRef.current = Date.now() + (state?.user.stats.cooldownMs || 10_000) + 1000;
   }, [state?.user.spins, state?.lastSpinAt, state?.user.stats.cooldownMs, state?.equipped.length, state?.upgrades.length, open, actionStep, clockOffset]);
 
   // The live tracking loop (rAF, single instance per open — no re-mount churn):
