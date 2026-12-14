@@ -35,6 +35,8 @@ interface ActionStep {
   targets: string[];
   title: string;
   text: string;
+  /** Text for phase 1+ (multi-phase steps, e.g. slot tile → picker button) */
+  text2?: string;
   waitFor: 'spin' | 'equip' | 'upgrade';
 }
 
@@ -53,7 +55,7 @@ const STEPS: Step[] = [
     kind: 'center',
     emoji: '🎰',
     title: 'Давай освоимся!',
-    text: '4 живых шага: сделаешь первую крутку, поставишь номер в слот и вкачаешься. Я показываю, куда жать.',
+    text: '4 живых шага: сделаешь первую крутку, поставишь номер в слот и вкачаешься. Следуй за подсказкой сверху.',
     cta: 'ПОГНАЛИ',
   },
   {
@@ -69,7 +71,7 @@ const STEPS: Step[] = [
     kind: 'center',
     emoji: '🎉',
     title: 'Первый номер — твой!',
-    text: 'Номер появился в инвентаре. Из него можно получить деньги: продать или поставить в слот на пассивный доход.',
+    text: 'Барабаны докрутились — номер уже лежит в инвентаре. Дальше: слот и прокачка.',
     cta: 'ДАЛЬШЕ',
   },
   {
@@ -78,7 +80,8 @@ const STEPS: Step[] = [
     spot: '.screen',
     targets: ['.slot-tile.empty', '.slot-picker-row .btn-primary'],
     title: 'Поставь номер в слот',
-    text: 'Тапни по пустому слоту с плюсом, выбери любой номер и нажми «В СЛОТ». Номер в слоте приносит 0,5% своей цены каждый час.',
+    text: 'Тапни по пустому слоту с плюсом.',
+    text2: 'Теперь выбери любой номер и нажми «В СЛОТ» — он начнёт приносить доход каждый час.',
     waitFor: 'equip',
   },
   {
@@ -87,7 +90,7 @@ const STEPS: Step[] = [
     spot: '.screen',
     targets: ['.btn-upgrade'],
     title: 'Вкачайся один раз',
-    text: 'Жми «ПРОКАЧАТЬ» на первом узле (Скорость) — каждая крутка станет чуть быстрее, и это навсегда.',
+    text: 'Жми «ПРОКАЧАТЬ» на первом узле (Скорость) за 8 000 ₽ — каждая крутка станет быстрее, и это навсегда.',
     waitFor: 'upgrade',
   },
   {
@@ -101,23 +104,22 @@ const STEPS: Step[] = [
 
 const TICK_MS = 300;
 const DIM_OUT = 'rgba(5, 6, 10, 0.55)';
-const DIM_IN = 'rgba(5, 6, 10, 0.35)';
+const DIM_IN = 'rgba(5, 6, 10, 0.4)';
 const ACCENT = '#ffd34d';
 
 export function Tutorial({ open, onClose, navigate, progress, screen }: TutorialProps) {
   const [stepIndex, setStepIndex] = useState(0);
   const [phase, setPhase] = useState(0);
-  const [tipPos, setTipPos] = useState<{ top: number; left: number } | null>(null);
   const advancedRef = useRef(false);
   const scrolledRef = useRef('');
   const phaseTimerRef = useRef<number | null>(null);
-  const baseline = useRef({ spins: 0, upgrades: 0, equipped: 0 });
   const elevatedRef = useRef<Element[]>([]);
+  const baseline = useRef({ spins: 0, upgrades: 0, equipped: 0 });
 
   const step = STEPS[stepIndex]!;
   const last = stepIndex === STEPS.length - 1;
 
-  // --- spotlight: fixed viewport panels — the spot area stays fully visible ---
+  // --- spotlight: fixed viewport panels — they intercept every stray click ---
   const clearSpotlight = () => {
     document.querySelectorAll('[data-tutorial-dim="1"]').forEach((d) => d.remove());
     elevatedRef.current.forEach((el) => el.classList.remove('tutorial-target'));
@@ -225,12 +227,6 @@ export function Tutorial({ open, onClose, navigate, progress, screen }: Tutorial
     };
   }, [open]);
 
-  // Lock page scroll indicator class (body overflow)
-  useEffect(() => {
-    document.body.classList.toggle('tutorial-lock', open);
-    return () => document.body.classList.remove('tutorial-lock');
-  }, [open]);
-
   // Reset to the intro whenever the tutorial opens
   useEffect(() => {
     if (open) {
@@ -247,6 +243,7 @@ export function Tutorial({ open, onClose, navigate, progress, screen }: Tutorial
   useEffect(() => {
     setPhase(0);
     advancedRef.current = false;
+    scrolledRef.current = '';
     baseline.current = { spins: progress.spins, upgrades: progress.upgrades, equipped: progress.equipped };
   }, [stepIndex]);
 
@@ -258,10 +255,7 @@ export function Tutorial({ open, onClose, navigate, progress, screen }: Tutorial
     }
     const tick = () => {
       clearSpotlight();
-      if (step.kind !== 'action') {
-        setTipPos(null);
-        return;
-      }
+      if (step.kind !== 'action') return;
       // screen lock: bounce the player back if they wandered off
       if (screen !== step.screen) {
         if (step.screen === 'generator') navigate.toGenerator();
@@ -271,13 +265,9 @@ export function Tutorial({ open, onClose, navigate, progress, screen }: Tutorial
       }
       const target = step.targets[Math.min(phase, step.targets.length - 1)]!;
       const el = document.querySelector(target);
-      if (!el) {
-        setTipPos(null);
-        clearSpotlight();
-        return;
-      }
-      // equip step: advance the phase when the picker opens/closes — with a
-      // short pause so the highlight switch is visible
+      if (!el) return;
+      // equip step: advance the phase when the picker opens — with a short
+      // pause so the highlight switch is visible
       if (step.waitFor === 'equip') {
         const pickerOpen = document.querySelector('.slot-picker-list') !== null;
         if (pickerOpen && phase === 0 && phaseTimerRef.current === null) {
@@ -301,10 +291,6 @@ export function Tutorial({ open, onClose, navigate, progress, screen }: Tutorial
         el.scrollIntoView({ block: 'center', behavior: 'smooth' });
         return;
       }
-      const fitsBelow = rect.bottom + 220 < window.innerHeight;
-      const top = fitsBelow ? rect.bottom + 26 : Math.max(12, rect.top - 225);
-      const left = Math.min(Math.max(12, rect.left + rect.width / 2 - 160), window.innerWidth - 332);
-      setTipPos({ top, left });
     };
     tick();
     const t = setInterval(tick, TICK_MS);
@@ -338,6 +324,14 @@ export function Tutorial({ open, onClose, navigate, progress, screen }: Tutorial
   if (!open) return null;
 
   const next = () => setStepIndex((i) => Math.min(i + 1, STEPS.length - 1));
+  const actionStep = step.kind === 'action' ? step : null;
+  const barText = actionStep
+    ? phase > 0 && actionStep.text2
+      ? actionStep.text2
+      : advancedRef.current && actionStep.waitFor === 'spin'
+        ? 'Отлично! Смотри на результат…'
+        : actionStep.text
+    : '';
   const dots = (
     <div className="tutorial-dots">
       {STEPS.map((_, i) => (
@@ -365,18 +359,12 @@ export function Tutorial({ open, onClose, navigate, progress, screen }: Tutorial
     );
   }
 
-  const actionStep = step;
+  // Action step: a fixed instruction bar below the header — it never covers
+  // the highlighted button, cards or any content the player interacts with
   return (
-    <div
-      className="tutorial-tip"
-      style={
-        tipPos
-          ? { top: tipPos.top, left: tipPos.left }
-          : { top: '38%', left: '50%', transform: 'translate(-50%, -50%)' }
-      }
-    >
-      <div className="tutorial-tip-title">{actionStep.title}</div>
-      <p className="tutorial-tip-text">{actionStep.text}</p>
+    <div className="tutorial-tip">
+      <div className="tutorial-tip-title">{actionStep!.title}</div>
+      <p className="tutorial-tip-text">{barText}</p>
       <div className="tutorial-tip-foot">
         {dots}
         <button className="tutorial-skip-step" onClick={next}>

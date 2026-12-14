@@ -3794,13 +3794,14 @@ body.tutorial-lock { overflow: hidden; overscroll-behavior: contain; }
 }
 .tutorial-tip {
   position: fixed;
+  top: calc(var(--safe-top, 0px) + 72px);
+  left: 12px;
+  right: 12px;
   z-index: 98;
-  width: 320px;
-  max-width: calc(100vw - 24px);
   background: var(--surface, #14161f);
   border: 1px solid var(--accent, #ffd34d);
   border-radius: 14px;
-  padding: 14px;
+  padding: 12px 14px;
   box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6), 0 0 18px rgba(255, 211, 77, 0.25);
 }
 .tutorial-tip-title { font-size: 15px; font-weight: 800; margin-bottom: 6px; }
