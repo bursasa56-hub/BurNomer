@@ -81,7 +81,7 @@ const STEPS: Record<number, StepDef> = {
     title: 'Сделай первую крутку',
     text: 'Жми большую зелёную кнопку — спишется 2 500 ₽ и выпадет твой первый номер.',
     waitFor: 'spin',
-    readyText: 'Отлично! Рассмотри, что выпало — потом жми «ДАЛЬШЕ».',
+    readyText: 'Отлично! Смотри, что выпало — сейчас перейдём в инвентарь.',
   },
   [REWARD]: {
     kind: 'center',
@@ -164,6 +164,7 @@ const STEPS: Record<number, StepDef> = {
 
 const DIM_OUT = 'rgba(5, 6, 10, 0.55)';
 const DIM_IN = 'rgba(5, 6, 10, 0.4)';
+const DIM_PAUSE = 'rgba(5, 6, 10, 0.45)';
 const ACCENT = '#ffd34d';
 
 /** TutorialManager — a finite state machine driven by real game events.
@@ -172,9 +173,11 @@ const ACCENT = '#ffd34d';
 export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
   const { state, markTutorialStep } = useStore();
   const [ready, setReady] = useState(false);
+  const readyRef = useRef(false);
   const advancedRef = useRef(false);
   const scrolledRef = useRef('');
   const baseline = useRef({ spins: 0, upgrades: 0, equipped: 0 });
+  readyRef.current = ready;
   const spotRef = useRef<HTMLDivElement[] | null>(null);
 
   const stepId = open ? Math.min(Math.max(state?.user.tutorialStep ?? WELCOME, WELCOME), FINISH) : 0;
@@ -305,6 +308,8 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
     const [topP, bottomP, leftP, rightP, ring1, ring2] = layers;
 
     const frame = () => {
+      const vh = window.innerHeight;
+      const vw = window.innerWidth;
       const def = STEPS[stepId];
       if (!def || def.kind !== 'click') {
         // center steps use their own backdrop — hide the spotlight
@@ -324,6 +329,24 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
         else if (def.screen === 'upgrades') navigate.toUpgrades();
         return;
       }
+      // ready pause: the action is done — block every click (including the
+      // target), keep the result visible, keep the ring marker
+      if (readyRef.current) {
+        document.querySelectorAll('.tutorial-target').forEach((el) => el.classList.remove('tutorial-target'));
+        setRect(topP, 0, 0, vw, vh, DIM_PAUSE);
+        bottomP.style.display = 'none';
+        leftP.style.display = 'none';
+        rightP.style.display = 'none';
+        const markerEl = document.querySelector(def.target);
+        if (markerEl) {
+          const r = markerEl.getBoundingClientRect();
+          setRect(ring1, r.left - 3, r.top - 3, r.width + 6, r.height + 6, 'transparent');
+          ring1.style.display = 'block';
+        } else {
+          ring1.style.display = 'none';
+        }
+        return;
+      }
       // slot tile step completes when the picker is rendered
       if (def.id === SLOT_TILE) {
         const pickerOpen = document.querySelector('.slot-picker-list') !== null;
@@ -336,8 +359,6 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
       if (!clickEl) return;
       elevate(clickEl as HTMLElement);
       const clickRect = clickEl.getBoundingClientRect();
-      const vh = window.innerHeight;
-      const vw = window.innerWidth;
       // dim everything except the click target
       setRect(topP, 0, 0, vw, Math.max(0, clickRect.top), DIM_OUT);
       setRect(bottomP, 0, clickRect.bottom, vw, Math.max(0, vh - clickRect.bottom), DIM_OUT);
