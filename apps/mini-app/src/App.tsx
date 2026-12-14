@@ -101,11 +101,13 @@ function useAnimatedNumber(target: number, duration = 650): number {
 }
 
 function Header({ onOpenProfile }: { onOpenProfile(): void }) {
-  const { state, stateAt, mode, seasonActive, setMode } = useStore();
+  const { state, stateAt, clockOffset, mode, seasonActive, setMode } = useStore();
   const [pulse, setPulse] = useState<'up' | 'down' | null>(null);
   const balanceRef = useRef<number | null>(null);
   const balance = useAnimatedNumber(state?.user.balance ?? 0);
   const [now, setNow] = useState(Date.now());
+  /** false once the Telegram profile photo fails to load → letter fallback */
+  const [avatarOk, setAvatarOk] = useState(true);
 
   // Live per-second accrual of slot income + season timer tick
   const [, setIncomeTick] = useState(0);
@@ -141,7 +143,18 @@ function Header({ onOpenProfile }: { onOpenProfile(): void }) {
     <>
       <header className={`app-header ${seasonActive ? 'app-header-season' : ''}`}>
         <button className="user-block" onClick={onOpenProfile}>
-          <div className="avatar">{initial}</div>
+          <div className="avatar">
+            {avatarOk ? (
+              <img
+                className="avatar-img"
+                src={`/api/avatar/${user.tgId}`}
+                alt=""
+                onError={() => setAvatarOk(false)}
+              />
+            ) : (
+              initial
+            )}
+          </div>
           {!seasonActive && (
             <div className="user-meta">
               <span className="user-name">{name}</span>

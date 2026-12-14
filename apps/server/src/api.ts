@@ -74,6 +74,10 @@ export interface AuthedRequest extends FastifyInstance {
   user?: UserRow;
 }
 
+/** tg_id → resolved avatar file path (Telegram profile photos rarely change) */
+const avatarFileCache = new Map<number, { path: string; at: number }>();
+const AVATAR_CACHE_TTL = 6 * 3_600_000;
+
 function getUserFromRequest(request: { headers: Record<string, string | string[] | undefined> }): UserRow | null {
   const auth = request.headers.authorization;
   if (typeof auth !== 'string' || !auth.startsWith('Bearer ')) return null;
@@ -104,7 +108,8 @@ export function registerApi(app: FastifyInstance): void {
       request.url === '/api/auth' ||
       request.url === '/api/leaderboard' ||
       request.url === '/api/season/public' ||
-      request.url === '/api/season/leaderboard'
+      request.url === '/api/season/leaderboard' ||
+      request.url.startsWith('/api/avatar/')
     ) {
       return;
     }
@@ -345,6 +350,37 @@ export function registerApi(app: FastifyInstance): void {
     const result = sellPlate(su, id, seasonStore(season.id));
     if (!result.ok) return reply.code(400).send({ error: result.error });
     return result;
+  });
+
+  app.get('/api/avatar/:tgId', async (request, reply) => {
+    const tgId = Number((request.params as { tgId: string }).tgId);
+    if (!Number.isFinite(tgId)) return reply.code(400).send({ error: 'Неверный id' });
+    const bot = getBot();
+    if (!bot || !config.botToken) return reply.code(503).send({ error: 'Бот недоступен' });
+    try {
+      let cached = avatarFileCache.get(tgId);
+      if (!cached || Date.now() - cached.at > AVATAR_CACHE_TTL) {
+        const photos = await bot.api.getUserProfilePhotos(tgId, { limit: 1 });
+        const sizes = photos.photos[0];
+        if (!sizes || sizes.length === 0) return reply.code(404).send({ error: 'Нет фото' });
+        // smallest size that is still crisp for a 40px avatar
+        const size = sizes.find((s) => s.width >= 160) ?? sizes[sizes.length - 1]!;
+        const file = await bot.api.getFile(size.file_id);
+        if (!file.file_path) return reply.code(404).send({ error: 'Нет фото' });
+        cached = { path: file.file_path, at: Date.now() };
+        avatarFileCache.set(tgId, cached);
+      }
+      // proxy the bytes — the upstream URL contains the bot token
+      const upstream = await fetch(`https://api.telegram.org/file/bot${config.botToken}/${cached.path}`);
+      if (!upstream.ok) return reply.code(404).send({ error: 'Нет фото' });
+      const buf = Buffer.from(await upstream.arrayBuffer());
+      return reply
+        .header('Content-Type', upstream.headers.get('content-type') ?? 'image/jpeg')
+        .header('Cache-Control', 'public, max-age=86400')
+        .send(buf);
+    } catch {
+      return reply.code(404).send({ error: 'Нет фото' });
+    }
   });
 
   app.post('/api/season/plates/sell-bulk', async (request, reply) => {
