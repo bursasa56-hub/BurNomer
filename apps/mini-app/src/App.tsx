@@ -10,7 +10,7 @@ import { ShopScreen } from './screens/ShopScreen';
 import { MarketScreen } from './screens/MarketScreen';
 import { ProfileScreen, type ProfileSection } from './screens/ProfileScreen';
 import { IconSlot, IconStack, IconUser, IconCoin, IconClose, IconStar, IconTag } from './components/Icons';
-import { Tutorial } from './components/Tutorial';
+import { Tutorial, type TutorialScreen } from './components/Tutorial';
 
 type Tab = 'generator' | 'plates' | 'shop' | 'market' | 'profile';
 
@@ -203,6 +203,15 @@ function Shell() {
       setProfileSection('upgrades');
     },
   };
+  // Which screen the player is on — the tutorial locks them to the step's screen
+  const tutorialScreen: TutorialScreen =
+    tab === 'generator'
+      ? 'generator'
+      : tab === 'plates'
+        ? 'plates'
+        : tab === 'profile' && profileSection === 'upgrades'
+          ? 'upgrades'
+          : 'other';
   const tabs = TABS.filter((t) => mode !== 'season' || t.id !== 'market');
   const seasonStatus = (state as SeasonGameState | null)?.season?.status ?? null;
   // No state in season mode = the season is over (server answers state:null)
@@ -291,6 +300,7 @@ function Shell() {
           upgrades: state?.upgrades.length ?? 0,
           equipped: state?.equipped.length ?? 0,
         }}
+        screen={tutorialScreen}
       />
       <nav className="tabbar">
         {tabs.map((t) => (

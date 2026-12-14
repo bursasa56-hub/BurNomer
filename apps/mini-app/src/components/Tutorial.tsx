@@ -12,23 +12,37 @@ export interface TutorialProgress {
   equipped: number;
 }
 
+/** Which screen the player is currently on (driven from Shell) */
+export type TutorialScreen = 'generator' | 'plates' | 'upgrades' | 'other';
+
 interface TutorialProps {
   open: boolean;
   onClose(): void;
   navigate: TutorialNavigate;
   progress: TutorialProgress;
+  screen: TutorialScreen;
 }
 
-type Step =
-  | { kind: 'center'; emoji: string; title: string; text: string; cta: string }
-  | {
-      kind: 'action';
-      target: string;
-      nav: 'generator' | 'plates' | 'upgrades';
-      title: string;
-      text: string;
-      waitFor: 'spin' | 'upgrade' | 'equip';
-    };
+interface ActionStep {
+  kind: 'action';
+  /** Screen the step lives on — the player is locked here until done */
+  screen: Exclude<TutorialScreen, 'other'>;
+  /** DOM targets, phase by phase (phase N+1 may appear after phase N is done) */
+  targets: string[];
+  title: string;
+  text: string;
+  waitFor: 'spin' | 'equip' | 'upgrade';
+}
+
+interface CenterStep {
+  kind: 'center';
+  emoji: string;
+  title: string;
+  text: string;
+  cta: string;
+}
+
+type Step = CenterStep | ActionStep;
 
 const STEPS: Step[] = [
   {
@@ -40,8 +54,8 @@ const STEPS: Step[] = [
   },
   {
     kind: 'action',
-    target: '.spin-row .btn-spin',
-    nav: 'generator',
+    screen: 'generator',
+    targets: ['.spin-row .btn-spin'],
     title: 'Сделай первую крутку',
     text: 'Жми большую зелёную кнопку — спишется 2 500 ₽ и выпадет твой первый номер.',
     waitFor: 'spin',
@@ -55,16 +69,16 @@ const STEPS: Step[] = [
   },
   {
     kind: 'action',
-    target: '.inventory-card .btn-keep',
-    nav: 'plates',
+    screen: 'plates',
+    targets: ['.slot-tile.empty', '.slot-picker-row .btn-primary'],
     title: 'Поставь номер в слот',
-    text: 'Номер в слоте приносит 0,5% своей цены каждый час — даже пока ты не в игре. Жми «В слот» на любом номере.',
+    text: 'Тапни по пустому слоту с плюсом, выбери любой номер и нажми «В СЛОТ». Номер в слоте приносит 0,5% своей цены каждый час.',
     waitFor: 'equip',
   },
   {
     kind: 'action',
-    target: '.btn-upgrade',
-    nav: 'upgrades',
+    screen: 'upgrades',
+    targets: ['.btn-upgrade'],
     title: 'Вкачайся один раз',
     text: 'Жми «ПРОКАЧАТЬ» на первом узле — каждая крутка станет чуть быстрее, и это навсегда.',
     waitFor: 'upgrade',
@@ -79,9 +93,11 @@ const STEPS: Step[] = [
 ];
 
 const HIGHLIGHT_CLASS = 'tutorial-highlight';
+const TICK_MS = 300;
 
-export function Tutorial({ open, onClose, navigate, progress }: TutorialProps) {
+export function Tutorial({ open, onClose, navigate, progress, screen }: TutorialProps) {
   const [stepIndex, setStepIndex] = useState(0);
+  const [phase, setPhase] = useState(0);
   const [tipPos, setTipPos] = useState<{ top: number; left: number } | null>(null);
   const highlightedRef = useRef<Element | null>(null);
   const baseline = useRef({ spins: 0, upgrades: 0, equipped: 0 });
@@ -98,24 +114,69 @@ export function Tutorial({ open, onClose, navigate, progress }: TutorialProps) {
   useEffect(() => {
     if (open) {
       setStepIndex(0);
+      setPhase(0);
       baseline.current = { ...progress };
+    } else {
+      clearHighlight();
     }
-    if (!open) clearHighlight();
   }, [open]);
-
-  // Navigate to the screen the current step points at
-  useEffect(() => {
-    if (!open) return;
-    if (step.kind !== 'action' || !step.nav) return;
-    if (step.nav === 'generator') navigate.toGenerator();
-    else if (step.nav === 'plates') navigate.toPlates();
-    else if (step.nav === 'upgrades') navigate.toUpgrades();
-  }, [stepIndex, open]);
 
   // Capture the baseline counters when a step starts
   useEffect(() => {
+    setPhase(0);
     baseline.current = { spins: progress.spins, upgrades: progress.upgrades, equipped: progress.equipped };
   }, [stepIndex]);
+
+  // Lock the player on the step's screen + spotlight the current target
+  useEffect(() => {
+    if (!open) {
+      clearHighlight();
+      return;
+    }
+    const tick = () => {
+      clearHighlight();
+      if (step.kind === 'action') {
+        // screen lock: bounce the player back if they wandered off
+        if (screen !== step.screen) {
+          if (step.screen === 'generator') navigate.toGenerator();
+          else if (step.screen === 'plates') navigate.toPlates();
+          else if (step.screen === 'upgrades') navigate.toUpgrades();
+        }
+        const target = step.targets[Math.min(phase, step.targets.length - 1)]!;
+        const el = document.querySelector(target);
+        if (!el) {
+          setTipPos(null);
+          return;
+        }
+        el.classList.add(HIGHLIGHT_CLASS);
+        highlightedRef.current = el;
+        const rect = el.getBoundingClientRect();
+        const fitsBelow = rect.bottom + 220 < window.innerHeight;
+        const top = fitsBelow ? rect.bottom + 14 : Math.max(12, rect.top - 210);
+        const left = Math.min(Math.max(12, rect.left + rect.width / 2 - 160), window.innerWidth - 332);
+        setTipPos({ top, left });
+      } else {
+        setTipPos(null);
+      }
+    };
+    tick();
+    const t = setInterval(tick, TICK_MS);
+    window.addEventListener('resize', tick);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener('resize', tick);
+      clearHighlight();
+    };
+  }, [stepIndex, phase, open, screen]);
+
+  // Slots step: the picker opens after the empty tile is tapped
+  useEffect(() => {
+    if (!open || step.kind !== 'action') return;
+    if (step.waitFor !== 'equip') return;
+    const pickerOpen = document.querySelector('.slot-picker-list') !== null;
+    if (pickerOpen && phase === 0) setPhase(1);
+    if (!pickerOpen && phase === 1) setPhase(0);
+  }, [open, step, phase, progress]);
 
   // Advance when the awaited action lands in the refreshed state
   useEffect(() => {
@@ -128,41 +189,6 @@ export function Tutorial({ open, onClose, navigate, progress }: TutorialProps) {
     const t = setTimeout(() => setStepIndex((i) => Math.min(i + 1, STEPS.length - 1)), 800);
     return () => clearTimeout(t);
   }, [progress, stepIndex, open]);
-
-  // Spotlight on the target element + tooltip positioning (re-checked while open)
-  useEffect(() => {
-    if (!open) {
-      clearHighlight();
-      return;
-    }
-    const tick = () => {
-      clearHighlight();
-      if (step.kind !== 'action') {
-        setTipPos(null);
-        return;
-      }
-      const el = document.querySelector(step.target);
-      if (!el) {
-        setTipPos(null);
-        return;
-      }
-      el.classList.add(HIGHLIGHT_CLASS);
-      highlightedRef.current = el;
-      const rect = el.getBoundingClientRect();
-      const fitsBelow = rect.bottom + 210 < window.innerHeight;
-      const top = fitsBelow ? rect.bottom + 14 : Math.max(12, rect.top - 205);
-      const left = Math.min(Math.max(12, rect.left + rect.width / 2 - 160), window.innerWidth - 332);
-      setTipPos({ top, left });
-    };
-    tick();
-    const t = setInterval(tick, 400);
-    window.addEventListener('resize', tick);
-    return () => {
-      clearInterval(t);
-      window.removeEventListener('resize', tick);
-      clearHighlight();
-    };
-  }, [stepIndex, open]);
 
   if (!open) return null;
 
@@ -186,7 +212,7 @@ export function Tutorial({ open, onClose, navigate, progress }: TutorialProps) {
           <div className="tutorial-title">{step.title}</div>
           <p className="tutorial-text">{step.text}</p>
           {dots}
-          <button className="btn btn-primary" onClick={next}>
+          <button className="btn btn-primary" onClick={() => (last ? onClose() : next())}>
             {step.cta}
           </button>
         </div>
@@ -194,10 +220,18 @@ export function Tutorial({ open, onClose, navigate, progress }: TutorialProps) {
     );
   }
 
+  const actionStep = step;
   return (
-    <div className="tutorial-tip" style={tipPos ? { top: tipPos.top, left: tipPos.left } : { top: '40%', left: '50%', transform: 'translate(-50%, -50%)' }}>
-      <div className="tutorial-tip-title">{step.title}</div>
-      <p className="tutorial-tip-text">{step.text}</p>
+    <div
+      className="tutorial-tip"
+      style={
+        tipPos
+          ? { top: tipPos.top, left: tipPos.left }
+          : { top: '38%', left: '50%', transform: 'translate(-50%, -50%)' }
+      }
+    >
+      <div className="tutorial-tip-title">{actionStep.title}</div>
+      <p className="tutorial-tip-text">{actionStep.text}</p>
       <div className="tutorial-tip-foot">
         {dots}
         <button className="tutorial-skip-step" onClick={next}>
