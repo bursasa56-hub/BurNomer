@@ -478,6 +478,7 @@ export function Tutorial({ open, onClose, navigate, screen, clockOffset }: Tutor
       <div className="tutorial-bar-head">
         <span className="tutorial-bar-title">{clickDef.title}</span>
         {dots}
+        <span className="tutorial-ver">v3</span>
         <button className="tutorial-skip-step" onClick={skip}>
           Пропустить
         </button>
