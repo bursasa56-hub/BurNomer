@@ -178,6 +178,7 @@ export const api = {
   adminSeasonHistory: () => request<{ seasons: SeasonHistoryEntry[] }>('/api/admin/season/history'),
   adminSeasonMyGifts: () => request<{ gifts: OwnerGiftInfo[] }>('/api/admin/season/my-gifts'),
   tutorialDone: () => request<{ ok: boolean }>('/api/tutorial/done', 'POST', {}),
+  tutorialStep: (step: number) => request<{ ok: boolean; step: number }>('/api/tutorial/step', 'POST', { step }),
   adminSeasonFindUser: (username: string) =>
     request<SeasonAdminPlayerPreview>(`/api/admin/season/find-user?username=${encodeURIComponent(username)}`),
 };

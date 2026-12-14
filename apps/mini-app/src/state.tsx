@@ -14,6 +14,8 @@ interface Store {
   tutorialOpen: boolean;
   openTutorial(): void;
   closeTutorial(): void;
+  /** Optimistic local tutorial progress update (server is persisted separately) */
+  markTutorialStep(step: number): void;
   /** Ids of plates sold anywhere in the app (generator cards react to it) */
   soldPlateIds: ReadonlySet<number>;
   markPlatesSold(ids: number[]): void;
@@ -140,6 +142,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           tutorialDismissedAt = Date.now();
           void api.tutorialDone().catch(() => {});
           setTutorialOpen(false);
+        },
+        markTutorialStep: (step: number) => {
+          setState((prev) =>
+            prev ? { ...prev, user: { ...prev.user, tutorialStep: step, tutorialDone: step >= 7 } } : prev,
+          );
         },
         soldPlateIds,
         markPlatesSold,

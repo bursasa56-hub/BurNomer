@@ -250,6 +250,7 @@ function Shell() {
         setTab('profile');
         setProfileSection('overview');
       }} />
+      {tutorialOpen && <div className="tutorial-spacer" />}
       {mode === 'season' && !seasonEnded && (
         <div className="season-banner">⛔ <b>Автокликеры запрещены — аккаунт будет обнулён</b></div>
       )}
@@ -299,12 +300,6 @@ function Shell() {
         open={tutorialOpen}
         onClose={closeTutorial}
         navigate={tutorialNavigate}
-        progress={{
-          spins: state?.user.spins ?? 0,
-          upgrades: state?.upgrades.length ?? 0,
-          equipped: state?.equipped.length ?? 0,
-          cooldownMs: state?.user.stats.cooldownMs ?? 10_000,
-        }}
         screen={tutorialScreen}
       />
       <nav className="tabbar">

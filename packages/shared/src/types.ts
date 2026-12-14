@@ -48,6 +48,8 @@ export interface PublicUser {
   lastFreeSpinAt: number | null;
   /** Onboarding tutorial completed */
   tutorialDone: boolean;
+  /** Onboarding progress: 0 = not started, 1..6 = current step, 7 = finished */
+  tutorialStep: number;
 }
 
 export interface GameState {

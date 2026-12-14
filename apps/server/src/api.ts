@@ -414,6 +414,21 @@ export function registerApi(app: FastifyInstance): void {
     return { ok: true };
   });
 
+  app.post('/api/tutorial/step', async (request) => {
+    const user = (request as unknown as { user: UserRow }).user;
+    const body = request.body as { step?: number } | null;
+    const step = Math.max(0, Math.min(7, Math.round(body?.step ?? 0)));
+    // monotonic: the tutorial never goes backwards
+    db.prepare('UPDATE users SET tutorial_step = MAX(tutorial_step, ?) WHERE id = ?').run(step, user.id);
+    return { ok: true, step };
+  });
+
+  app.post('/api/tutorial/done', async (request) => {
+    const user = (request as unknown as { user: UserRow }).user;
+    db.prepare('UPDATE users SET tutorial_done = 1, tutorial_step = 7 WHERE id = ?').run(user.id);
+    return { ok: true };
+  });
+
   app.post('/api/season/plates/sell-bulk', async (request, reply) => {
     const user = (request as unknown as { user: UserRow }).user;
     const season = await requireSeason();
