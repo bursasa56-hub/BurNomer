@@ -91,7 +91,7 @@ export function ProfileScreen({ section, setSection }: ProfileScreenProps) {
           {initial}
           <img
             className="avatar-img"
-            src={`/api/avatar/${user.tgId}`}
+            src={`/api/avatar/${user.id}`}
             alt=""
             onError={(ev) => {
               ev.currentTarget.style.display = 'none';

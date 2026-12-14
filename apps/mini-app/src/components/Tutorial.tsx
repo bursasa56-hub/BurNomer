@@ -350,11 +350,18 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
 
     const frame = () => {
       const cur = STEPS[stepId];
-      if (dbgRef.current) {
-        dbgRef.current.textContent = `шаг ${stepId} · экран ${screen} · прокрутка ${Math.round(window.scrollY)}px`;
+      // pin the coach bar right under the real header (measured) — never
+      // overlaps the header regardless of screen or safe-area insets
+      const headerEl = document.querySelector('.app-header');
+      const barEl = document.querySelector('.tutorial-bar');
+      if (headerEl && barEl) {
+        (barEl as HTMLElement).style.top = `${Math.round(headerEl.getBoundingClientRect().bottom + 6)}px`;
       }
       if (!cur || cur.kind !== 'click') {
         hideAll(layers);
+        if (dbgRef.current) {
+          dbgRef.current.textContent = `шаг ${stepId} · ${screen} · прокрутка ${Math.round(window.scrollY)}px`;
+        }
         return;
       }
       // screen lock: bounce the player back if they wandered off — but hold
@@ -362,6 +369,9 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
       // pause (the step advances by itself in a moment)
       if (screen !== cur.screen) {
         hideAll(layers);
+        if (dbgRef.current) {
+          dbgRef.current.textContent = `шаг ${stepId} · ${screen} (нужно ${cur.screen}) · прокрутка ${Math.round(window.scrollY)}px`;
+        }
         if (cur.arriveScreen || advancedRef.current) return;
         if (cur.screen === 'generator') navigate.toGenerator();
         else if (cur.screen === 'plates') navigate.toPlates();
@@ -375,6 +385,9 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
         return;
       }
       const el = document.querySelector(cur.target) as HTMLElement | null;
+      if (dbgRef.current) {
+        dbgRef.current.textContent = `шаг ${stepId} · ${screen} · цель ${el ? 'ок' : 'НЕ НАЙДЕНА'} · прокрутка ${Math.round(window.scrollY)}px`;
+      }
       if (!el) {
         hideAll(layers);
         return;
