@@ -17,6 +17,7 @@ import {
   IconChart,
   IconClock,
   IconGift,
+  IconTarget,
   IconTag,
   IconTrophy,
 } from '../components/Icons';
@@ -29,7 +30,7 @@ interface ProfileScreenProps {
 }
 
 export function ProfileScreen({ section, setSection }: ProfileScreenProps) {
-  const { state, mode } = useStore();
+  const { state, mode, openTutorial } = useStore();
   const [history, setHistory] = useState<HistoryItem[] | null>(null);
   const [viewPlayerId, setViewPlayerId] = useState<number | null>(null);
 
@@ -164,6 +165,16 @@ export function ProfileScreen({ section, setSection }: ProfileScreenProps) {
           <span className="menu-text">
             <span className="menu-title">История</span>
             <span className="menu-sub">Все генерации: что выпало и продано</span>
+          </span>
+          <IconArrowRight size={16} className="menu-arrow" />
+        </button>
+        <button className="menu-item" onClick={openTutorial}>
+          <span className="menu-icon menu-icon-gold">
+            <IconTarget size={18} />
+          </span>
+          <span className="menu-text">
+            <span className="menu-title">Обучение</span>
+            <span className="menu-sub">Как играть: крутки, слоты, розыгрыш</span>
           </span>
           <IconArrowRight size={16} className="menu-arrow" />
         </button>

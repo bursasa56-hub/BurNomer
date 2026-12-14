@@ -10,6 +10,10 @@ interface Store {
    *  comparing against server timestamps (device clock skew protection) */
   clockOffset: number;
   error: string | null;
+  /** First-launch onboarding */
+  tutorialOpen: boolean;
+  openTutorial(): void;
+  closeTutorial(): void;
   /** Ids of plates sold anywhere in the app (generator cards react to it) */
   soldPlateIds: ReadonlySet<number>;
   markPlatesSold(ids: number[]): void;
@@ -32,6 +36,8 @@ interface Store {
 
 const StoreContext = createContext<Store | null>(null);
 
+const TUTORIAL_SEEN_KEY = 'burnomer_tutorial_seen';
+
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<GameState | null>(null);
   const [stateAt, setStateAt] = useState(Date.now());
@@ -42,6 +48,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [mode, setModeState] = useState<ApiMode>('main');
   const [seasonActive, setSeasonActive] = useState(false);
   const [switching, setSwitching] = useState(false);
+  const [tutorialOpen, setTutorialOpen] = useState(false);
 
   const setPlateIds = (
     setter: React.Dispatch<React.SetStateAction<ReadonlySet<number>>>,
@@ -81,6 +88,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setStateAt(Date.now());
       // Device clock skew protection: align client countdowns to server time
       if (s) setClockOffset(s.serverNow - fetchedAt);
+      // First launch onboarding — shown after the first successful state load
+      if (s && localStorage.getItem(TUTORIAL_SEEN_KEY) !== '1') setTutorialOpen(true);
       void refreshSeasonFlag();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Ошибка загрузки');
@@ -123,6 +132,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         stateAt,
         clockOffset,
         error,
+        tutorialOpen,
+        openTutorial: () => setTutorialOpen(true),
+        closeTutorial: () => {
+          localStorage.setItem(TUTORIAL_SEEN_KEY, '1');
+          setTutorialOpen(false);
+        },
         soldPlateIds,
         markPlatesSold,
         pendingPlateIds,

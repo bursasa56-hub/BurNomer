@@ -10,6 +10,7 @@ import { ShopScreen } from './screens/ShopScreen';
 import { MarketScreen } from './screens/MarketScreen';
 import { ProfileScreen, type ProfileSection } from './screens/ProfileScreen';
 import { IconSlot, IconStack, IconUser, IconCoin, IconClose, IconStar, IconTag } from './components/Icons';
+import { Tutorial } from './components/Tutorial';
 
 type Tab = 'generator' | 'plates' | 'shop' | 'market' | 'profile';
 
@@ -191,7 +192,7 @@ function Header({ onOpenProfile }: { onOpenProfile(): void }) {
 }
 
 function Shell() {
-  const { state, error, setError, retry, mode, setMode, switching } = useStore();
+  const { state, error, setError, retry, mode, setMode, switching, tutorialOpen, closeTutorial } = useStore();
   const [tab, setTab] = useState<Tab>('generator');
   const [profileSection, setProfileSection] = useState<ProfileSection>('overview');
   const tabs = TABS.filter((t) => mode !== 'season' || t.id !== 'market');
@@ -273,6 +274,7 @@ function Shell() {
         )}
       </main>
       {error && <div className="toast">{error}</div>}
+      <Tutorial open={tutorialOpen} onClose={closeTutorial} />
       <nav className="tabbar">
         {tabs.map((t) => (
           <button
