@@ -773,6 +773,8 @@ export function resetSeasonUser(userId: number): { ok: true } | { ok: false; err
       `UPDATE season_users SET balance = ?, total_sold = 0, last_collect_at = ?, last_spin_at = NULL, balance_updated_at = ?
        WHERE season_id = ? AND user_id = ?`,
     ).run(SEASON_START_BALANCE, now, now, season.id, userId);
+    // The player re-takes the tutorial after any account reset
+    db.prepare('UPDATE users SET tutorial_done = 0 WHERE id = ?').run(userId);
     db.prepare('UPDATE season_flags SET resolved = 1 WHERE season_id = ? AND user_id = ?').run(season.id, userId);
   });
   tx();

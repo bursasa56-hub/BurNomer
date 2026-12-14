@@ -36,9 +36,9 @@ interface Store {
 
 const StoreContext = createContext<Store | null>(null);
 
-/** Set once the player dismissed the tutorial this session — the server flag
- *  (users.tutorial_done) is the cross-device source of truth */
-let tutorialDismissedThisSession = false;
+/** When the player last dismissed the tutorial this session — a reset (server
+ *  flag cleared) re-shows it after this cooldown */
+let tutorialDismissedAt = 0;
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<GameState | null>(null);
@@ -91,7 +91,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // Device clock skew protection: align client countdowns to server time
       if (s) setClockOffset(s.serverNow - fetchedAt);
       // Onboarding: every player who logs in before completing it
-      if (s && !s.user.tutorialDone && !tutorialDismissedThisSession) setTutorialOpen(true);
+      if (s && !s.user.tutorialDone && Date.now() - tutorialDismissedAt > 3000) setTutorialOpen(true);
       void refreshSeasonFlag();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Ошибка загрузки');
@@ -137,7 +137,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         tutorialOpen,
         openTutorial: () => setTutorialOpen(true),
         closeTutorial: () => {
-          tutorialDismissedThisSession = true;
+          tutorialDismissedAt = Date.now();
           void api.tutorialDone().catch(() => {});
           setTutorialOpen(false);
         },

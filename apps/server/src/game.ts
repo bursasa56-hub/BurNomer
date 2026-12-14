@@ -629,7 +629,7 @@ export function resetPlayerProgress(rawUsername: string): { ok: true; result: Ad
     db.prepare('DELETE FROM upgrades WHERE user_id = ?').run(user.id);
     db.prepare(
       `UPDATE users SET balance = ?, total_sold = 0, last_collect_at = ?, last_spin_at = NULL,
-       daily_streak = 0, daily_last_claim = NULL WHERE id = ?`,
+       daily_streak = 0, daily_last_claim = NULL, tutorial_done = 0 WHERE id = ?`,
     ).run(START_BALANCE, Date.now(), user.id);
     return { username: user.username ?? username, clearedBalance: user.balance, removedPlates, removedSpins };
   });
