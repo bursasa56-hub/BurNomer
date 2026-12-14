@@ -49,6 +49,7 @@ if (fs.existsSync(config.staticDir)) {
   await app.register(fastifyStatic, {
     root: config.staticDir,
     prefix: '/app3/',
+    decorateReply: false,
     setHeaders: (res, path) => {
       if (path.endsWith('.html')) {
         res.setHeader('Cache-Control', 'no-store');
