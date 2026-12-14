@@ -145,7 +145,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         },
         markTutorialStep: (step: number) => {
           setState((prev) =>
-            prev ? { ...prev, user: { ...prev.user, tutorialStep: step, tutorialDone: step >= 7 } } : prev,
+            prev ? { ...prev, user: { ...prev.user, tutorialStep: step, tutorialDone: step >= 10 } } : prev,
           );
         },
         soldPlateIds,

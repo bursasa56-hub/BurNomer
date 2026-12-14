@@ -33,11 +33,11 @@ interface ClickStepDef {
   rings: string[];
   title: string;
   text: string;
-  /** Real game event that completes the step → shows ДАЛЬШЕ */
+  /** Real game event that completes the step */
   waitFor?: WaitKind;
   /** Navigation steps complete when the player arrives at this screen */
   arriveScreen?: TutorialScreen;
-  /** Text shown after the action is confirmed (before ДАЛЬШЕ) */
+  /** Text shown after the action is confirmed */
   readyText?: string;
 }
 
@@ -162,9 +162,47 @@ const STEPS: Record<number, StepDef> = {
   },
 };
 
-const DIM_OUT = 'rgba(5, 6, 10, 0.55)';
-const DIM_IN = 'rgba(5, 6, 10, 0.4)';
+const DIM = 'rgba(5, 6, 10, 0.55)';
 const ACCENT = '#ffd34d';
+
+const clamp = (v: number, min: number, max: number) => Math.min(Math.max(v, min), max);
+
+/** Keeps the page scroll pinned: computes the minimal scroll offset that puts
+ *  the target inside the visible zone (between the coach bar and the tabbar)
+ *  and enforces it EVERY frame — nothing (keyboard, WebView scroll
+ *  restoration, momentum) can move the page elsewhere. */
+function useScrollLock() {
+  const lockY = useRef<number | null>(null);
+  const enforce = (el: HTMLElement) => {
+    const vh = window.innerHeight;
+    const bar = document.querySelector('.tutorial-bar');
+    const tab = document.querySelector('.tabbar');
+    const zoneTop = (bar ? bar.getBoundingClientRect().bottom : 120) + 8;
+    const zoneBottom = (tab ? tab.getBoundingClientRect().top : vh - 90) - 8;
+    const maxScroll = Math.max(0, document.documentElement.scrollHeight - vh);
+    const cur = window.scrollY;
+    const r = el.getBoundingClientRect();
+    const inside = r.top >= zoneTop && r.bottom <= zoneBottom;
+    if (!inside) {
+      let delta = 0;
+      if (r.bottom > zoneBottom) delta = r.bottom - zoneBottom;
+      else if (r.top < zoneTop) delta = r.top - zoneTop;
+      const y = clamp(cur + delta, 0, maxScroll);
+      if (Math.abs(cur - y) > 1) window.scrollTo(0, y);
+      lockY.current = y;
+    } else if (lockY.current !== null && Math.abs(cur - lockY.current) > 1) {
+      window.scrollTo(0, lockY.current);
+    }
+  };
+  const reset = () => {
+    lockY.current = 0;
+    window.scrollTo(0, 0);
+    document.querySelectorAll('.screen, .app-main, .profile-section').forEach((el) => {
+      (el as HTMLElement).scrollTop = 0;
+    });
+  };
+  return { enforce, reset };
+}
 
 /** TutorialManager — a finite state machine driven by real game events.
  *  Current step is persisted server-side (users.tutorial_step) and survives
@@ -173,14 +211,14 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
   const { state, markTutorialStep } = useStore();
   const [ready, setReady] = useState(false);
   const advancedRef = useRef(false);
-  const scrolledRef = useRef('');
   const baseline = useRef({ spins: 0, upgrades: 0, equipped: 0 });
   const spotRef = useRef<HTMLDivElement[] | null>(null);
+  const dbgRef = useRef<HTMLDivElement | null>(null);
+  const scroller = useScrollLock();
 
-  const stepId = open ? Math.min(Math.max(state?.user.tutorialStep ?? WELCOME, WELCOME), FINISH) : 0;
+  const stepId = open ? clamp(state?.user.tutorialStep ?? WELCOME, WELCOME, FINISH) : 0;
   const def = STEPS[stepId];
   const actionStep = def?.kind === 'click' ? def : null;
-  const last = stepId === FINISH;
 
   const advance = (next: number) => {
     markTutorialStep(next);
@@ -195,17 +233,20 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
   };
 
   // --- spotlight layers (built once per open, mutated per frame) ---
-  const clearSpotlight = () => {
-    document.querySelectorAll('[data-tutorial-spot="1"]').forEach((d) => d.remove());
+  const clearElevation = () => {
     document.querySelectorAll('.tutorial-target').forEach((el) => {
       const htmlEl = el as HTMLElement;
       htmlEl.classList.remove('tutorial-target');
-      htmlEl.removeAttribute('data-tutorial-elevated');
       if (htmlEl.getAttribute('data-tutorial-inline-pos') === '1') {
         htmlEl.style.removeProperty('position');
         htmlEl.removeAttribute('data-tutorial-inline-pos');
       }
     });
+  };
+
+  const clearSpotlight = () => {
+    document.querySelectorAll('[data-tutorial-spot="1"]').forEach((d) => d.remove());
+    clearElevation();
     spotRef.current = null;
   };
 
@@ -216,8 +257,7 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
       d.style.left = '0';
       d.style.top = '0';
       d.style.zIndex = '95';
-      d.style.background = DIM_OUT;
-      // panels intercept clicks — nothing outside the ring is pressable
+      d.style.background = DIM;
       d.setAttribute('data-tutorial-spot', '1');
       document.body.appendChild(d);
       return d;
@@ -238,14 +278,15 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
     return [mkDim(), mkDim(), mkDim(), mkDim(), mkRing(), mkRing()];
   };
 
-  const setRect = (d: HTMLDivElement, x: number, y: number, w: number, h: number, dim: string): void => {
+  const setRect = (d: HTMLDivElement, x: number, y: number, w: number, h: number): void => {
     d.style.left = `${Math.round(x)}px`;
     d.style.top = `${Math.round(y)}px`;
     d.style.width = `${Math.max(0, Math.round(w))}px`;
     d.style.height = `${Math.max(0, Math.round(h))}px`;
-    d.style.background = dim;
     d.style.display = 'block';
   };
+
+  const hideAll = (layers: HTMLDivElement[]) => layers.forEach((d) => (d.style.display = 'none'));
 
   const elevate = (el: HTMLElement) => {
     el.classList.add('tutorial-target');
@@ -259,7 +300,7 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
     if (backdrop) backdrop.classList.add('tutorial-target');
   };
 
-  // Lock page scroll while the coach is on screen
+  // Block manual scrolling while the coach is on screen
   useEffect(() => {
     if (!open) return;
     const block = (e: Event) => e.preventDefault();
@@ -271,25 +312,20 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
     };
   }, [open]);
 
-  // Reset the transient state when the step changes
+  // Reset transient state + scroll pin on every step change
   useEffect(() => {
     setReady(false);
     advancedRef.current = false;
-    scrolledRef.current = '';
     baseline.current = {
       spins: state?.user.spins ?? 0,
       upgrades: state?.upgrades.length ?? 0,
       equipped: state?.equipped.length ?? 0,
     };
-    // start every step from the top of the page — the WebView restores the
-    // old scroll position on reload, which breaks the spotlight placement
-    window.scrollTo(0, 0);
-    document.querySelectorAll('.screen, .app-main, .profile-section').forEach((el) => {
-      (el as HTMLElement).scrollTop = 0;
-    });
+    scroller.reset();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stepId]);
 
-  // Auto-navigate to the screen of regular action steps on entry
+  // Auto-navigate to the screen of event-waiting steps on entry
   // (navigation steps are NOT auto-navigated — tapping the tab IS the lesson)
   useEffect(() => {
     if (!open || !actionStep) return;
@@ -298,9 +334,10 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
       else if (actionStep.screen === 'plates') navigate.toPlates();
       else if (actionStep.screen === 'upgrades') navigate.toUpgrades();
     }
-  }, [stepId, open, screen, actionStep, navigate]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stepId, open, screen, actionStep]);
 
-  // The live tracking loop (rAF): screen lock + spotlight on real bounds
+  // The live tracking loop (rAF): screen lock, scroll pin, spotlight
   useEffect(() => {
     if (!open) {
       clearSpotlight();
@@ -311,54 +348,59 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
     const [topP, bottomP, leftP, rightP, ring1, ring2] = layers;
 
     const frame = () => {
-      const def = STEPS[stepId];
-      if (!def || def.kind !== 'click') {
-        // center steps use their own backdrop — hide the spotlight
-        topP.style.display = 'none';
-        bottomP.style.display = 'none';
-        leftP.style.display = 'none';
-        rightP.style.display = 'none';
-        ring1.style.display = 'none';
-        ring2.style.display = 'none';
+      const cur = STEPS[stepId];
+      if (dbgRef.current) {
+        dbgRef.current.textContent = `шаг ${stepId} · прокрутка ${Math.round(window.scrollY)}px`;
+      }
+      if (!cur || cur.kind !== 'click') {
+        hideAll(layers);
         return;
       }
       // screen lock: bounce the player back if they wandered off
-      if (screen !== def.screen) {
-        if (def.screen === 'generator') navigate.toGenerator();
-        else if (def.screen === 'plates') navigate.toPlates();
-        else if (def.screen === 'profile') navigate.toOverview();
-        else if (def.screen === 'upgrades') navigate.toUpgrades();
+      if (screen !== cur.screen) {
+        if (cur.screen === 'generator') navigate.toGenerator();
+        else if (cur.screen === 'plates') navigate.toPlates();
+        else if (cur.screen === 'profile') navigate.toOverview();
+        else if (cur.screen === 'upgrades') navigate.toUpgrades();
+        hideAll(layers);
         return;
       }
       // slot tile step completes when the picker is rendered
-      if (def.id === SLOT_TILE) {
-        const pickerOpen = document.querySelector('.slot-picker-list') !== null;
-        if (pickerOpen) {
-          advance(Math.min(def.id + 1, FINISH));
-          return;
-        }
+      if (cur.id === SLOT_TILE && document.querySelector('.slot-picker-list') !== null) {
+        advance(Math.min(cur.id + 1, FINISH));
+        return;
       }
-      const clickEl = document.querySelector(def.target);
-      if (!clickEl) return;
-      elevate(clickEl as HTMLElement);
-      const clickRect = clickEl.getBoundingClientRect();
+      const el = document.querySelector(cur.target) as HTMLElement | null;
+      if (!el) {
+        hideAll(layers);
+        return;
+      }
+      // ready pause: the action is confirmed — dim everything, no highlight,
+      // nothing is clickable until the coach advances
+      if (advancedRef.current) {
+        clearElevation();
+        setRect(topP, 0, 0, window.innerWidth, window.innerHeight);
+        hideAll([bottomP, leftP, rightP, ring1, ring2]);
+        return;
+      }
+      elevate(el);
+      scroller.enforce(el);
+      const r = el.getBoundingClientRect();
       const vh = window.innerHeight;
       const vw = window.innerWidth;
       // dim everything except the click target
-      setRect(topP, 0, 0, vw, Math.max(0, clickRect.top), DIM_OUT);
-      setRect(bottomP, 0, clickRect.bottom, vw, Math.max(0, vh - clickRect.bottom), DIM_OUT);
-      setRect(leftP, 0, clickRect.top, Math.max(0, clickRect.left), clickRect.height, DIM_OUT);
-      setRect(rightP, clickRect.right, clickRect.top, Math.max(0, vw - clickRect.right), clickRect.height, DIM_OUT);
+      setRect(topP, 0, 0, vw, Math.max(0, r.top));
+      setRect(bottomP, 0, r.bottom, vw, Math.max(0, vh - r.bottom));
+      setRect(leftP, 0, r.top, Math.max(0, r.left), r.height);
+      setRect(rightP, r.right, r.top, Math.max(0, vw - r.right), r.height);
       // ring 1 on the click target
-      setRect(ring1, clickRect.left - 3, clickRect.top - 3, clickRect.width + 6, clickRect.height + 6, 'transparent');
-      ring1.style.display = 'block';
+      setRect(ring1, r.left - 3, r.top - 3, r.width + 6, r.height + 6);
       // ring 2 on a container (e.g. the СКОРОСТЬ branch card on the upgrade step)
-      const containerSel = def.rings[1];
+      const containerSel = cur.rings[1];
       const containerEl = containerSel ? document.querySelector(containerSel) : null;
       if (containerEl) {
         const r2 = containerEl.getBoundingClientRect();
-        setRect(ring2, r2.left - 3, r2.top - 3, r2.width + 6, r2.height + 6, 'transparent');
-        ring2.style.display = 'block';
+        setRect(ring2, r2.left - 3, r2.top - 3, r2.width + 6, r2.height + 6);
       } else {
         ring2.style.display = 'none';
       }
@@ -373,10 +415,10 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
       cancelAnimationFrame(raf);
       clearSpotlight();
     };
-  }, [stepId, open, screen, navigate]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stepId, open, screen]);
 
-  // Show «ОТЛИЧНО!» when the awaited game event is confirmed in the state,
-  // then auto-continue: the spin step waits for the reel to finish
+  // Show «ОТЛИЧНО!» when the awaited game event is confirmed in the state
   useEffect(() => {
     if (!open || !actionStep || !actionStep.waitFor || ready || advancedRef.current) return;
     const wait = actionStep.waitFor;
@@ -398,14 +440,11 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
     const delay = wait === 'spin' ? (state?.user.stats.cooldownMs || 10_000) + 300 : 700;
     const t = setTimeout(() => {
       advancedRef.current = false;
-      const next = Math.min(stepId + 1, FINISH);
-      markTutorialStep(next);
-      void api.tutorialStep(next).catch(() => {
-        setTimeout(() => void api.tutorialStep(next).catch(() => {}), 2000);
-      });
+      advance(Math.min(stepId + 1, FINISH));
     }, delay);
     return () => clearTimeout(t);
-  }, [ready, open, actionStep, stepId, state?.user.stats.cooldownMs, markTutorialStep]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, open, actionStep, stepId, state?.user.stats.cooldownMs]);
 
   // Navigation steps complete when the player arrives at the target screen
   useEffect(() => {
@@ -456,17 +495,17 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
   }
 
   const clickDef = def;
-  const barText = ready && clickDef.readyText ? clickDef.readyText : clickDef.text
   return (
     <div className="tutorial-bar">
       <div className="tutorial-bar-head">
         <span className="tutorial-bar-title">{clickDef.title}</span>
         {dots}
         <button className="tutorial-skip-step" onClick={skip}>
-          Пропустить обучение
+          Пропустить
         </button>
       </div>
       <p className="tutorial-bar-text">{ready && clickDef.readyText ? clickDef.readyText : clickDef.text}</p>
+      <div className="tutorial-dbg" ref={dbgRef} />
     </div>
   );
 }
