@@ -7,6 +7,7 @@ export interface TutorialNavigate {
   toGenerator(): void;
   toPlates(): void;
   toUpgrades(): void;
+  toProfile(): void;
   toOverview(): void;
 }
 
@@ -355,7 +356,7 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
       const headerEl = document.querySelector('.app-header');
       const barEl = document.querySelector('.tutorial-bar');
       if (headerEl && barEl) {
-        (barEl as HTMLElement).style.top = `${Math.round(headerEl.getBoundingClientRect().bottom + 6)}px`;
+        (barEl as HTMLElement).style.top = `${Math.round(headerEl.getBoundingClientRect().bottom + 22)}px`;
       }
       if (!cur || cur.kind !== 'click') {
         hideAll(layers);
@@ -375,7 +376,7 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
         if (cur.arriveScreen || advancedRef.current) return;
         if (cur.screen === 'generator') navigate.toGenerator();
         else if (cur.screen === 'plates') navigate.toPlates();
-        else if (cur.screen === 'profile') navigate.toOverview();
+        else if (cur.screen === 'profile') navigate.toProfile();
         else if (cur.screen === 'upgrades') navigate.toUpgrades();
         return;
       }

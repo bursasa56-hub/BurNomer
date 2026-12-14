@@ -202,6 +202,10 @@ function Shell() {
       setTab('profile');
       setProfileSection('upgrades');
     },
+    toProfile: () => {
+      setTab('profile');
+      setProfileSection('overview');
+    },
     toOverview: () => {
       setTab('generator');
       setProfileSection('overview');
@@ -215,7 +219,9 @@ function Shell() {
         ? 'plates'
         : tab === 'profile' && profileSection === 'upgrades'
           ? 'upgrades'
-          : 'other';
+          : tab === 'profile' && profileSection === 'overview'
+            ? 'profile'
+            : 'other';
   const tabs = TABS.filter((t) => mode !== 'season' || t.id !== 'market');
   const seasonStatus = (state as SeasonGameState | null)?.season?.status ?? null;
   // No state in season mode = the season is over (server answers state:null)
