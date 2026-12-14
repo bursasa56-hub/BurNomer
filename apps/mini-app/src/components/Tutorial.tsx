@@ -401,15 +401,11 @@ export function Tutorial({ open, onClose, navigate, screen, clockOffset }: Tutor
       if (!clickEl) return;
       elevate(clickEl as HTMLElement);
       const clickRect = clickEl.getBoundingClientRect();
-      // keep the target inside the safe zone: below the instruction bar,
-      // above the tabbar — scroll only when it is actually outside
-      const safeTop = 200;
-      const safeBottom = vh - 110;
-      const outside =
-        clickRect.top < safeTop || clickRect.bottom > safeBottom || clickRect.height > safeBottom - safeTop;
-      if (outside) {
-        const desiredCenterY = safeTop + (safeBottom - safeTop) / 2 - clickRect.height / 2;
-        const delta = clickRect.top - desiredCenterY;
+      // keep the target's top ~500px from the top (below the instruction bar,
+      // above the tabbar) — scroll only when it is out of position
+      const desiredTop = Math.min(500, vh - 280);
+      const delta = clickRect.top - desiredTop;
+      if (Math.abs(delta) > 40) {
         window.scrollTo({ top: window.scrollY + delta, behavior: 'smooth' });
       }
       // dim everything except the click target
