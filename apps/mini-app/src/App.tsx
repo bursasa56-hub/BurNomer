@@ -299,6 +299,7 @@ function Shell() {
           spins: state?.user.spins ?? 0,
           upgrades: state?.upgrades.length ?? 0,
           equipped: state?.equipped.length ?? 0,
+          cooldownMs: state?.user.stats.cooldownMs ?? 10_000,
         }}
         screen={tutorialScreen}
       />
