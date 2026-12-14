@@ -33,6 +33,11 @@ export function ProfileScreen({ section, setSection }: ProfileScreenProps) {
   const [history, setHistory] = useState<HistoryItem[] | null>(null);
   const [viewPlayerId, setViewPlayerId] = useState<number | null>(null);
 
+  // Leaving the top section always returns to the leaderboard on re-entry
+  useEffect(() => {
+    if (section !== 'top') setViewPlayerId(null);
+  }, [section]);
+
   useEffect(() => {
     if (history) return;
     api

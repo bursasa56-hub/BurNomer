@@ -26,8 +26,9 @@ export function SeasonAdminScreen() {
   const [suspicious, setSuspicious] = useState<SeasonSuspiciousAccount[]>([]);
   const [duration, setDuration] = useState(7);
   const [confirm1, setConfirm1] = useState(false);
-  const [confirm2, setConfirm2] = useState(false);
-  const [addOpen, setAddOpen] = useState(false);
+const [confirm2, setConfirm2] = useState(false);
+const [startConfirm, setStartConfirm] = useState(false);
+const [addOpen, setAddOpen] = useState(false);
   const [myGifts, setMyGifts] = useState<OwnerGiftInfo[] | null>(null);
   const [myGiftsLoading, setMyGiftsLoading] = useState(false);
   const [manualAdd, setManualAdd] = useState(false);
@@ -109,9 +110,25 @@ export function SeasonAdminScreen() {
             {duration === 14 && <button className="btn season-dur active">14 дней</button>}
             {duration !== 14 && <button className="btn season-dur" onClick={() => setDuration(14)}>14 дней</button>}
           </div>
-          <button className="btn admin-reset-btn" onClick={() => void act(() => api.adminSeasonStart(duration))}>
+          <button className="btn admin-reset-btn" onClick={() => setStartConfirm(true)}>
             ЗАПУСТИТЬ РОЗЫГРЫШ
           </button>
+        </div>
+      )}
+
+      {startConfirm && (
+        <div className="modal-backdrop" onClick={() => setStartConfirm(false)}>
+          <div className="modal card" onClick={(e) => e.stopPropagation()}>
+            <button className="modal-close" onClick={() => setStartConfirm(false)}>✕</button>
+            <div className="modal-head">ЗАПУСК РОЗЫГРЫША</div>
+            <p>Розыгрыш на <b>{duration} дней</b>. Всем игрокам придёт объявление, балансы у участников обнулятся.</p>
+            <div className="card-actions">
+              <button className="btn admin-reset-btn" onClick={() => { setStartConfirm(false); void act(() => api.adminSeasonStart(duration)); }}>
+                ЗАПУСТИТЬ РОЗЫГРЫШ
+              </button>
+              <button className="btn" onClick={() => setStartConfirm(false)}>Отмена</button>
+            </div>
+          </div>
         </div>
       )}
 
