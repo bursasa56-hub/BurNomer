@@ -110,6 +110,7 @@ export function Tutorial({ open, onClose, navigate, progress, screen }: Tutorial
   const [tipPos, setTipPos] = useState<{ top: number; left: number } | null>(null);
   const advancedRef = useRef(false);
   const scrolledRef = useRef('');
+  const phaseTimerRef = useRef<number | null>(null);
   const baseline = useRef({ spins: 0, upgrades: 0, equipped: 0 });
 
   const step = STEPS[stepIndex]!;
@@ -192,7 +193,21 @@ export function Tutorial({ open, onClose, navigate, progress, screen }: Tutorial
     document.body.appendChild(ring);
   };
 
-  // Lock page scroll while the coach is on screen
+  // Lock page scroll while the coach is on screen:
+  // block wheel/touchmove so the player can't scroll away manually
+  // (programmatic scrollIntoView fires no events and still works)
+  useEffect(() => {
+    if (!open) return;
+    const block = (e: Event) => e.preventDefault();
+    document.addEventListener('wheel', block, { passive: false, capture: true });
+    document.addEventListener('touchmove', block, { passive: false, capture: true });
+    return () => {
+      document.removeEventListener('wheel', block, { capture: true } as EventListenerOptions);
+      document.removeEventListener('touchmove', block, { capture: true } as EventListenerOptions);
+    };
+  }, [open]);
+
+  // Lock page scroll indicator class (body overflow)
   useEffect(() => {
     document.body.classList.toggle('tutorial-lock', open);
     return () => document.body.classList.remove('tutorial-lock');
@@ -242,11 +257,16 @@ export function Tutorial({ open, onClose, navigate, progress, screen }: Tutorial
         clearSpotlight();
         return;
       }
-      // equip step: advance the phase when the picker opens/closes
+      // equip step: advance the phase when the picker opens/closes — with a
+      // short pause so the highlight switch is visible
       if (step.waitFor === 'equip') {
         const pickerOpen = document.querySelector('.slot-picker-list') !== null;
-        const wantPhase = pickerOpen ? 1 : 0;
-        if (phase !== wantPhase) setPhase(wantPhase);
+        if (pickerOpen && phase === 0 && phaseTimerRef.current === null) {
+          phaseTimerRef.current = window.setTimeout(() => {
+            phaseTimerRef.current = null;
+            setPhase(1);
+          }, 900);
+        }
       }
       const spotEl = document.querySelector(step.spot);
       const spotRect = spotEl?.getBoundingClientRect() ?? null;
@@ -260,7 +280,7 @@ export function Tutorial({ open, onClose, navigate, progress, screen }: Tutorial
         return;
       }
       const fitsBelow = rect.bottom + 220 < window.innerHeight;
-      const top = fitsBelow ? rect.bottom + 14 : Math.max(12, rect.top - 210);
+      const top = fitsBelow ? rect.bottom + 26 : Math.max(12, rect.top - 225);
       const left = Math.min(Math.max(12, rect.left + rect.width / 2 - 160), window.innerWidth - 332);
       setTipPos({ top, left });
     };
@@ -270,6 +290,10 @@ export function Tutorial({ open, onClose, navigate, progress, screen }: Tutorial
     return () => {
       clearInterval(t);
       window.removeEventListener('resize', tick);
+      if (phaseTimerRef.current !== null) {
+        clearTimeout(phaseTimerRef.current);
+        phaseTimerRef.current = null;
+      }
       clearSpotlight();
     };
   }, [stepIndex, phase, open, screen]);
