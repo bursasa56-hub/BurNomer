@@ -24,9 +24,21 @@ if (bot) {
   });
 }
 
-// Serve built mini app in production
+// Serve built mini app in production.
+// HTML is always revalidated (no-cache) so players get fresh bundles
+// immediately after a deploy; hashed assets are immutable — cache hard.
 if (fs.existsSync(config.staticDir)) {
-  await app.register(fastifyStatic, { root: config.staticDir, prefix: '/app/' });
+  await app.register(fastifyStatic, {
+    root: config.staticDir,
+    prefix: '/app/',
+    setHeaders: (res, path) => {
+      if (path.endsWith('.html')) {
+        res.setHeader('Cache-Control', 'no-cache');
+      } else if (/\.(js|css|wav|png|jpg|svg)$/.test(path)) {
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      }
+    },
+  });
   app.setNotFoundHandler((request, reply) => {
     if (request.url.startsWith('/app')) {
       return reply.sendFile('index.html', config.staticDir);
