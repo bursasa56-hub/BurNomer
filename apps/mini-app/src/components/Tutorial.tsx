@@ -400,6 +400,15 @@ export function Tutorial({ open, onClose, navigate, screen, clockOffset }: Tutor
       const clickEl = document.querySelector(def.target);
       if (!clickEl) return;
       elevate(clickEl as HTMLElement);
+      // position the target above the tabbar once per step/phase
+      const key = `${stepId}:${ready}`;
+      if (scrolledRef.current !== key) {
+        scrolledRef.current = key;
+        const rect = clickEl.getBoundingClientRect();
+        const desiredCenterY = (vh - 100) * 0.45;
+        const delta = rect.top + rect.height / 2 - desiredCenterY;
+        window.scrollTo({ top: window.scrollY + delta, behavior: 'smooth' });
+      }
       const clickRect = clickEl.getBoundingClientRect();
       // dim everything except the click target
       setRect(topP, 0, 0, vw, Math.max(0, clickRect.top), DIM_OUT);
