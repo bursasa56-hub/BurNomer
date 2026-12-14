@@ -408,12 +408,6 @@ export function registerApi(app: FastifyInstance): void {
     }
   });
 
-  app.post('/api/tutorial/done', async (request) => {
-    const user = (request as unknown as { user: UserRow }).user;
-    db.prepare('UPDATE users SET tutorial_done = 1 WHERE id = ?').run(user.id);
-    return { ok: true };
-  });
-
   app.post('/api/tutorial/step', async (request) => {
     const user = (request as unknown as { user: UserRow }).user;
     const body = request.body as { step?: number } | null;
