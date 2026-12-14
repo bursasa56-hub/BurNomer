@@ -192,7 +192,7 @@ function Header({ onOpenProfile }: { onOpenProfile(): void }) {
 }
 
 function Shell() {
-  const { state, error, setError, retry, mode, setMode, switching, tutorialOpen, closeTutorial } = useStore();
+  const { state, error, setError, retry, mode, setMode, switching, tutorialOpen, closeTutorial, clockOffset } = useStore();
   const [tab, setTab] = useState<Tab>('generator');
   const [profileSection, setProfileSection] = useState<ProfileSection>('overview');
   const tutorialNavigate = {
@@ -301,6 +301,7 @@ function Shell() {
         onClose={closeTutorial}
         navigate={tutorialNavigate}
         screen={tutorialScreen}
+        clockOffset={clockOffset}
       />
       <nav className="tabbar">
         {tabs.map((t) => (
