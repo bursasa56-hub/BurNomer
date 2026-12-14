@@ -251,6 +251,8 @@ addColumnIfMissing('users', 'last_free_spin_at INTEGER');
 addColumnIfMissing('season_users', 'last_free_spin_at INTEGER');
 /** Telegram profile photo URL from initData (avatars for users unknown to the bot) */
 addColumnIfMissing('users', 'photo_url TEXT');
+/** Onboarding tutorial: 0 = must show on next login, 1 = completed */
+addColumnIfMissing('users', 'tutorial_done INTEGER NOT NULL DEFAULT 0');
 /** When the plate was put into a slot — income accrues only from that moment */
 addColumnIfMissing('plates', 'equipped_at INTEGER');
 /** When the buff was activated — money ×2 applies only to income accrued after it */
@@ -286,6 +288,7 @@ export interface UserRow {
   daily_last_claim: number | null;
   last_free_spin_at: number | null;
   photo_url: string | null;
+  tutorial_done: number;
 }
 
 export interface PlateRow {

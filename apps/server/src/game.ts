@@ -319,6 +319,7 @@ export function getState(
     level: levelFromSpins(levelSpins),
     isAdmin: user.tg_id === config.adminTgId,
     lastFreeSpinAt: user.last_free_spin_at,
+    tutorialDone: user.tutorial_done === 1,
   };
   return {
     user: publicUser,

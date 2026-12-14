@@ -36,7 +36,9 @@ interface Store {
 
 const StoreContext = createContext<Store | null>(null);
 
-const TUTORIAL_SEEN_KEY = 'burnomer_tutorial_seen';
+/** Set once the player dismissed the tutorial this session — the server flag
+ *  (users.tutorial_done) is the cross-device source of truth */
+let tutorialDismissedThisSession = false;
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<GameState | null>(null);
@@ -88,8 +90,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setStateAt(Date.now());
       // Device clock skew protection: align client countdowns to server time
       if (s) setClockOffset(s.serverNow - fetchedAt);
-      // First launch onboarding — shown after the first successful state load
-      if (s && localStorage.getItem(TUTORIAL_SEEN_KEY) !== '1') setTutorialOpen(true);
+      // Onboarding: every player who logs in before completing it
+      if (s && !s.user.tutorialDone && !tutorialDismissedThisSession) setTutorialOpen(true);
       void refreshSeasonFlag();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Ошибка загрузки');
@@ -135,7 +137,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         tutorialOpen,
         openTutorial: () => setTutorialOpen(true),
         closeTutorial: () => {
-          localStorage.setItem(TUTORIAL_SEEN_KEY, '1');
+          tutorialDismissedThisSession = true;
+          void api.tutorialDone().catch(() => {});
           setTutorialOpen(false);
         },
         soldPlateIds,

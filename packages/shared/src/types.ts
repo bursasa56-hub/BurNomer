@@ -46,6 +46,8 @@ export interface PublicUser {
   isAdmin: boolean;
   /** Last free (broke-safety-net) spin time — drives the 10 min cooldown */
   lastFreeSpinAt: number | null;
+  /** Onboarding tutorial completed */
+  tutorialDone: boolean;
 }
 
 export interface GameState {
