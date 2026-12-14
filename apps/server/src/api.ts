@@ -417,6 +417,14 @@ export function registerApi(app: FastifyInstance): void {
     return { ok: true, step };
   });
 
+  app.post('/api/tutorial/replay', async (request) => {
+    const user = (request as unknown as { user: UserRow }).user;
+    // explicit replay from the profile menu: reset the step so the
+    // monotonic step updates work from the beginning again
+    db.prepare('UPDATE users SET tutorial_step = 0, tutorial_done = 0 WHERE id = ?').run(user.id);
+    return { ok: true };
+  });
+
   app.post('/api/tutorial/done', async (request) => {
     const user = (request as unknown as { user: UserRow }).user;
     db.prepare('UPDATE users SET tutorial_done = 1, tutorial_step = 10 WHERE id = ?').run(user.id);

@@ -137,7 +137,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         clockOffset,
         error,
         tutorialOpen,
-        openTutorial: () => setTutorialOpen(true),
+        openTutorial: () => {
+          // explicit replay from the profile menu: reset the step (server
+          // + local) so the whole tutorial goes from the beginning
+          void api
+            .tutorialReplay()
+            .catch(() => {})
+            .finally(() => {
+              setState((prev) =>
+                prev ? { ...prev, user: { ...prev.user, tutorialStep: 0, tutorialDone: false } } : prev,
+              );
+              setTutorialOpen(true);
+            });
+        },
         closeTutorial: () => {
           tutorialDismissedAt = Date.now();
           void api.tutorialDone().catch(() => {});
