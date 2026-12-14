@@ -202,6 +202,10 @@ function Shell() {
       setTab('profile');
       setProfileSection('upgrades');
     },
+    toOverview: () => {
+      setTab('generator');
+      setProfileSection('overview');
+    },
   };
   // Which screen the player is on — the tutorial locks them to the step's screen
   const tutorialScreen: TutorialScreen =

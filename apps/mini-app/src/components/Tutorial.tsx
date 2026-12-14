@@ -4,6 +4,8 @@ export interface TutorialNavigate {
   toGenerator(): void;
   toPlates(): void;
   toUpgrades(): void;
+  /** Close the coach and return the player to the main game screen */
+  toOverview(): void;
 }
 
 export interface TutorialProgress {
@@ -37,6 +39,8 @@ interface ActionStep {
   text: string;
   /** Text for phase 1+ (multi-phase steps, e.g. slot tile → picker button) */
   text2?: string;
+  /** Where the instruction card goes: fixed top bar, or anchored to the target */
+  tipSide: 'topbar' | 'below';
   waitFor: 'spin' | 'equip' | 'upgrade';
 }
 
@@ -55,7 +59,7 @@ const STEPS: Step[] = [
     kind: 'center',
     emoji: '🎰',
     title: 'Давай освоимся!',
-    text: '4 живых шага: сделаешь первую крутку, поставишь номер в слот и вкачаешься. Следуй за подсказкой сверху.',
+    text: '6 коротких шагов: крутка → слот → прокачка. Я подсвечиваю кнопку и жду, пока ты её нажмёшь.',
     cta: 'ПОГНАЛИ',
   },
   {
@@ -65,6 +69,7 @@ const STEPS: Step[] = [
     targets: ['.spin-row .btn-spin'],
     title: 'Сделай первую крутку',
     text: 'Жми большую зелёную кнопку — спишется 2 500 ₽ и выпадет твой первый номер.',
+    tipSide: 'topbar',
     waitFor: 'spin',
   },
   {
@@ -81,7 +86,8 @@ const STEPS: Step[] = [
     targets: ['.slot-tile.empty', '.slot-picker-row .btn-primary'],
     title: 'Поставь номер в слот',
     text: 'Тапни по пустому слоту с плюсом.',
-    text2: 'Теперь выбери любой номер и нажми «В СЛОТ» — он начнёт приносить доход каждый час.',
+    text2: 'Теперь нажми «В СЛОТ» напротив любого номера — он начнёт приносить доход каждый час.',
+    tipSide: 'below',
     waitFor: 'equip',
   },
   {
@@ -90,7 +96,8 @@ const STEPS: Step[] = [
     spot: '.screen',
     targets: ['.btn-upgrade'],
     title: 'Вкачайся один раз',
-    text: 'Жми «ПРОКАЧАТЬ» на первом узле (Скорость) за 8 000 ₽ — каждая крутка станет быстрее, и это навсегда.',
+    text: 'Жми «ПРОКАЧАТЬ» на первом узле (Скорость, 8 000 ₽) — каждая крутка станет быстрее, и это навсегда.',
+    tipSide: 'below',
     waitFor: 'upgrade',
   },
   {
@@ -106,15 +113,17 @@ const TICK_MS = 300;
 const DIM_OUT = 'rgba(5, 6, 10, 0.55)';
 const DIM_IN = 'rgba(5, 6, 10, 0.4)';
 const ACCENT = '#ffd34d';
+const TIP_EST_HEIGHT = 150;
 
 export function Tutorial({ open, onClose, navigate, progress, screen }: TutorialProps) {
   const [stepIndex, setStepIndex] = useState(0);
   const [phase, setPhase] = useState(0);
+  const [tipStyle, setTipStyle] = useState<Record<string, string> | null>(null);
   const advancedRef = useRef(false);
   const scrolledRef = useRef('');
-  const phaseTimerRef = useRef<number | null>(null);
   const elevatedRef = useRef<Element[]>([]);
   const baseline = useRef({ spins: 0, upgrades: 0, equipped: 0 });
+  const tipElRef = useRef<HTMLDivElement | null>(null);
 
   const step = STEPS[stepIndex]!;
   const last = stepIndex === STEPS.length - 1;
@@ -122,36 +131,35 @@ export function Tutorial({ open, onClose, navigate, progress, screen }: Tutorial
   // --- spotlight: fixed viewport panels — they intercept every stray click ---
   const clearSpotlight = () => {
     document.querySelectorAll('[data-tutorial-dim="1"]').forEach((d) => d.remove());
-    elevatedRef.current.forEach((el) => el.classList.remove('tutorial-target'));
-    elevatedRef.current = [];
+    document.querySelectorAll('[data-tutorial-elevated="1"]').forEach((el) => {
+      el.classList.remove('tutorial-target');
+      el.removeAttribute('data-tutorial-elevated');
+    });
   };
 
-  const panel = (css: Record<string, string>, dim: string): HTMLDivElement => {
+  const panel = (css: Record<string, string>, dim: string): void => {
     const d = document.createElement('div');
     for (const [k, v] of Object.entries(css)) (d.style as unknown as Record<string, string>)[k] = v;
     d.style.background = dim;
     // panels intercept clicks — nothing outside the highlighted target is pressable
     d.setAttribute('data-tutorial-dim', '1');
     document.body.appendChild(d);
-    return d;
   };
 
   /** Elevate the clickable target (and its modal, if any) above the dim panels */
   const elevate = (el: Element) => {
-    if (!el.classList.contains('tutorial-target')) {
-      el.classList.add('tutorial-target');
-      elevatedRef.current.push(el);
-    }
+    const targets: Element[] = [el];
     const modal = el.closest('.modal');
-    if (modal && !modal.classList.contains('tutorial-target')) {
-      modal.classList.add('tutorial-target');
-      elevatedRef.current.push(modal);
-    }
+    if (modal) targets.push(modal);
     const backdrop = el.closest('.modal-backdrop');
-    if (backdrop && !backdrop.classList.contains('tutorial-target')) {
-      backdrop.classList.add('tutorial-target');
-      elevatedRef.current.push(backdrop);
+    if (backdrop) targets.push(backdrop);
+    for (const t of targets) {
+      if (!t.classList.contains('tutorial-target')) {
+        t.classList.add('tutorial-target');
+        t.setAttribute('data-tutorial-elevated', '1');
+      }
     }
+    elevatedRef.current = targets;
   };
 
   /** Dim everything outside spotRect; inside it — dim only around targetRect */
@@ -265,19 +273,20 @@ export function Tutorial({ open, onClose, navigate, progress, screen }: Tutorial
         else if (step.screen === 'upgrades') navigate.toUpgrades();
         return;
       }
+      // equip step: the picker opening immediately switches the highlighted
+      // target from the empty tile to the picker's «В СЛОТ» button
+      if (step.waitFor === 'equip' && phase === 0) {
+        if (document.querySelector('.slot-picker-list') !== null) {
+          setPhase(1);
+          return;
+        }
+      }
       const target = step.targets[Math.min(phase, step.targets.length - 1)]!;
       const el = document.querySelector(target);
-      if (!el) return;
-      // equip step: advance the phase when the picker opens — with a short
-      // pause so the highlight switch is visible
-      if (step.waitFor === 'equip') {
-        const pickerOpen = document.querySelector('.slot-picker-list') !== null;
-        if (pickerOpen && phase === 0 && phaseTimerRef.current === null) {
-          phaseTimerRef.current = window.setTimeout(() => {
-            phaseTimerRef.current = null;
-            setPhase(1);
-          }, 500);
-        }
+      if (!el) {
+        setTipStyle(null);
+        clearSpotlight();
+        return;
       }
       const spotEl = document.querySelector(step.spot);
       const spotRect = spotEl?.getBoundingClientRect() ?? null;
@@ -293,6 +302,25 @@ export function Tutorial({ open, onClose, navigate, progress, screen }: Tutorial
         el.scrollIntoView({ block: 'center', behavior: 'smooth' });
         return;
       }
+      // instruction placement
+      const vw = window.innerWidth;
+      if (step.tipSide === 'topbar') {
+        setTipStyle(null); // the bar is CSS-positioned below the header
+        return;
+      }
+      const vh = window.innerHeight;
+      const width = Math.min(340, vw - 24);
+      let top: number;
+      let left: number;
+      const freeBelow = vh - rect.bottom - 16;
+      if (step.tipSide === 'below' || freeBelow < TIP_EST_HEIGHT + 12) {
+        top = rect.bottom + 10;
+        if (top + TIP_EST_HEIGHT > vh - 12) top = Math.max(12, rect.top - TIP_EST_HEIGHT - 10);
+      } else {
+        top = rect.top - TIP_EST_HEIGHT - 10;
+      }
+      left = Math.min(Math.max(12, rect.left + rect.width / 2 - width / 2), vw - width - 12);
+      setTipStyle({ top: `${top}px`, left: `${left}px`, width: `${width}px` });
     };
     tick();
     const t = setInterval(tick, TICK_MS);
@@ -300,10 +328,6 @@ export function Tutorial({ open, onClose, navigate, progress, screen }: Tutorial
     return () => {
       clearInterval(t);
       window.removeEventListener('resize', tick);
-      if (phaseTimerRef.current !== null) {
-        clearTimeout(phaseTimerRef.current);
-        phaseTimerRef.current = null;
-      }
       clearSpotlight();
     };
   }, [stepIndex, phase, open, screen]);
@@ -353,7 +377,17 @@ export function Tutorial({ open, onClose, navigate, progress, screen }: Tutorial
           <div className="tutorial-title">{step.title}</div>
           <p className="tutorial-text">{step.text}</p>
           {dots}
-          <button className="btn btn-primary" onClick={() => (last ? onClose() : next())}>
+          <button
+            className="btn btn-primary"
+            onClick={() => {
+              if (last) {
+                navigate.toOverview();
+                onClose();
+              } else {
+                next();
+              }
+            }}
+          >
             {step.cta}
           </button>
         </div>
@@ -361,10 +395,10 @@ export function Tutorial({ open, onClose, navigate, progress, screen }: Tutorial
     );
   }
 
-  // Action step: a fixed instruction bar below the header — it never covers
-  // the highlighted button, cards or any content the player interacts with
+  // Action step: instruction bar — fixed under the header for the generator
+  // step, anchored near the target for the rest
   return (
-    <div className="tutorial-tip">
+    <div className="tutorial-tip" style={step.tipSide === 'topbar' ? undefined : tipStyle ?? undefined}>
       <div className="tutorial-tip-title">{actionStep!.title}</div>
       <p className="tutorial-tip-text">{barText}</p>
       <div className="tutorial-tip-foot">
