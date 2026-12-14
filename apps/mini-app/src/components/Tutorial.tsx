@@ -351,12 +351,19 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
 
     const frame = () => {
       const cur = STEPS[stepId];
-      // pin the coach bar right under the real header (measured) — never
-      // overlaps the header regardless of screen or safe-area insets
+      // pin the coach bar right above the section's content (measured) —
+      // close to the interface but never stuck to it, never over the header
       const headerEl = document.querySelector('.app-header');
       const barEl = document.querySelector('.tutorial-bar');
+      const spacerEl = document.querySelector('.tutorial-spacer');
       if (headerEl && barEl) {
-        (barEl as HTMLElement).style.top = `${Math.round(headerEl.getBoundingClientRect().bottom + 22)}px`;
+        const headerBottom = headerEl.getBoundingClientRect().bottom;
+        const barH = barEl.getBoundingClientRect().height;
+        const contentTop = spacerEl
+          ? spacerEl.getBoundingClientRect().bottom
+          : headerBottom + 120;
+        const barTop = Math.max(headerBottom + 6, contentTop - barH - 10);
+        (barEl as HTMLElement).style.top = `${Math.round(barTop)}px`;
       }
       if (!cur || cur.kind !== 'click') {
         hideAll(layers);
