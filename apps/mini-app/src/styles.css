@@ -3796,7 +3796,7 @@ body.tutorial-lock .tabbar { z-index: 96 !important; }
 }
 .tutorial-bar {
   position: fixed;
-  top: calc(var(--safe-top, 0px) + 66px);
+  top: calc(var(--safe-top, 0px) + 56px);
   left: 12px;
   right: 12px;
   z-index: 98;

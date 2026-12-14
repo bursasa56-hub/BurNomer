@@ -177,7 +177,7 @@ function useScrollLock() {
     const vh = window.innerHeight;
     const bar = document.querySelector('.tutorial-bar');
     const tab = document.querySelector('.tabbar');
-    const zoneTop = (bar ? bar.getBoundingClientRect().bottom : 120) + 8;
+    const zoneTop = (bar ? bar.getBoundingClientRect().bottom : 120) + 20;
     const zoneBottom = (tab ? tab.getBoundingClientRect().top : vh - 90) - 8;
     const maxScroll = Math.max(0, document.documentElement.scrollHeight - vh);
     const cur = window.scrollY;
@@ -289,6 +289,7 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
   const hideAll = (layers: HTMLDivElement[]) => layers.forEach((d) => (d.style.display = 'none'));
 
   const elevate = (el: HTMLElement) => {
+    clearElevation();
     el.classList.add('tutorial-target');
     if (getComputedStyle(el).position === 'static') {
       el.style.position = 'relative';
@@ -350,19 +351,22 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
     const frame = () => {
       const cur = STEPS[stepId];
       if (dbgRef.current) {
-        dbgRef.current.textContent = `шаг ${stepId} · прокрутка ${Math.round(window.scrollY)}px`;
+        dbgRef.current.textContent = `шаг ${stepId} · экран ${screen} · прокрутка ${Math.round(window.scrollY)}px`;
       }
       if (!cur || cur.kind !== 'click') {
         hideAll(layers);
         return;
       }
-      // screen lock: bounce the player back if they wandered off
+      // screen lock: bounce the player back if they wandered off — but hold
+      // on navigation steps (the tap IS the lesson) and during the ready
+      // pause (the step advances by itself in a moment)
       if (screen !== cur.screen) {
+        hideAll(layers);
+        if (cur.arriveScreen || advancedRef.current) return;
         if (cur.screen === 'generator') navigate.toGenerator();
         else if (cur.screen === 'plates') navigate.toPlates();
         else if (cur.screen === 'profile') navigate.toOverview();
         else if (cur.screen === 'upgrades') navigate.toUpgrades();
-        hideAll(layers);
         return;
       }
       // slot tile step completes when the picker is rendered
@@ -447,10 +451,10 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
   }, [ready, open, actionStep, stepId, state?.user.stats.cooldownMs]);
 
   // Navigation steps complete when the player arrives at the target screen
+  // (no advancedRef guard — an early tap during the ready pause is honoured)
   useEffect(() => {
-    if (!open || !actionStep || !actionStep.arriveScreen || advancedRef.current) return;
+    if (!open || !actionStep || !actionStep.arriveScreen) return;
     if (screen === actionStep.arriveScreen) {
-      advancedRef.current = true;
       advance(Math.min(stepId + 1, FINISH));
     }
   }, [screen, open, actionStep, stepId]);
