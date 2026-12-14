@@ -59,7 +59,7 @@ function platePatternText(chars: string): string {
   return 'Три одинаковые цифры.';
 }
 
-function formatRarePlateAnnouncement(username: string | null, tgId: number, plate: RarePlateInfo): string {
+function formatRarePlateAnnouncement(username: string | null, tgId: number, plate: RarePlateInfo, modeLabel: string): string {
   const rarity = plate.rarity as Rarity;
   const adjective = RARITY_ADJECTIVE[rarity] ?? RARITIES[rarity]?.name.toLowerCase() ?? rarity;
   return [
@@ -70,15 +70,18 @@ function formatRarePlateAnnouncement(username: string | null, tgId: number, plat
     `Россия · ${toCyrillic(plate.chars)} ${plate.region}`,
     ``,
     platePatternText(plate.chars),
+    ``,
+    `Режим: ${modeLabel}`,
   ].join('\n');
 }
 
 /** Send the rare-plate announcement to every known player (DM). Fire-and-forget,
- *  failures (e.g. user never started the bot) are silently ignored. */
-export function broadcastRarePlate(username: string | null, tgId: number, plate: RarePlateInfo): void {
+ *  failures (e.g. user never started the bot) are silently ignored.
+ *  modeLabel — which game mode produced the plate (обычный / розыгрыш) */
+export function broadcastRarePlate(username: string | null, tgId: number, plate: RarePlateInfo, modeLabel = 'обычный'): void {
   if (!bot) return;
   if (!RARE_ANNOUNCE_RARITIES.has(plate.rarity as Rarity)) return;
-  const text = formatRarePlateAnnouncement(username, tgId, plate);
+  const text = formatRarePlateAnnouncement(username, tgId, plate, modeLabel);
   const keyboard = config.webappUrl.startsWith('https://')
     ? { reply_markup: new InlineKeyboard().webApp('Открыть BurNomer', config.webappUrl) }
     : undefined;

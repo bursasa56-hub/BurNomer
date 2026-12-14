@@ -404,7 +404,8 @@ export function spin(
       store.insertSpin(user.id, { chars: plate.chars, region: plate.region, rarity: plate.rarity, price: plate.price, spent: freeGuaranteed || free ? 0 : SPIN_COST, outcome: 'kept' }, now);
       // announce only after the player's reel animation is over, not instantly
       const plateInfo = plate;
-      setTimeout(() => broadcastRarePlate(user.username, user.tg_id, plateInfo), stats.cooldownMs);
+      const modeLabel = store.market ? 'обычный' : 'розыгрыш';
+      setTimeout(() => broadcastRarePlate(user.username, user.tg_id, plateInfo, modeLabel), stats.cooldownMs);
     }
     store.updateUser(user.id, { balance, lastSpinAt: now, lastFreeSpinAt: free ? now : user.last_free_spin_at });
   });

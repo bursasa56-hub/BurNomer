@@ -139,9 +139,15 @@ function Header({ onOpenProfile }: { onOpenProfile(): void }) {
 
   return (
     <>
-      <header className="app-header">
+      <header className={`app-header ${seasonActive ? 'app-header-season' : ''}`}>
         <button className="user-block" onClick={onOpenProfile}>
           <div className="avatar">{initial}</div>
+          {!seasonActive && (
+            <div className="user-meta">
+              <span className="user-name">{name}</span>
+              <span className="user-level">УРОВЕНЬ {user.level}</span>
+            </div>
+          )}
         </button>
         <div className="header-right">
           <div className={`balance-pill ${pulse ? `pulse-${pulse}` : ''}`}>
@@ -149,21 +155,22 @@ function Header({ onOpenProfile }: { onOpenProfile(): void }) {
             <b>{formatMoney(balance)}</b>
             {pendingLive >= 1 && <span className="pending">+{formatMoney(pendingLive)}</span>}
           </div>
-          <div className="mode-switch">
-            <button className={mode === 'main' ? 'active' : ''} onClick={() => void setMode('main')}>
-              Обычный
-            </button>
-            <button
-              className={mode === 'season' ? 'active' : ''}
-              disabled={!seasonActive && mode !== 'season'}
-              onClick={() => void setMode('season')}
-            >
-              Розыгрыш
-            </button>
-          </div>
+          {seasonActive && (
+            <div className="mode-switch">
+              <button className={mode === 'main' ? 'active' : ''} onClick={() => void setMode('main')}>
+                Обычный
+              </button>
+              <button
+                className={mode === 'season' ? 'active' : ''}
+                onClick={() => void setMode('season')}
+              >
+                Розыгрыш
+              </button>
+            </div>
+          )}
         </div>
       </header>
-      {mode === 'season' && endsAt != null && seasonStatus !== 'finished' && (
+      {seasonActive && mode === 'season' && endsAt != null && seasonStatus !== 'finished' && (
         <div className="season-timer">⏳ До итогов: {formatTimeLeft(endsAt - now)}</div>
       )}
     </>

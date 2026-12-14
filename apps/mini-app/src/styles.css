@@ -204,6 +204,13 @@ body {
   max-width: 120px;
 }
 
+.user-level {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: var(--green-bright);
+}
+
 .header-right {
   display: flex;
   align-items: center;
