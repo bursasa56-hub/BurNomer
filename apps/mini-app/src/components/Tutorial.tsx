@@ -274,23 +274,13 @@ export function Tutorial({ open, onClose, navigate, screen, clockOffset }: Tutor
     if (backdrop) backdrop.classList.add('tutorial-target');
   };
 
-  // Lock page scroll while the coach is on screen
-  useEffect(() => {
-    if (!open) return;
-    const block = (e: Event) => e.preventDefault();
-    document.addEventListener('wheel', block, { passive: false, capture: true });
-    document.addEventListener('touchmove', block, { passive: false, capture: true });
-    return () => {
-      document.removeEventListener('wheel', block, { capture: true } as EventListenerOptions);
-      document.removeEventListener('touchmove', block, { capture: true } as EventListenerOptions);
-    };
-  }, [open]);
+  // Scrolling stays allowed during the coach — the rAF spotlight follows the
+  // target every frame. Only clicks outside the target are blocked.
 
   // Reset the transient state when the step changes
   useEffect(() => {
     setReady(false);
     advancedRef.current = false;
-    scrolledRef.current = '';
     readyAdvanceAtRef.current = null;
     baseline.current = {
       spins: state?.user.spins ?? 0,
@@ -401,13 +391,6 @@ export function Tutorial({ open, onClose, navigate, screen, clockOffset }: Tutor
       if (!clickEl) return;
       elevate(clickEl as HTMLElement);
       const clickRect = clickEl.getBoundingClientRect();
-      // keep the target's top ~500px from the top (below the instruction bar,
-      // above the tabbar) — scroll only when it is out of position
-      const desiredTop = Math.min(500, vh - 280);
-      const delta = clickRect.top - desiredTop;
-      if (Math.abs(delta) > 40) {
-        window.scrollTo({ top: window.scrollY + delta, behavior: 'smooth' });
-      }
       // dim everything except the click target
       setRect(topP, 0, 0, vw, Math.max(0, clickRect.top), DIM_OUT);
       setRect(bottomP, 0, clickRect.bottom, vw, Math.max(0, vh - clickRect.bottom), DIM_OUT);
