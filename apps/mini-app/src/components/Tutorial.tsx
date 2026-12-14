@@ -321,8 +321,9 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
         ring2.style.display = 'none';
         return;
       }
-      // screen lock: bounce the player back if they wandered off
-      if (screen !== def.screen) {
+      // screen lock: bounce the player back if they wandered off.
+      // Navigation steps have no lock — leaving via the guided tab IS the lesson.
+      if (screen !== def.screen && !def.arriveScreen) {
         if (def.screen === 'generator') navigate.toGenerator();
         else if (def.screen === 'plates') navigate.toPlates();
         else if (def.screen === 'profile') navigate.toOverview();
@@ -330,21 +331,15 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
         return;
       }
       // ready pause: the action is done — block every click (including the
-      // target), keep the result visible, keep the ring marker
+      // target), keep the result visible; no ring on a done action
       if (readyRef.current) {
         document.querySelectorAll('.tutorial-target').forEach((el) => el.classList.remove('tutorial-target'));
         setRect(topP, 0, 0, vw, vh, DIM_PAUSE);
         bottomP.style.display = 'none';
         leftP.style.display = 'none';
         rightP.style.display = 'none';
-        const markerEl = document.querySelector(def.target);
-        if (markerEl) {
-          const r = markerEl.getBoundingClientRect();
-          setRect(ring1, r.left - 3, r.top - 3, r.width + 6, r.height + 6, 'transparent');
-          ring1.style.display = 'block';
-        } else {
-          ring1.style.display = 'none';
-        }
+        ring1.style.display = 'none';
+        ring2.style.display = 'none';
         return;
       }
       // slot tile step completes when the picker is rendered
@@ -410,7 +405,7 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
     if (!open || !actionStep || !ready) return;
     const wait = actionStep.waitFor;
     if (!wait) return;
-    const delay = wait === 'spin' ? (state?.user.stats.cooldownMs || 10_000) + 300 : 700;
+    const delay = wait === 'spin' ? (state?.user.stats.cooldownMs || 10_000) + 250 : 250;
     const t = setTimeout(() => {
       advancedRef.current = false;
       const next = Math.min(stepId + 1, FINISH);
