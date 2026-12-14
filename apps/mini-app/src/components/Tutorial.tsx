@@ -29,6 +29,8 @@ interface ActionStep {
   kind: 'action';
   /** Screen the step lives on — the player is locked here until done */
   screen: Exclude<TutorialScreen, 'other'>;
+  /** Whole-screen element kept fully visible during the step */
+  spot: string;
   /** DOM targets, phase by phase (phase N+1 may appear after phase N is done) */
   targets: string[];
   title: string;
@@ -57,6 +59,7 @@ const STEPS: Step[] = [
   {
     kind: 'action',
     screen: 'generator',
+    spot: '.generator-screen',
     targets: ['.spin-row .btn-spin'],
     title: 'Сделай первую крутку',
     text: 'Жми большую зелёную кнопку — спишется 2 500 ₽ и выпадет твой первый номер.',
@@ -72,6 +75,7 @@ const STEPS: Step[] = [
   {
     kind: 'action',
     screen: 'plates',
+    spot: '.screen',
     targets: ['.slot-tile.empty', '.slot-picker-row .btn-primary'],
     title: 'Поставь номер в слот',
     text: 'Тапни по пустому слоту с плюсом, выбери любой номер и нажми «В СЛОТ». Номер в слоте приносит 0,5% своей цены каждый час.',
@@ -80,6 +84,7 @@ const STEPS: Step[] = [
   {
     kind: 'action',
     screen: 'upgrades',
+    spot: '.screen',
     targets: ['.btn-upgrade'],
     title: 'Вкачайся один раз',
     text: 'Жми «ПРОКАЧАТЬ» на первом узле (Скорость) — каждая крутка станет чуть быстрее, и это навсегда.',
@@ -95,7 +100,8 @@ const STEPS: Step[] = [
 ];
 
 const TICK_MS = 300;
-const DIM = 'rgba(5, 6, 10, 0.85)';
+const DIM_OUT = 'rgba(5, 6, 10, 0.55)';
+const DIM_IN = 'rgba(5, 6, 10, 0.35)';
 const ACCENT = '#ffd34d';
 
 export function Tutorial({ open, onClose, navigate, progress, screen }: TutorialProps) {
@@ -109,78 +115,84 @@ export function Tutorial({ open, onClose, navigate, progress, screen }: Tutorial
   const step = STEPS[stepIndex]!;
   const last = stepIndex === STEPS.length - 1;
 
-  // --- spotlight overlays (fixed to the viewport — immune to overflow/stacking) ---
-  const spotRef = useRef<HTMLDivElement[] | null>(null);
-
+  // --- spotlight: fixed viewport panels — the spot area stays fully visible ---
   const clearSpotlight = () => {
-    spotRef.current?.forEach((d) => d.remove());
-    spotRef.current = null;
+    document.querySelectorAll('[data-tutorial-dim="1"]').forEach((d) => d.remove());
   };
 
-  const applySpotlight = (rect: DOMRect) => {
+  const panel = (css: Record<string, string>, dim: string): HTMLDivElement => {
+    const d = document.createElement('div');
+    for (const [k, v] of Object.entries(css)) (d.style as unknown as Record<string, string>)[k] = v;
+    d.style.background = dim;
+    d.style.pointerEvents = 'none';
+    d.setAttribute('data-tutorial-dim', '1');
+    document.body.appendChild(d);
+    return d;
+  };
+
+  /** Dim everything outside spotRect; inside it — dim only around targetRect */
+  const applySpotlight = (spotRect: DOMRect | null, targetRect: DOMRect) => {
     clearSpotlight();
-    const mk = (css: Record<string, string>): HTMLDivElement => {
-      const d = document.createElement('div');
-      for (const [k, v] of Object.entries(css)) (d.style as unknown as Record<string, string>)[k] = v;
-      document.body.appendChild(d);
-      return d;
-    };
     const vh = window.innerHeight;
     const vw = window.innerWidth;
-    const common = { position: 'fixed', zIndex: '95', pointerEvents: 'none', background: DIM };
-    const top = mk({ ...common, left: '0', top: '0', width: `${vw}px`, height: `${Math.max(0, rect.top)}px` });
-    const bottom = mk({
-      ...common,
-      left: '0',
-      top: `${rect.bottom}px`,
-      width: `${vw}px`,
-      height: `${Math.max(0, vh - rect.bottom)}px`,
-    });
-    const leftDim = mk({
-      ...common,
-      left: '0',
-      top: `${rect.top}px`,
-      width: `${Math.max(0, rect.left)}px`,
-      height: `${rect.height}px`,
-    });
-    const rightDim = mk({
-      ...common,
-      left: `${rect.right}px`,
-      top: `${rect.top}px`,
-      width: `${Math.max(0, vw - rect.right)}px`,
-      height: `${rect.height}px`,
-    });
-    const ring = mk({
+    if (spotRect) {
+      // outside the spot area
+      panel({ position: 'fixed', left: '0', top: '0', width: `${vw}px`, height: `${Math.max(0, spotRect.top)}px` }, DIM_OUT);
+      panel(
+        { position: 'fixed', left: '0', top: `${spotRect.bottom}px`, width: `${vw}px`, height: `${Math.max(0, vh - spotRect.bottom)}px` },
+        DIM_OUT,
+      );
+      panel(
+        { position: 'fixed', left: '0', top: `${spotRect.top}px`, width: `${Math.max(0, spotRect.left)}px`, height: `${spotRect.height}px` },
+        DIM_OUT,
+      );
+      panel(
+        { position: 'fixed', left: `${spotRect.right}px`, top: `${spotRect.top}px`, width: `${Math.max(0, vw - spotRect.right)}px`, height: `${spotRect.height}px` },
+        DIM_OUT,
+      );
+    }
+    // inside the spot area — light dim around the target
+    const t = targetRect;
+    const sx = spotRect?.left ?? 0;
+    const sr = spotRect?.right ?? vw;
+    const sy = spotRect?.top ?? 0;
+    const sb = spotRect?.bottom ?? vh;
+    panel(
+      { position: 'fixed', left: `${sx}px`, top: `${sy}px`, width: `${sr - sx}px`, height: `${Math.max(0, t.top - sy)}px` },
+      DIM_IN,
+    );
+    panel(
+      { position: 'fixed', left: `${sx}px`, top: `${t.bottom}px`, width: `${sr - sx}px`, height: `${Math.max(0, sb - t.bottom)}px` },
+      DIM_IN,
+    );
+    panel(
+      { position: 'fixed', left: `${sx}px`, top: `${t.top}px`, width: `${Math.max(0, t.left - sx)}px`, height: `${t.height}px` },
+      DIM_IN,
+    );
+    panel(
+      { position: 'fixed', left: `${t.right}px`, top: `${t.top}px`, width: `${Math.max(0, sr - t.right)}px`, height: `${t.height}px` },
+      DIM_IN,
+    );
+    const ring = document.createElement('div');
+    for (const [k, v] of Object.entries({
       position: 'fixed',
-      left: `${rect.left - 3}px`,
-      top: `${rect.top - 3}px`,
-      width: `${rect.width + 6}px`,
-      height: `${rect.height + 6}px`,
+      left: `${t.left - 3}px`,
+      top: `${t.top - 3}px`,
+      width: `${t.width + 6}px`,
+      height: `${t.height + 6}px`,
       border: `3px solid ${ACCENT}`,
       borderRadius: '14px',
       zIndex: '95',
       pointerEvents: 'none',
-      boxShadow: '0 0 24px rgba(255, 211, 77, 0.55)',
-      animation: 'tutorial-pulse 1.6s ease-in-out infinite',
-    });
-    spotRef.current = [top, bottom, leftDim, rightDim, ring];
+      boxShadow: '0 0 20px rgba(255, 211, 77, 0.5)',
+    })) {
+      (ring.style as unknown as Record<string, string>)[k] = v;
+    }
+    ring.setAttribute('data-tutorial-dim', '1');
+    document.body.appendChild(ring);
   };
 
-  // Lock page scroll while the coach is on screen:
-  // block wheel/touchmove so the player can't scroll away manually
-  // (programmatic scrollIntoView still works — it fires no events)
-  useEffect(() => {
-    if (!open) return;
-    const block = (e: Event) => e.preventDefault();
-    document.addEventListener('wheel', block, { passive: false, capture: true });
-    document.addEventListener('touchmove', block, { passive: false, capture: true });
-    return () => {
-      document.removeEventListener('wheel', block, { capture: true } as EventListenerOptions);
-      document.removeEventListener('touchmove', block, { capture: true } as EventListenerOptions);
-    };
-  }, [open]);
-
-  // Lock page scroll indicator class (body overflow)
+  // Lock page scroll while the coach is on screen
   useEffect(() => {
     document.body.classList.toggle('tutorial-lock', open);
     return () => document.body.classList.remove('tutorial-lock');
@@ -212,7 +224,6 @@ export function Tutorial({ open, onClose, navigate, progress, screen }: Tutorial
       return;
     }
     const tick = () => {
-      clearSpotlight();
       if (step.kind !== 'action') {
         setTipPos(null);
         return;
@@ -228,17 +239,26 @@ export function Tutorial({ open, onClose, navigate, progress, screen }: Tutorial
       const el = document.querySelector(target);
       if (!el) {
         setTipPos(null);
+        clearSpotlight();
         return;
       }
+      // equip step: advance the phase when the picker opens/closes
+      if (step.waitFor === 'equip') {
+        const pickerOpen = document.querySelector('.slot-picker-list') !== null;
+        const wantPhase = pickerOpen ? 1 : 0;
+        if (phase !== wantPhase) setPhase(wantPhase);
+      }
+      const spotEl = document.querySelector(step.spot);
+      const spotRect = spotEl?.getBoundingClientRect() ?? null;
       const rect = el.getBoundingClientRect();
+      applySpotlight(spotRect, rect);
       // center the target once per step/phase
       const key = `${stepIndex}:${phase}`;
       if (scrolledRef.current !== key) {
         scrolledRef.current = key;
         el.scrollIntoView({ block: 'center', behavior: 'smooth' });
-        return; // reposition on the next tick after the scroll settles
+        return;
       }
-      applySpotlight(rect);
       const fitsBelow = rect.bottom + 220 < window.innerHeight;
       const top = fitsBelow ? rect.bottom + 14 : Math.max(12, rect.top - 210);
       const left = Math.min(Math.max(12, rect.left + rect.width / 2 - 160), window.innerWidth - 332);
@@ -253,15 +273,6 @@ export function Tutorial({ open, onClose, navigate, progress, screen }: Tutorial
       clearSpotlight();
     };
   }, [stepIndex, phase, open, screen]);
-
-  // Slots step: the picker opens after the empty tile is tapped
-  useEffect(() => {
-    if (!open || step.kind !== 'action') return;
-    if (step.waitFor !== 'equip') return;
-    const pickerOpen = document.querySelector('.slot-picker-list') !== null;
-    if (pickerOpen && phase === 0) setPhase(1);
-    if (!pickerOpen && phase === 1) setPhase(0);
-  }, [open, step, phase, progress]);
 
   // Advance when the awaited action lands in the refreshed state.
   // The spin step waits for the reel animation to finish before moving on.
