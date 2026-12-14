@@ -24,7 +24,7 @@ import { broadcastText, getBot } from './notify.js';
 import { notifyOwner, transferSeasonGift } from './seasonGifts.js';
 import { config } from './config.js';
 
-export const SEASON_START_BALANCE = 75_000;
+export const SEASON_START_BALANCE = 25_000;
 export const SEASON_DURATION_OPTIONS = [3, 7, 14];
 
 // ---------- season rows ----------
@@ -262,7 +262,7 @@ export function startSeason(durationDays: number): { ok: true; season: SeasonRow
     [
       '🎁 <b>Розыгрыш NFT — старт!</b>',
       '',
-      'У всех участников — 75 000 ₽ и чистый лист: рынка и ежедневных бонусов нет.',
+      `У всех участников — ${formatMoney(SEASON_START_BALANCE)} и чистый лист: рынка и ежедневных бонусов нет.`,
       'Наращивай баланс — топ-3 заберут призы:',
       '',
       formatPrizes(info),

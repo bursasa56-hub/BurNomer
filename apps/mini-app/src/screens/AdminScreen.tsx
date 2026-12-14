@@ -297,9 +297,9 @@ export function AdminScreen({ setSection }: AdminScreenProps) {
               ))}
             </div>
             {confirmStart ? (
-              <div>
+              <div className="season-actions">
                 <p>Запустить розыгрыш на {duration} дней? Игроки получат объявление.</p>
-                <button className={`btn admin-reset-btn ${seasonBusy ? 'is-loading' : ''}`} disabled={seasonBusy} onClick={() => void actStart()}>ЗАПУСТИТЬ</button>
+                <button className={`btn admin-reset-btn ${seasonBusy ? 'is-loading' : ''}`} disabled={seasonBusy} onClick={() => void actStart()}>ПОДТВЕРДИТЬ</button>
                 <button className="btn" onClick={() => setConfirmStart(false)}>Отмена</button>
               </div>
             ) : (
@@ -309,6 +309,20 @@ export function AdminScreen({ setSection }: AdminScreenProps) {
           </div>
         )}
       </div>
+
+      {confirmStart && (
+        <div className="modal-backdrop" onClick={() => setConfirmStart(false)}>
+          <div className="modal card" onClick={(e) => e.stopPropagation()}>
+            <button className="modal-close" onClick={() => setConfirmStart(false)}>✕</button>
+            <div className="modal-head">ЗАПУСК РОЗЫГРЫША</div>
+            <p>Розыгрыш на <b>{duration} дней</b>. Всем игрокам придёт объявление, балансы обнулятся.</p>
+            <div className="card-actions">
+              <button className={`btn admin-reset-btn ${seasonBusy ? 'is-loading' : ''}`} disabled={seasonBusy} onClick={() => void actStart()}>ЗАПУСТИТЬ РОЗЫГРЫШ</button>
+              <button className="btn" onClick={() => setConfirmStart(false)}>Отмена</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="stat-grid">
         <div className="card stat-card">

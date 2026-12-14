@@ -22,8 +22,8 @@ export interface RarePlateInfo {
   price: number;
 }
 
-/** Rarities worth a public announcement */
-export const RARE_ANNOUNCE_RARITIES: ReadonlySet<Rarity> = new Set(['mythic', 'legendary', 'secret']);
+/** Rarities worth a public announcement — legendary and above */
+export const RARE_ANNOUNCE_RARITIES: ReadonlySet<Rarity> = new Set(['legendary', 'secret']);
 
 function playerDisplayName(username: string | null, tgId: number): string {
   return username ? `@${username}` : `Игрок ${tgId}`;

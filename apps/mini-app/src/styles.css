@@ -3728,6 +3728,7 @@ body {
 .mode-switch { display: flex; gap: 4px; background: rgba(255,255,255,.06); border-radius: 10px; padding: 3px; }
 .mode-switch button { border: 0; background: transparent; color: var(--text-dim, #9aa0b5); padding: 5px 10px; border-radius: 8px; font-size: 12px; font-weight: 600; }
 .mode-switch button.active { background: var(--accent, #ffd34d); color: #111; }
+.mode-switch button:disabled { opacity: 0.4; cursor: default; }
 .season-banner { background: rgba(255, 68, 68, .12); border: 1px solid rgba(255,68,68,.45); color: #ff6b6b; padding: 8px 12px; border-radius: 10px; margin: 10px 12px 8px; font-size: 12px; }
 .season-timer { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 10px 12px 0; padding: 9px 12px; background: rgba(255, 211, 77, .08); border: 1px solid rgba(255, 211, 77, .28); border-radius: 10px; color: var(--accent, #ffd34d); font-size: 13px; font-weight: 700; white-space: nowrap; }
 .lb-prize { font-size: 11px; color: var(--accent, #ffd34d); display: block; }

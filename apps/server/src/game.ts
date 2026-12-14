@@ -323,6 +323,7 @@ export function getState(user: UserRow, store: GameStore = MAIN_STORE): GameStat
     items: getOwnedItems(user.id, store),
     buffs,
     devMode: config.devMode,
+    serverNow: Date.now(),
   };
 }
 

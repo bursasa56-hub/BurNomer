@@ -129,13 +129,20 @@ export function SeasonAdminScreen() {
               <button className="btn" onClick={() => setConfirm1(false)}>Отмена</button>
             </div>
           )}
-          {s.status === 'active' && confirm1 && confirm2 && (
-            <div className="season-actions">
-              <p><b>Финальное подтверждение. Действие необратимо.</b></p>
+        </div>
+      )}
+
+      {s && s.status === 'active' && confirm1 && confirm2 && (
+        <div className="modal-backdrop" onClick={() => { setConfirm2(false); setConfirm1(false); }}>
+          <div className="modal card" onClick={(e) => e.stopPropagation()}>
+            <button className="modal-close" onClick={() => { setConfirm2(false); setConfirm1(false); }}>✕</button>
+            <div className="modal-head">ФИНАЛЬНОЕ ПОДТВЕРЖДЕНИЕ</div>
+            <p><b>Действие необратимо.</b> Розыгрыш завершится, призы уйдут топ-3 автоматически.</p>
+            <div className="card-actions">
               <button className="btn admin-reset-btn" onClick={() => { setConfirm1(false); setConfirm2(false); void act(() => api.adminSeasonFinish()); }}>ЗАВЕРШИТЬ РОЗЫГРЫШ</button>
-              <button className="btn" onClick={() => { setConfirm1(false); setConfirm2(false); }}>Отмена</button>
+              <button className="btn" onClick={() => { setConfirm2(false); setConfirm1(false); }}>Отмена</button>
             </div>
-          )}
+          </div>
         </div>
       )}
 
@@ -233,30 +240,6 @@ export function SeasonAdminScreen() {
           </>
         )}
 
-        {resetCandidate && confirmReset && (
-          <div className="season-actions">
-            <div className="admin-reset-preview">
-              <span><b>Точно обнулить аккаунт @{resetCandidate.username}?</b></span>
-              <span>Основной аккаунт останется нетронутым.</span>
-            </div>
-            <button
-              className={`btn admin-reset-btn ${resetBusy ? 'is-loading' : ''}`}
-              disabled={resetBusy}
-              onClick={() => {
-                setResetBusy(true);
-                void act(() => api.adminSeasonResetUser(resetCandidate.userId)).then(() => {
-                  setResetDone(resetCandidate);
-                  setResetCandidate(null);
-                  setConfirmReset(false);
-                }).finally(() => setResetBusy(false));
-              }}
-            >
-              ДА, ОБНУЛИТЬ
-            </button>
-            <button className="btn" onClick={() => setConfirmReset(false)}>Отмена</button>
-          </div>
-        )}
-
         {resetDone && (
           <div className="admin-reset-preview">
             <span>
@@ -265,6 +248,33 @@ export function SeasonAdminScreen() {
           </div>
         )}
       </div>
+
+      {resetCandidate && confirmReset && (
+        <div className="modal-backdrop" onClick={() => setConfirmReset(false)}>
+          <div className="modal card" onClick={(e) => e.stopPropagation()}>
+            <button className="modal-close" onClick={() => setConfirmReset(false)}>✕</button>
+            <div className="modal-head">ТОЧНО ОБНУЛИТЬ?</div>
+            <p><b>Аккаунт @{resetCandidate.username} в розыгрыше будет обнулён.</b> Основной аккаунт останется нетронутым.</p>
+            <div className="card-actions">
+              <button
+                className={`btn admin-reset-btn ${resetBusy ? 'is-loading' : ''}`}
+                disabled={resetBusy}
+                onClick={() => {
+                  setResetBusy(true);
+                  void act(() => api.adminSeasonResetUser(resetCandidate.userId)).then(() => {
+                    setResetDone(resetCandidate);
+                    setResetCandidate(null);
+                    setConfirmReset(false);
+                  }).finally(() => setResetBusy(false));
+                }}
+              >
+                ДА, ОБНУЛИТЬ
+              </button>
+              <button className="btn" onClick={() => setConfirmReset(false)}>Отмена</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="card">
         <div className="shop-section-title">ПОДОЗРИТЕЛЬНЫЕ ({suspicious.length})</div>

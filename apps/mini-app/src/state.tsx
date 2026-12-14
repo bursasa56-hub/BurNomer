@@ -6,6 +6,9 @@ interface Store {
   state: GameState | null;
   /** When state was fetched — used for live per-second income ticking */
   stateAt: number;
+  /** serverNow − client clock at fetch time; add to Date.now() before
+   *  comparing against server timestamps (device clock skew protection) */
+  clockOffset: number;
   error: string | null;
   /** Ids of plates sold anywhere in the app (generator cards react to it) */
   soldPlateIds: ReadonlySet<number>;
@@ -32,6 +35,7 @@ const StoreContext = createContext<Store | null>(null);
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<GameState | null>(null);
   const [stateAt, setStateAt] = useState(Date.now());
+  const [clockOffset, setClockOffset] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [soldPlateIds, setSoldPlateIds] = useState<ReadonlySet<number>>(new Set());
   const [pendingPlateIds, setPendingPlateIds] = useState<ReadonlySet<number>>(new Set());
@@ -71,8 +75,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const refresh = async () => {
     try {
-      setState(await api.state());
+      const fetchedAt = Date.now();
+      const s = await api.state();
+      setState(s);
       setStateAt(Date.now());
+      // Device clock skew protection: align client countdowns to server time
+      if (s) setClockOffset(s.serverNow - fetchedAt);
       void refreshSeasonFlag();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Ошибка загрузки');
@@ -113,6 +121,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       value={{
         state,
         stateAt,
+        clockOffset,
         error,
         soldPlateIds,
         markPlatesSold,

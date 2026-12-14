@@ -27,7 +27,7 @@ interface ResultCard {
 }
 
 export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
-  const { state, setError, refresh, soldPlateIds, markPlatesSold, addPendingPlates, clearPendingPlates, mode } = useStore();
+  const { state, stateAt, clockOffset, setError, refresh, soldPlateIds, markPlatesSold, addPendingPlates, clearPendingPlates, mode } = useStore();
   const [results, setResults] = useState<ResultCard[]>([]);
   const [spinning, setSpinning] = useState(false);
   const [selling, setSelling] = useState<number | null>(null);
@@ -50,7 +50,10 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
   const stats = user?.stats;
 
   // Paid buffs currently running (timed + unburned guarantees)
-  const runningBuffs = state ? activeBuffs(state.buffs, now) : [];
+  // Server timestamps (buff expiry) are compared against the server clock:
+  // the local clock may be minutes off
+  const serverNow = Date.now() + clockOffset;
+  const runningBuffs = state ? activeBuffs(state.buffs, serverNow) : [];
   const guarantee = runningBuffs.find((b) => b.category === 'guarantee');
   const moneyMult = state ? moneyMultiplier(state.buffs, now) : 1;
 
@@ -80,7 +83,7 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
   const freeSpin = !!guarantee && multi === 1;
   // Broke-safety-net: balance can't cover a single spin → free spin each 10 min
   const broke = (user?.balance ?? 0) < SPIN_COST;
-  const brokeWaitMs = broke ? freeSpinWaitMs(user?.lastFreeSpinAt ?? null, now) : 0;
+  const brokeWaitMs = broke ? freeSpinWaitMs(user?.lastFreeSpinAt ?? null, serverNow) : 0;
   const brokeFree = broke && brokeWaitMs === 0 && multi === 1;
   const canSpin =
     !!stats &&

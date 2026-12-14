@@ -135,7 +135,6 @@ function Header({ onOpenProfile }: { onOpenProfile(): void }) {
   const ratePerSec = state.equipped.reduce((s, p) => s + p.incomePerHour, 0) / 3600;
   const pendingLive = Math.max(0, user.pendingIncome + ratePerSec * ((Date.now() - stateAt) / 1000));
   const seasonStatus = (state as SeasonGameState | null)?.season?.status ?? null;
-  const showSeasonUi = seasonActive || mode === 'season';
   const endsAt = (state as SeasonGameState | null)?.season?.endsAt;
 
   return (
@@ -150,16 +149,18 @@ function Header({ onOpenProfile }: { onOpenProfile(): void }) {
             <b>{formatMoney(balance)}</b>
             {pendingLive >= 1 && <span className="pending">+{formatMoney(pendingLive)}</span>}
           </div>
-          {showSeasonUi && (
-            <div className="mode-switch">
-              <button className={mode === 'main' ? 'active' : ''} onClick={() => void setMode('main')}>
-                Обычный
-              </button>
-              <button className={mode === 'season' ? 'active' : ''} onClick={() => void setMode('season')}>
-                Розыгрыш
-              </button>
-            </div>
-          )}
+          <div className="mode-switch">
+            <button className={mode === 'main' ? 'active' : ''} onClick={() => void setMode('main')}>
+              Обычный
+            </button>
+            <button
+              className={mode === 'season' ? 'active' : ''}
+              disabled={!seasonActive && mode !== 'season'}
+              onClick={() => void setMode('season')}
+            >
+              Розыгрыш
+            </button>
+          </div>
         </div>
       </header>
       {mode === 'season' && endsAt != null && seasonStatus !== 'finished' && (

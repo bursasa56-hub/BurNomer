@@ -17,7 +17,7 @@ function countdownTo(targetMs: number, nowMs: number): string {
 }
 
 export function RewardsScreen() {
-  const { state, setError, refresh } = useStore();
+  const { state, clockOffset, setError, refresh } = useStore();
   const [busy, setBusy] = useState(false);
   const [burst, setBurst] = useState(0);
   const [nowMs, setNowMs] = useState(Date.now());
@@ -34,14 +34,15 @@ export function RewardsScreen() {
   // Auto-refresh when the 24h timer runs out so the claim unlocks
   useEffect(() => {
     if (!claimedToday || nextClaimAt === null) return;
-    const delay = Math.max(1000, nextClaimAt - Date.now()) + 1000;
+    const delay = Math.max(1000, nextClaimAt - (Date.now() + clockOffset)) + 1000;
     const t = setTimeout(() => void refresh(), delay);
     return () => clearTimeout(t);
-  }, [claimedToday, nextClaimAt, refresh]);
+  }, [claimedToday, nextClaimAt, clockOffset, refresh]);
 
   if (!state) return null;
   const daily = state.daily;
-  const timer = nextClaimAt !== null ? countdownTo(nextClaimAt, nowMs) : '00:00:00';
+  // Countdown against the server clock — device clocks may be minutes off
+  const timer = nextClaimAt !== null ? countdownTo(nextClaimAt, nowMs + clockOffset) : '00:00:00';
 
   // Reward for tomorrow: next day of the cycle after the claimed one
   const nextAfterClaim = daily.streak >= DAILY_CYCLE ? DAILY_REWARDS[0]! : DAILY_REWARDS[daily.streak]!;

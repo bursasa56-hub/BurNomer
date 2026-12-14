@@ -61,6 +61,9 @@ export interface GameState {
   buffs: ActiveBuff[];
   /** Dev build — shop buys are granted without paying */
   devMode: boolean;
+  /** Server clock at state build time — clients derive a clock offset
+   *  from it so countdowns never skew with the device clock */
+  serverNow: number;
 }
 
 export interface SpinRequest {
