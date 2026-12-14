@@ -147,7 +147,7 @@ function Header({ onOpenProfile }: { onOpenProfile(): void }) {
             {avatarOk ? (
               <img
                 className="avatar-img"
-                src={`/api/avatar/${user.tgId}`}
+                src={`/api/avatar/${user.id}`}
                 alt=""
                 onError={() => setAvatarOk(false)}
               />

@@ -361,24 +361,25 @@ export function registerApi(app: FastifyInstance): void {
     return result;
   });
 
-  app.get('/api/avatar/:tgId', async (request, reply) => {
-    const tgId = Number((request.params as { tgId: string }).tgId);
-    if (!Number.isFinite(tgId)) return reply.code(400).send({ error: 'Неверный id' });
+  app.get('/api/avatar/:userId', async (request, reply) => {
+    const userId = Number((request.params as { userId: string }).userId);
+    if (!Number.isFinite(userId)) return reply.code(400).send({ error: 'Неверный id' });
     const bot = getBot();
     if (!bot || !config.botToken) return reply.code(503).send({ error: 'Бот недоступен' });
     try {
-      let cached = avatarFileCache.get(tgId);
+      let cached = avatarFileCache.get(userId);
       if (!cached || Date.now() - cached.at > AVATAR_CACHE_TTL) {
         let file_path: string | null = null;
         // 1) photo_url stored at auth time — covers players the bot has never
         //    messaged (getUserProfilePhotos fails for them)
-        const row = db.prepare('SELECT photo_url FROM users WHERE tg_id = ?').get(tgId) as
-          | { photo_url: string | null }
+        const row = db.prepare('SELECT tg_id, photo_url FROM users WHERE id = ?').get(userId) as
+          | { tg_id: number; photo_url: string | null }
           | undefined;
-        if (row?.photo_url) file_path = row.photo_url;
+        if (!row) return reply.code(404).send({ error: 'Игрок не найден' });
+        if (row.photo_url) file_path = row.photo_url;
         // 2) bot API fallback for players known to the bot
         if (!file_path) {
-          const photos = await bot.api.getUserProfilePhotos(tgId, { limit: 1 });
+          const photos = await bot.api.getUserProfilePhotos(row.tg_id, { limit: 1 });
           const sizes = photos.photos[0];
           if (!sizes || sizes.length === 0) return reply.code(404).send({ error: 'Нет фото' });
           // smallest size that is still crisp for a 40px avatar
@@ -388,7 +389,7 @@ export function registerApi(app: FastifyInstance): void {
           file_path = file.file_path;
         }
         cached = { path: file_path, at: Date.now() };
-        avatarFileCache.set(tgId, cached);
+        avatarFileCache.set(userId, cached);
       }
       // proxy the bytes — the upstream URL contains the bot token
       const upstream = await fetch(`https://api.telegram.org/file/bot${config.botToken}/${cached.path}`);
