@@ -297,6 +297,11 @@ export function Tutorial({ open, onClose, navigate, screen, clockOffset }: Tutor
       upgrades: state?.upgrades.length ?? 0,
       equipped: state?.equipped.length ?? 0,
     };
+    // start every step from the top of the page — no pre-scrolled state
+    window.scrollTo(0, 0);
+    document.querySelectorAll('.screen, .app-main, .profile-section').forEach((el) => {
+      (el as HTMLElement).scrollTop = 0;
+    });
   }, [stepId]);
 
   // Auto-navigate to the screen of regular action steps on entry

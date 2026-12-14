@@ -3762,6 +3762,8 @@ body {
 /* Tutorial scroll lock */
 body.tutorial-lock { overflow: hidden; overscroll-behavior: contain; }
 body.tutorial-lock .tabbar { z-index: 96 !important; }
+/* content clears the fixed tabbar so highlighted targets are never behind it */
+body.tutorial-lock .app-main { padding-bottom: calc(120px + var(--safe-bottom)) !important; }
 
 @keyframes tutorial-pulse {
   0%, 100% { box-shadow: 0 0 24px rgba(255, 211, 77, 0.45); }
