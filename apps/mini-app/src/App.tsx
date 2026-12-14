@@ -195,6 +195,14 @@ function Shell() {
   const { state, error, setError, retry, mode, setMode, switching, tutorialOpen, closeTutorial } = useStore();
   const [tab, setTab] = useState<Tab>('generator');
   const [profileSection, setProfileSection] = useState<ProfileSection>('overview');
+  const tutorialNavigate = {
+    toGenerator: () => setTab('generator'),
+    toPlates: () => setTab('plates'),
+    toUpgrades: () => {
+      setTab('profile');
+      setProfileSection('upgrades');
+    },
+  };
   const tabs = TABS.filter((t) => mode !== 'season' || t.id !== 'market');
   const seasonStatus = (state as SeasonGameState | null)?.season?.status ?? null;
   // No state in season mode = the season is over (server answers state:null)
@@ -274,7 +282,16 @@ function Shell() {
         )}
       </main>
       {error && <div className="toast">{error}</div>}
-      <Tutorial open={tutorialOpen} onClose={closeTutorial} />
+      <Tutorial
+        open={tutorialOpen}
+        onClose={closeTutorial}
+        navigate={tutorialNavigate}
+        progress={{
+          spins: state?.user.spins ?? 0,
+          upgrades: state?.upgrades.length ?? 0,
+          equipped: state?.equipped.length ?? 0,
+        }}
+      />
       <nav className="tabbar">
         {tabs.map((t) => (
           <button
