@@ -31,7 +31,9 @@ import {
   getOwnedItems,
   getState,
   getUpgrades,
+  getSpinsCount,
   grantItem,
+  MAIN_STORE,
   resetPlayerProgress,
   sellBulk,
   sellPlate,
@@ -48,6 +50,7 @@ import {
   finishSeason,
   getActiveSeason,
   getLatestSeason,
+  getSeasonSpinsCount,
   getSeasonState,
   getSeasonUser,
   listSeasonGifts,
@@ -98,7 +101,7 @@ export function registerApi(app: FastifyInstance): void {
     if (!tgUser) {
       return reply.code(401).send({ error: 'Невалидная авторизация' });
     }
-    const user = getOrCreateUser(tgUser.id, tgUser.username ?? null);
+    const user = getOrCreateUser(tgUser.id, tgUser.username ?? null, tgUser.photo_url ?? null);
     return { token: signSession(user.id), userId: user.id };
   });
 
@@ -123,6 +126,12 @@ export function registerApi(app: FastifyInstance): void {
 
   app.get('/api/state', async (request) => {
     const user = (request as unknown as { user: UserRow }).user;
+    // Shared level: base — main spins, plus active rozgrysh spins
+    const season = getActiveSeason();
+    if (season) {
+      const levelSpins = getSpinsCount(user.id) + getSeasonSpinsCount(user.id, season.id);
+      return getState(user, MAIN_STORE, { levelSpins });
+    }
     return getState(user);
   });
 
@@ -360,14 +369,25 @@ export function registerApi(app: FastifyInstance): void {
     try {
       let cached = avatarFileCache.get(tgId);
       if (!cached || Date.now() - cached.at > AVATAR_CACHE_TTL) {
-        const photos = await bot.api.getUserProfilePhotos(tgId, { limit: 1 });
-        const sizes = photos.photos[0];
-        if (!sizes || sizes.length === 0) return reply.code(404).send({ error: 'Нет фото' });
-        // smallest size that is still crisp for a 40px avatar
-        const size = sizes.find((s) => s.width >= 160) ?? sizes[sizes.length - 1]!;
-        const file = await bot.api.getFile(size.file_id);
-        if (!file.file_path) return reply.code(404).send({ error: 'Нет фото' });
-        cached = { path: file.file_path, at: Date.now() };
+        let file_path: string | null = null;
+        // 1) photo_url stored at auth time — covers players the bot has never
+        //    messaged (getUserProfilePhotos fails for them)
+        const row = db.prepare('SELECT photo_url FROM users WHERE tg_id = ?').get(tgId) as
+          | { photo_url: string | null }
+          | undefined;
+        if (row?.photo_url) file_path = row.photo_url;
+        // 2) bot API fallback for players known to the bot
+        if (!file_path) {
+          const photos = await bot.api.getUserProfilePhotos(tgId, { limit: 1 });
+          const sizes = photos.photos[0];
+          if (!sizes || sizes.length === 0) return reply.code(404).send({ error: 'Нет фото' });
+          // smallest size that is still crisp for a 40px avatar
+          const size = sizes.find((s) => s.width >= 160) ?? sizes[sizes.length - 1]!;
+          const file = await bot.api.getFile(size.file_id);
+          if (!file.file_path) return reply.code(404).send({ error: 'Нет фото' });
+          file_path = file.file_path;
+        }
+        cached = { path: file_path, at: Date.now() };
         avatarFileCache.set(tgId, cached);
       }
       // proxy the bytes — the upstream URL contains the bot token

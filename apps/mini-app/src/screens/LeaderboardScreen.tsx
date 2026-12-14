@@ -12,7 +12,11 @@ interface Entry {
   prizeGiftName?: string | null;
 }
 
-export function LeaderboardScreen() {
+interface LeaderboardScreenProps {
+  onOpenPlayer?: (playerId: number) => void;
+}
+
+export function LeaderboardScreen({ onOpenPlayer }: LeaderboardScreenProps) {
   const { mode } = useStore();
   const [entries, setEntries] = useState<Entry[]>([]);
 
@@ -29,7 +33,11 @@ export function LeaderboardScreen() {
       {entries.length === 0 && <div className="empty-note">Пока пусто</div>}
       <div className="leaderboard">
         {entries.map((e) => (
-          <div className={`lb-row ${e.rank <= 3 ? `lb-top lb-${e.rank}` : ''}`} key={e.rank}>
+          <div
+            className={`lb-row ${e.rank <= 3 ? `lb-top lb-${e.rank}` : ''} ${onOpenPlayer ? 'lb-clickable' : ''}`}
+            key={e.rank}
+            onClick={() => onOpenPlayer?.(e.userId)}
+          >
             <span className="lb-rank">{e.rank <= 3 ? ['🥇', '🥈', '🥉'][e.rank - 1] : e.rank}</span>
             {e.userId != null && (
               <img

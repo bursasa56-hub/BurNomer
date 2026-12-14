@@ -4,6 +4,7 @@ import { api } from '../api';
 import { useStore } from '../state';
 import { UpgradesScreen } from './UpgradesScreen';
 import { LeaderboardScreen } from './LeaderboardScreen';
+import { PlayerProfileScreen } from './PlayerProfileScreen';
 import { RewardsScreen } from './RewardsScreen';
 import { HistoryScreen } from './HistoryScreen';
 import { PromoScreen } from './PromoScreen';
@@ -30,6 +31,7 @@ interface ProfileScreenProps {
 export function ProfileScreen({ section, setSection }: ProfileScreenProps) {
   const { state, mode } = useStore();
   const [history, setHistory] = useState<HistoryItem[] | null>(null);
+  const [viewPlayerId, setViewPlayerId] = useState<number | null>(null);
 
   useEffect(() => {
     if (history) return;
@@ -51,7 +53,12 @@ export function ProfileScreen({ section, setSection }: ProfileScreenProps) {
         {section === 'rewards' && mode !== 'season' && <RewardsScreen />}
         {section === 'upgrades' && <UpgradesScreen />}
         {section === 'history' && <HistoryScreen />}
-        {section === 'top' && <LeaderboardScreen />}
+        {section === 'top' &&
+          (viewPlayerId !== null ? (
+            <PlayerProfileScreen playerId={viewPlayerId} backLabel="В топ" onBack={() => setViewPlayerId(null)} />
+          ) : (
+            <LeaderboardScreen onOpenPlayer={(id) => setViewPlayerId(id)} />
+          ))}
         {section === 'promo' && mode !== 'season' && <PromoScreen />}
         {section === 'admin' && <AdminScreen setSection={setSection} />}
         {section === 'season-admin' && <SeasonAdminScreen />}

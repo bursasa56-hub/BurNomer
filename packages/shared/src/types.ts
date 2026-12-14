@@ -95,8 +95,6 @@ export interface LeaderboardEntry {
   balance: number;
   collectionValue: number;
 }
-
-/** What a promo code grants */
 export type PromoKind = 'money' | 'item';
 
 export interface PromoCodeInfo {

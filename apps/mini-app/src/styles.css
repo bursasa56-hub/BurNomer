@@ -3751,6 +3751,9 @@ body {
 .season-timer { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 10px 12px 0; padding: 9px 12px; background: rgba(255, 211, 77, .08); border: 1px solid rgba(255, 211, 77, .28); border-radius: 10px; color: var(--accent, #ffd34d); font-size: 13px; font-weight: 700; white-space: nowrap; }
 .lb-prize { font-size: 11px; color: var(--accent, #ffd34d); display: block; }
 .lb-avatar { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; flex: none; background: var(--surface-2, #1a1d27); }
+.lb-row.lb-clickable { cursor: pointer; }
+.lb-row.lb-clickable:active { transform: scale(0.99); }
+.pp-mode-switch { margin-bottom: 12px; width: 100%; }
 .season-dur { min-width: 72px; margin-right: 6px; }
 .season-dur.active { outline: 2px solid var(--accent, #ffd34d); }
 .season-duration { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }

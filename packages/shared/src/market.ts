@@ -33,6 +33,13 @@ export interface MarketListing {
   seller: MarketSeller;
 }
 
+export interface PlayerSeasonProfile {
+  spins: number;
+  balance: number;
+  collectionValue: number;
+  plates: PublicPlate[];
+}
+
 export interface PublicPlayerProfile {
   id: number;
   username: string | null;
@@ -41,6 +48,8 @@ export interface PublicPlayerProfile {
   totalSold: number;
   collectionValue: number;
   plates: PublicPlate[];
+  /** Stats in the currently running rozgrysh — null when none or no participation */
+  season: PlayerSeasonProfile | null;
 }
 
 function rarityRank(rarity: string): number {

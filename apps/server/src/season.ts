@@ -19,7 +19,7 @@ import {
   type ShopItemId,
 } from '@burnomer/shared';
 import { db, type SeasonGiftRow, type SeasonRow, type SeasonUserRow, type SeasonWinnerDBRow, type UserRow } from './db/index.js';
-import { getState, grantItem, type GameStore } from './game.js';
+import { MAIN_STORE, getSpinsCount, getState, grantItem, type GameStore } from './game.js';
 import { broadcastText, getBot } from './notify.js';
 import { notifyOwner, transferSeasonGift } from './seasonGifts.js';
 import { config } from './config.js';
@@ -195,8 +195,19 @@ export async function getSeasonState(user: UserRow): Promise<{ season: SeasonInf
   const su = getSeasonUser(user, season);
   if (!su) return { season: seasonInfoOf(season), state: null };
   const store = seasonStore(season.id);
-  const state = getState(su, store);
+  // Shared level: main-mode spins + rozgrysh spins
+  const levelSpins = getSpinsCount(su.id, MAIN_STORE) + getSpinsCount(su.id, store);
+  const state = getState(su, store, { levelSpins });
   return { season: seasonInfoOf(season), state: { ...state, season: seasonInfoOf(season) } };
+}
+
+/** Rozgrysh spin count for a player (shared-level accounting) */
+export function getSeasonSpinsCount(userId: number, seasonId: number): number {
+  return (
+    db.prepare('SELECT COUNT(*) AS c FROM season_spins WHERE season_id = ? AND user_id = ?').get(seasonId, userId) as {
+      c: number;
+    }
+  ).c;
 }
 
 /** Paid season item lands in the season inventory while a season is active,

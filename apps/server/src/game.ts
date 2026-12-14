@@ -284,7 +284,13 @@ export function claimDaily(
   return { ok: true, reward, day, balance: user.balance };
 }
 
-export function getState(user: UserRow, store: GameStore = MAIN_STORE): GameState {
+/** Shared level across both modes: base — main-mode spins, plus the active
+ *  rozgrysh spins via opts.levelSpins */
+export function getState(
+  user: UserRow,
+  store: GameStore = MAIN_STORE,
+  opts?: { levelSpins?: number },
+): GameState {
   const purchased = getUpgrades(user.id, store);
   const buffs = getActiveBuffs(user.id, store);
   const stats = effectiveStats(computeStats(purchased), buffs, Date.now());
@@ -300,6 +306,7 @@ export function getState(user: UserRow, store: GameStore = MAIN_STORE): GameStat
     .prepare(`SELECT * FROM ${store.t.plate} WHERE user_id = ?${store.scope} AND equipped = 1 ORDER BY created_at DESC`)
     .all(user.id, ...store.scopeParams) as PlateRow[];
   const spins = getSpinsCount(user.id, store);
+  const levelSpins = opts?.levelSpins ?? spins;
   const publicUser: PublicUser = {
     id: user.id,
     tgId: user.tg_id,
@@ -309,7 +316,7 @@ export function getState(user: UserRow, store: GameStore = MAIN_STORE): GameStat
     stats,
     totalSold: user.total_sold,
     spins,
-    level: levelFromSpins(spins),
+    level: levelFromSpins(levelSpins),
     isAdmin: user.tg_id === config.adminTgId,
     lastFreeSpinAt: user.last_free_spin_at,
   };

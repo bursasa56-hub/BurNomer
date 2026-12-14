@@ -9,6 +9,7 @@ import {
 } from '@burnomer/shared';
 import { db, type ListingRow, type PlateRow, type UserRow } from './db/index.js';
 import { getSpinsCount, levelFromSpins } from './game.js';
+import { getActiveSeason } from './season.js';
 
 const MAX_LISTING_PRICE = 1_000_000_000;
 
@@ -161,12 +162,26 @@ export function getPlayerProfile(userId: number): PublicPlayerProfile | null {
   const plates = db
     .prepare('SELECT * FROM plates WHERE user_id = ? ORDER BY price DESC, created_at DESC')
     .all(userId) as PlateRow[];
-  const spins = getSpinsCount(userId);
+  // Shared level: main spins + active rozgrysh spins
+  const season = getActiveSeason();
+  const seasonSpins = season
+    ? (db.prepare('SELECT COUNT(*) AS c FROM season_spins WHERE season_id = ? AND user_id = ?').get(season.id, userId) as { c: number }).c
+    : 0;
+  const level = levelFromSpins(getSpinsCount(userId) + seasonSpins);
+  const seasonUser = season
+    ? (db.prepare('SELECT balance FROM season_users WHERE season_id = ? AND user_id = ?').get(season.id, userId) as
+        | { balance: number }
+        | undefined)
+    : undefined;
+  const seasonPlates = season
+    ? (db.prepare('SELECT * FROM season_plates WHERE season_id = ? AND user_id = ? ORDER BY price DESC').all(season.id, userId) as PlateRow[])
+    : [];
+  const seasonCollection = seasonPlates.reduce((s, p) => s + p.price, 0);
   return {
     id: user.id,
     username: user.username,
-    level: levelFromSpins(spins),
-    spins,
+    level,
+    spins: getSpinsCount(userId),
     totalSold: user.total_sold,
     collectionValue: plates.reduce((s, p) => s + p.price, 0),
     plates: plates.map((p) => ({
@@ -180,5 +195,23 @@ export function getPlayerProfile(userId: number): PublicPlayerProfile | null {
       incomePerHour: plateIncomePerHour(p.price),
       createdAt: p.created_at,
     })),
+    season: season && seasonUser
+      ? {
+          spins: seasonSpins,
+          balance: seasonUser.balance,
+          collectionValue: seasonCollection,
+          plates: seasonPlates.map((p) => ({
+            id: p.id,
+            chars: p.chars,
+            region: p.region,
+            rarity: p.rarity,
+            quality: p.quality,
+            price: p.price,
+            equipped: p.equipped === 1,
+            incomePerHour: plateIncomePerHour(p.price),
+            createdAt: p.created_at,
+          })),
+        }
+      : null,
   };
 }

@@ -7,6 +7,8 @@ export interface TelegramUser {
   id: number;
   username?: string;
   first_name?: string;
+  /** Avatar URL handed out by Telegram in initData */
+  photo_url?: string;
 }
 
 /**
@@ -82,18 +84,25 @@ export function verifySession(token: string): number | null {
   return Number.isFinite(id) ? id : null;
 }
 
-export function getOrCreateUser(tgId: number, username: string | null): UserRow {
+export function getOrCreateUser(tgId: number, username: string | null, photoUrl: string | null = null): UserRow {
   const existing = db.prepare('SELECT * FROM users WHERE tg_id = ?').get(tgId) as UserRow | undefined;
   if (existing) {
-    if (username !== null && existing.username !== username) {
-      db.prepare('UPDATE users SET username = ? WHERE id = ?').run(username, existing.id);
-      return { ...existing, username };
+    const dirty =
+      (username !== null && existing.username !== username) ||
+      (photoUrl !== null && existing.photo_url !== photoUrl);
+    if (dirty) {
+      db.prepare('UPDATE users SET username = COALESCE(?, username), photo_url = COALESCE(?, photo_url) WHERE id = ?').run(
+        username,
+        photoUrl,
+        existing.id,
+      );
+      return db.prepare('SELECT * FROM users WHERE id = ?').get(existing.id) as UserRow;
     }
     return existing;
   }
   const now = Date.now();
   const info = db
-    .prepare('INSERT INTO users (tg_id, username, balance, last_collect_at, created_at) VALUES (?, ?, ?, ?, ?)')
-    .run(tgId, username, START_BALANCE, now, now);
+    .prepare('INSERT INTO users (tg_id, username, photo_url, balance, last_collect_at, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(tgId, username, photoUrl, START_BALANCE, now, now);
   return db.prepare('SELECT * FROM users WHERE id = ?').get(info.lastInsertRowid) as UserRow;
 }
