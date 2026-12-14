@@ -306,6 +306,7 @@ function Shell() {
         {tabs.map((t) => (
           <button
             key={t.id}
+            data-tut={`tab-${t.id}`}
             className={`tab ${tab === t.id ? 'active' : ''}`}
             onClick={() => {
               setTab(t.id);
@@ -314,8 +315,7 @@ function Shell() {
             }}
           >
             <span className="tab-icon">{t.icon(22)}</span>
-            <span className="tab-label">{t.label}</span>
-          </button>
+            <span className="tab-label">{t.label}</span>          </button>
         ))}
       </nav>
     </div>

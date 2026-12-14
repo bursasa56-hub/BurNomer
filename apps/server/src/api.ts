@@ -411,7 +411,7 @@ export function registerApi(app: FastifyInstance): void {
   app.post('/api/tutorial/step', async (request) => {
     const user = (request as unknown as { user: UserRow }).user;
     const body = request.body as { step?: number } | null;
-    const step = Math.max(0, Math.min(7, Math.round(body?.step ?? 0)));
+    const step = Math.max(0, Math.min(10, Math.round(body?.step ?? 0)));
     // monotonic: the tutorial never goes backwards
     db.prepare('UPDATE users SET tutorial_step = MAX(tutorial_step, ?) WHERE id = ?').run(step, user.id);
     return { ok: true, step };
@@ -419,7 +419,7 @@ export function registerApi(app: FastifyInstance): void {
 
   app.post('/api/tutorial/done', async (request) => {
     const user = (request as unknown as { user: UserRow }).user;
-    db.prepare('UPDATE users SET tutorial_done = 1, tutorial_step = 7 WHERE id = ?').run(user.id);
+    db.prepare('UPDATE users SET tutorial_done = 1, tutorial_step = 10 WHERE id = ?').run(user.id);
     return { ok: true };
   });
 

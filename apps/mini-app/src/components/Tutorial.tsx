@@ -7,12 +7,11 @@ export interface TutorialNavigate {
   toGenerator(): void;
   toPlates(): void;
   toUpgrades(): void;
-  /** Close the coach and return the player to the main game screen */
   toOverview(): void;
 }
 
 /** Which screen the player is currently on (driven from Shell) */
-export type TutorialScreen = 'generator' | 'plates' | 'upgrades' | 'other';
+export type TutorialScreen = 'generator' | 'plates' | 'profile' | 'upgrades' | 'other';
 
 interface TutorialProps {
   open: boolean;
@@ -21,101 +20,137 @@ interface TutorialProps {
   screen: TutorialScreen;
 }
 
-/** Step ids — persisted server-side (users.tutorial_step) */
-const WELCOME = 1;
-const SPIN = 2;
-const REWARD = 3;
-const SLOT = 4;
-const UPGRADE = 5;
-const FINISH = 6;
-const DONE = 7;
+type WaitKind = 'spin' | 'equip' | 'upgrade';
 
-const TOTAL = 6;
+interface ClickStepDef {
+  kind: 'click';
+  id: number;
+  /** Screen the player must be on during this step */
+  screen: TutorialScreen;
+  /** Clickable target selector */
+  target: string;
+  /** Ring selectors (the click target + optionally a container card) */
+  rings: string[];
+  title: string;
+  text: string;
+  /** Real game event that completes the step → shows ДАЛЬШЕ */
+  waitFor?: WaitKind;
+  /** Navigation steps complete when the player arrives at this screen */
+  arriveScreen?: TutorialScreen;
+  /** Text shown after the action is confirmed (before ДАЛЬШЕ) */
+  readyText?: string;
+}
 
 interface CenterStepDef {
   kind: 'center';
   id: number;
-  emoji?: string;
   title: string;
   text: string;
   cta: string;
   confetti?: boolean;
 }
 
-interface ActionStepDef {
-  kind: 'action';
-  id: number;
-  title: string;
-  /** Screen the step lives on — the player is locked here until done */
-  screen: Exclude<TutorialScreen, 'other'>;
-  /** Whole-screen element kept fully visible during the step */
-  spot: string;
-  /** Clickable target per phase (phase 0 first) */
-  clickTargets: string[];
-  /** Ring targets per phase (may include a container around the click target) */
-  ringTargets: string[][];
-  /** Instruction text per phase */
-  texts: string[];
-  /** Real game event that completes the step */
-  wait: 'spin' | 'equip' | 'upgrade';
-}
+type StepDef = ClickStepDef | CenterStepDef;
 
-type StepDef = CenterStepDef | ActionStepDef;
+const WELCOME = 1;
+const SPIN = 2;
+const REWARD = 3;
+const NAV_PLATES = 4;
+const SLOT_TILE = 5;
+const SLOT_PICKER = 6;
+const NAV_PROFILE = 7;
+const NAV_UPGRADES = 8;
+const UPGRADE = 9;
+const FINISH = 10;
+const TOTAL = 10;
 
 const STEPS: Record<number, StepDef> = {
   [WELCOME]: {
     kind: 'center',
     id: WELCOME,
-    emoji: '🎰',
     title: 'Давай освоимся!',
     text: 'Всего 4 действия — и ты научишься получать номера, устанавливать их и зарабатывать. Следуй за подсказками!',
     cta: 'ПОГНАЛИ',
   },
   [SPIN]: {
-    kind: 'action',
+    kind: 'click',
     id: SPIN,
-    title: 'Сделай первую крутку',
     screen: 'generator',
-    spot: '.generator-screen',
-    clickTargets: ['.spin-row .btn-spin'],
-    ringTargets: [['.spin-row .btn-spin']],
-    texts: ['Жми большую зелёную кнопку — спишется 2 500 ₽ и выпадет твой первый номер.'],
-    wait: 'spin',
+    target: '.spin-row .btn-spin',
+    rings: ['.spin-row .btn-spin'],
+    title: 'Сделай первую крутку',
+    text: 'Жми большую зелёную кнопку — спишется 2 500 ₽ и выпадет твой первый номер.',
+    waitFor: 'spin',
+    readyText: 'Отлично! Рассмотри, что выпало — потом жми «ДАЛЬШЕ».',
   },
   [REWARD]: {
     kind: 'center',
     id: REWARD,
     title: 'Первый номер — твой!',
-    text: 'Барабаны докрутились — номер уже лежит в инвентаре. Дальше: слот и прокачка.',
+    text: 'Номер уже лежит в инвентаре. Дальше поставим его в слот — он начнёт приносить доход каждый час.',
     cta: 'ДАЛЬШЕ',
     confetti: true,
   },
-  [SLOT]: {
-    kind: 'action',
-    id: SLOT,
-    title: 'Поставь номер в слот',
+  [NAV_PLATES]: {
+    kind: 'click',
+    id: NAV_PLATES,
+    screen: 'generator',
+    target: '[data-tut="tab-plates"]',
+    rings: ['[data-tut="tab-plates"]'],
+    title: 'Открой инвентарь',
+    text: 'Нажми «Инвентарь» внизу экрана — там твои номера и слоты.',
+    arriveScreen: 'plates',
+  },
+  [SLOT_TILE]: {
+    kind: 'click',
+    id: SLOT_TILE,
     screen: 'plates',
-    spot: '.screen',
-    clickTargets: ['.slot-tile.empty', '.slot-picker-row .btn-primary'],
-    ringTargets: [['.slot-tile.empty'], ['.slot-picker-row .btn-primary']],
-    texts: [
-      'Нажми на свободный слот с плюсом, чтобы установить свой первый номер.',
-      'Установи свой номер — нажми зелёную кнопку «В СЛОТ» напротив любого номера.',
-    ],
-    wait: 'equip',
+    target: '.slot-tile.empty',
+    rings: ['.slot-tile.empty'],
+    title: 'Поставь номер в слот',
+    text: 'Нажми на свободный слот с плюсом — откроется выбор номера.',
+  },
+  [SLOT_PICKER]: {
+    kind: 'click',
+    id: SLOT_PICKER,
+    screen: 'plates',
+    target: '.slot-picker-row .btn-primary',
+    rings: ['.slot-picker-row .btn-primary'],
+    title: 'Установи свой номер',
+    text: 'Нажми зелёную кнопку «В СЛОТ» — номер начнёт приносить доход каждый час.',
+    waitFor: 'equip',
+    readyText: 'Номер установлен! Доход капает каждый час.',
+  },
+  [NAV_PROFILE]: {
+    kind: 'click',
+    id: NAV_PROFILE,
+    screen: 'plates',
+    target: '[data-tut="tab-profile"]',
+    rings: ['[data-tut="tab-profile"]'],
+    title: 'Открой профиль',
+    text: 'Теперь прокачка: нажми «Профиль» внизу экрана.',
+    arriveScreen: 'profile',
+  },
+  [NAV_UPGRADES]: {
+    kind: 'click',
+    id: NAV_UPGRADES,
+    screen: 'profile',
+    target: '[data-tut="menu-upgrades"]',
+    rings: ['[data-tut="menu-upgrades"]'],
+    title: 'Раздел прокачки',
+    text: 'Нажми «Прокачка» в списке меню.',
+    arriveScreen: 'upgrades',
   },
   [UPGRADE]: {
-    kind: 'action',
+    kind: 'click',
     id: UPGRADE,
-    title: 'Вкачайся один раз',
     screen: 'upgrades',
-    spot: '.screen',
-    clickTargets: ['.btn-upgrade'],
-    ringTargets: [['.branch-card', '.btn-upgrade']],
-    texts: [
-      'Жми «ПРОКАЧАТЬ» на первом узле (Скорость) за 8 000 ₽ — каждая крутка станет быстрее, и это навсегда.',
-    ],
-    wait: 'upgrade',
+    target: '.btn-upgrade',
+    rings: ['.branch-card', '.btn-upgrade'],
+    title: 'Вкачайся один раз',
+    text: 'Жми «ПРОКАЧАТЬ» на первом узле (Скорость) за 8 000 ₽ — каждая крутка станет быстрее, и это навсегда.',
+    waitFor: 'upgrade',
+    readyText: 'Скорость +1! Крутки быстрее — навсегда.',
   },
   [FINISH]: {
     kind: 'center',
@@ -136,52 +171,71 @@ const ACCENT = '#ffd34d';
  *  restarts; transitions happen only after confirmed game events. */
 export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
   const { state, markTutorialStep } = useStore();
-  const [phase, setPhase] = useState(0);
+  const [ready, setReady] = useState(false);
   const advancedRef = useRef(false);
   const scrolledRef = useRef('');
   const baseline = useRef({ spins: 0, upgrades: 0, equipped: 0 });
+  const spotRef = useRef<HTMLDivElement[] | null>(null);
 
   const stepId = open ? Math.min(Math.max(state?.user.tutorialStep ?? WELCOME, WELCOME), FINISH) : 0;
   const def = STEPS[stepId];
-  const actionStep = def?.kind === 'action' ? def : null;
+  const actionStep = def?.kind === 'click' ? def : null;
   const last = stepId === FINISH;
 
-  // --- spotlight layers (built once per open, mutated per frame) ---
-  const layersRef = useRef<HTMLDivElement[] | null>(null);
-
-  const clearSpotlight = () => {
-    document.querySelectorAll('[data-tutorial-dim="1"]').forEach((d) => d.remove());
-    document.querySelectorAll('[data-tutorial-elevated="1"]').forEach((el) => {
-      el.classList.remove('tutorial-target');
-      el.removeAttribute('data-tutorial-elevated');
+  const advance = (next: number) => {
+    markTutorialStep(next);
+    void api.tutorialStep(next).catch(() => {
+      setTimeout(() => void api.tutorialStep(next).catch(() => {}), 2000);
     });
-    layersRef.current = null;
+  };
+
+  const skip = () => {
+    navigate.toOverview();
+    onClose();
+  };
+
+  // --- spotlight layers (built once per open, mutated per frame) ---
+  const clearSpotlight = () => {
+    document.querySelectorAll('[data-tutorial-spot="1"]').forEach((d) => d.remove());
+    document.querySelectorAll('.tutorial-target').forEach((el) => {
+      const htmlEl = el as HTMLElement;
+      htmlEl.classList.remove('tutorial-target');
+      htmlEl.removeAttribute('data-tutorial-elevated');
+      if (htmlEl.getAttribute('data-tutorial-inline-pos') === '1') {
+        htmlEl.style.removeProperty('position');
+        htmlEl.removeAttribute('data-tutorial-inline-pos');
+      }
+    });
+    spotRef.current = null;
   };
 
   const buildSpotlight = (): HTMLDivElement[] => {
-    const dim = (): HTMLDivElement => {
+    const mkDim = (): HTMLDivElement => {
       const d = document.createElement('div');
       d.style.position = 'fixed';
       d.style.left = '0';
       d.style.top = '0';
-      d.style.background = DIM_IN;
-      d.style.pointerEvents = 'auto';
       d.style.zIndex = '95';
-      d.setAttribute('data-tutorial-dim', '1');
+      d.style.background = DIM_OUT;
+      // panels intercept clicks — nothing outside the ring is pressable
+      d.setAttribute('data-tutorial-spot', '1');
       document.body.appendChild(d);
       return d;
     };
-    const ring = document.createElement('div');
-    ring.style.position = 'fixed';
-    ring.style.zIndex = '97';
-    ring.style.pointerEvents = 'none';
-    ring.style.border = `3px solid ${ACCENT}`;
-    ring.style.borderRadius = '14px';
-    ring.style.boxShadow = '0 0 20px rgba(255, 211, 77, 0.5)';
-    ring.style.transition = 'all 120ms ease-out';
-    ring.setAttribute('data-tutorial-dim', '1');
-    document.body.appendChild(ring);
-    return [dim(), dim(), dim(), dim(), ring];
+    const mkRing = (): HTMLDivElement => {
+      const d = document.createElement('div');
+      d.style.position = 'fixed';
+      d.style.zIndex = '97';
+      d.style.pointerEvents = 'none';
+      d.style.border = `3px solid ${ACCENT}`;
+      d.style.borderRadius = '14px';
+      d.style.boxShadow = '0 0 20px rgba(255, 211, 77, 0.5)';
+      d.style.transition = 'all 90ms ease-out';
+      d.setAttribute('data-tutorial-spot', '1');
+      document.body.appendChild(d);
+      return d;
+    };
+    return [mkDim(), mkDim(), mkDim(), mkDim(), mkRing(), mkRing()];
   };
 
   const setRect = (d: HTMLDivElement, x: number, y: number, w: number, h: number, dim: string): void => {
@@ -193,38 +247,16 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
     d.style.display = 'block';
   };
 
-  /** Dim everything outside spotRect; inside it — light dim around the rings */
-  const applySpotlight = (spotRect: DOMRect | null, ringRects: DOMRect[]): void => {
-    const vh = window.innerHeight;
-    const vw = window.innerWidth;
-    const layers = layersRef.current!;
-    const [topP, bottomP, leftP, rightP, ring] = layers;
-    // hide everything, then reveal per-panel
-    topP.style.display = 'none';
-    bottomP.style.display = 'none';
-    leftP.style.display = 'none';
-    rightP.style.display = 'none';
-    ring.style.display = 'none';
-    if (!spotRect) return;
-    // outside the spot area
-    setRect(topP, 0, 0, vw, Math.max(0, spotRect.top), DIM_OUT);
-    setRect(bottomP, 0, spotRect.bottom, vw, Math.max(0, vh - spotRect.bottom), DIM_OUT);
-    setRect(leftP, 0, spotRect.top, Math.max(0, spotRect.left), spotRect.height, DIM_OUT);
-    setRect(rightP, spotRect.right, spotRect.top, Math.max(0, vw - spotRect.right), spotRect.height, DIM_OUT);
-    // inside the spot area — light dim around the first ring rect
-    const t = ringRects[0];
-    if (!t) return;
-    const sx = spotRect.left;
-    const sr = spotRect.right;
-    const sy = spotRect.top;
-    const sb = spotRect.bottom;
-    setRect(topP, sx, sy, sr - sx, Math.max(0, t.top - sy), DIM_IN);
-    setRect(bottomP, sx, t.bottom, sr - sx, Math.max(0, sb - t.bottom), DIM_IN);
-    setRect(leftP, sx, t.top, Math.max(0, t.left - sx), t.height, DIM_IN);
-    setRect(rightP, t.right, t.top, Math.max(0, sr - t.right), t.height, DIM_IN);
-    // ring around the click target
-    setRect(ring, t.left - 3, t.top - 3, t.width + 6, t.height + 6, 'transparent');
-    ring.style.display = 'block';
+  const elevate = (el: HTMLElement) => {
+    el.classList.add('tutorial-target');
+    if (getComputedStyle(el).position === 'static') {
+      el.style.position = 'relative';
+      el.setAttribute('data-tutorial-inline-pos', '1');
+    }
+    const modal = el.closest('.modal');
+    if (modal) modal.classList.add('tutorial-target');
+    const backdrop = el.closest('.modal-backdrop');
+    if (backdrop) backdrop.classList.add('tutorial-target');
   };
 
   // Lock page scroll while the coach is on screen
@@ -239,9 +271,9 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
     };
   }, [open]);
 
-  // Reset the transient phase when the step changes
+  // Reset the transient state when the step changes
   useEffect(() => {
-    setPhase(0);
+    setReady(false);
     advancedRef.current = false;
     scrolledRef.current = '';
     baseline.current = {
@@ -251,105 +283,79 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
     };
   }, [stepId]);
 
-  // Navigate to the screen of the current step
+  // Auto-navigate to the screen of regular action steps on entry
+  // (navigation steps are NOT auto-navigated — tapping the tab IS the lesson)
   useEffect(() => {
-    if (!open || !def || def.kind !== 'action') return;
-    if (screen === def.screen) return;
-    if (def.screen === 'generator') navigate.toGenerator();
-    else if (def.screen === 'plates') navigate.toPlates();
-    else if (def.screen === 'upgrades') navigate.toUpgrades();
-  }, [stepId, open, screen, def, navigate]);
+    if (!open || !actionStep) return;
+    if (actionStep.waitFor && screen !== actionStep.screen) {
+      if (actionStep.screen === 'generator') navigate.toGenerator();
+      else if (actionStep.screen === 'plates') navigate.toPlates();
+      else if (actionStep.screen === 'upgrades') navigate.toUpgrades();
+    }
+  }, [stepId, open, screen, actionStep, navigate]);
 
-  // Advance on confirmed game events
-  useEffect(() => {
-    if (!open || !actionStep || advancedRef.current) return;
-    const wait = actionStep.wait;
-    const base = baseline.current;
-    const done =
-      (wait === 'spin' && (state?.user.spins ?? 0) > base.spins) ||
-      (wait === 'equip' && (state?.equipped.length ?? 0) > base.equipped) ||
-      (wait === 'upgrade' && (state?.upgrades.length ?? 0) > base.upgrades);
-    if (!done) return;
-    advancedRef.current = true;
-    const next = Math.min(stepId + 1, FINISH);
-    markTutorialStep(next);
-    void api.tutorialStep(next).catch(() => {
-      // retry once — the server flag is monotonic, a failed POST would leave
-      // the player stuck on this step after a restart
-      setTimeout(() => void api.tutorialStep(next).catch(() => {}), 2000);
-    });
-  }, [state?.user.spins, state?.equipped.length, state?.upgrades.length, open, actionStep, stepId, markTutorialStep]);
-
-  // The live tracking loop: screen lock, spotlight, real element bounds
+  // The live tracking loop (rAF): screen lock + spotlight on real bounds
   useEffect(() => {
     if (!open) {
       clearSpotlight();
       return;
     }
-    if (!layersRef.current) layersRef.current = buildSpotlight();
-    const layers = layersRef.current!;
-    const [topP, bottomP, leftP, rightP, ring] = layers;
+    if (!spotRef.current) spotRef.current = buildSpotlight();
+    const layers = spotRef.current!;
+    const [topP, bottomP, leftP, rightP, ring1, ring2] = layers;
 
     const frame = () => {
       const def = STEPS[stepId];
-      if (!def || def.kind !== 'action') {
-        // center steps: full-screen dim only
-        const vh = window.innerHeight;
-        const vw = window.innerWidth;
-        setRect(topP, 0, 0, vw, vh, DIM_OUT);
+      if (!def || def.kind !== 'click') {
+        // center steps use their own backdrop — hide the spotlight
+        topP.style.display = 'none';
         bottomP.style.display = 'none';
         leftP.style.display = 'none';
         rightP.style.display = 'none';
-        ring.style.display = 'none';
+        ring1.style.display = 'none';
+        ring2.style.display = 'none';
         return;
       }
       // screen lock: bounce the player back if they wandered off
       if (screen !== def.screen) {
         if (def.screen === 'generator') navigate.toGenerator();
         else if (def.screen === 'plates') navigate.toPlates();
+        else if (def.screen === 'profile') navigate.toOverview();
         else if (def.screen === 'upgrades') navigate.toUpgrades();
         return;
       }
-      const phaseIdx = def.id === SLOT ? Math.min(phase, 1) : 0;
-      const clickSel = def.clickTargets[Math.min(phaseIdx, def.clickTargets.length - 1)]!;
-      const el = document.querySelector(clickSel);
-      if (!el) return;
-      const spotEl = document.querySelector(def.spot);
-      const spotRect = spotEl?.getBoundingClientRect() ?? null;
-      const clickRect = el.getBoundingClientRect();
+      // slot tile step completes when the picker is rendered
+      if (def.id === SLOT_TILE) {
+        const pickerOpen = document.querySelector('.slot-picker-list') !== null;
+        if (pickerOpen) {
+          advance(Math.min(def.id + 1, FINISH));
+          return;
+        }
+      }
+      const clickEl = document.querySelector(def.target);
+      if (!clickEl) return;
+      elevate(clickEl as HTMLElement);
+      const clickRect = clickEl.getBoundingClientRect();
       const vh = window.innerHeight;
       const vw = window.innerWidth;
-      const pickerOpen = document.querySelector('.slot-picker-list') !== null;
-      // picker phase: the modal must float above the dim panels
-      const withPanels = !(def.id === SLOT && pickerOpen);
-      const t = clickRect;
-      const sx = spotRect?.left ?? 0;
-      const sr = spotRect?.right ?? vw;
-      const sy = spotRect?.top ?? 0;
-      const sb = spotRect?.bottom ?? vh;
-      if (withPanels) {
-        setRect(topP, 0, 0, vw, Math.max(0, sy), DIM_OUT);
-        setRect(bottomP, 0, sb, vw, Math.max(0, vh - sb), DIM_OUT);
-        setRect(leftP, 0, sy, Math.max(0, sx), sb - sy, DIM_OUT);
-        setRect(rightP, sr, sy, Math.max(0, vw - sr), sb - sy, DIM_OUT);
+      // dim everything except the click target
+      setRect(topP, 0, 0, vw, Math.max(0, clickRect.top), DIM_OUT);
+      setRect(bottomP, 0, clickRect.bottom, vw, Math.max(0, vh - clickRect.bottom), DIM_OUT);
+      setRect(leftP, 0, clickRect.top, Math.max(0, clickRect.left), clickRect.height, DIM_OUT);
+      setRect(rightP, clickRect.right, clickRect.top, Math.max(0, vw - clickRect.right), clickRect.height, DIM_OUT);
+      // ring 1 on the click target
+      setRect(ring1, clickRect.left - 3, clickRect.top - 3, clickRect.width + 6, clickRect.height + 6, 'transparent');
+      ring1.style.display = 'block';
+      // ring 2 on a container (e.g. the СКОРОСТЬ branch card on the upgrade step)
+      const containerSel = def.rings[1];
+      const containerEl = containerSel ? document.querySelector(containerSel) : null;
+      if (containerEl) {
+        const r2 = containerEl.getBoundingClientRect();
+        setRect(ring2, r2.left - 3, r2.top - 3, r2.width + 6, r2.height + 6, 'transparent');
+        ring2.style.display = 'block';
       } else {
-        topP.style.display = 'none';
-        bottomP.style.display = 'none';
-        leftP.style.display = 'none';
-        rightP.style.display = 'none';
+        ring2.style.display = 'none';
       }
-      // light dim inside the spot area around the click target
-      setRect(leftP, sx, t.top, Math.max(0, t.left - sx), t.height, DIM_IN);
-      setRect(rightP, t.right, t.top, Math.max(0, sr - t.right), t.height, DIM_IN);
-      setRect(topP, sx, sy, sr - sx, Math.max(0, t.top - sy), DIM_IN);
-      setRect(bottomP, sx, t.bottom, sr - sx, Math.max(0, sb - t.bottom), DIM_IN);
-      // ring exactly on the click target
-      setRect(ring, t.left - 3, t.top - 3, t.width + 6, t.height + 6, 'transparent');
-      ring.style.display = 'block';
-      // elevate the clickable target above the dim panels
-      el.classList.add('tutorial-target');
-      el.closest('.modal')?.classList.add('tutorial-target');
-      el.closest('.modal-backdrop')?.classList.add('tutorial-target');
     };
     let raf = 0;
     const loop = () => {
@@ -361,14 +367,33 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
       cancelAnimationFrame(raf);
       clearSpotlight();
     };
-  }, [stepId, phase, open, screen, navigate]);
+  }, [stepId, open, screen, navigate]);
+
+  // Show «ДАЛЬШЕ» when the awaited game event is confirmed in the state
+  useEffect(() => {
+    if (!open || !actionStep || !actionStep.waitFor || ready || advancedRef.current) return;
+    const wait = actionStep.waitFor;
+    const base = baseline.current;
+    const done =
+      (wait === 'spin' && (state?.user.spins ?? 0) > base.spins) ||
+      (wait === 'equip' && (state?.equipped.length ?? 0) > base.equipped) ||
+      (wait === 'upgrade' && (state?.upgrades.length ?? 0) > base.upgrades);
+    if (!done) return;
+    advancedRef.current = true;
+    setReady(true);
+  }, [state?.user.spins, state?.equipped.length, state?.upgrades.length, open, actionStep, ready]);
+
+  // Navigation steps complete when the player arrives at the target screen
+  useEffect(() => {
+    if (!open || !actionStep || !actionStep.arriveScreen || advancedRef.current) return;
+    if (screen === actionStep.arriveScreen) {
+      advancedRef.current = true;
+      advance(Math.min(stepId + 1, FINISH));
+    }
+  }, [screen, open, actionStep, stepId]);
 
   if (!open || !def) return null;
 
-  const skip = () => {
-    navigate.toOverview();
-    onClose();
-  };
   const dots = (
     <div className="tutorial-dots">
       {Array.from({ length: TOTAL }, (_, i) => (
@@ -385,15 +410,18 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
             Пропустить
           </button>
           {def.confetti && <Confetti burst={stepId} />}
-          {def.emoji && <div className="tutorial-emoji">{def.emoji}</div>}
           <div className="tutorial-title">{def.title}</div>
           <p className="tutorial-text">{def.text}</p>
           {dots}
           <button
             className="btn btn-primary"
             onClick={() => {
-              markTutorialStep(Math.min(stepId + 1, FINISH));
-              void api.tutorialStep(Math.min(stepId + 1, FINISH)).catch(() => {});
+              if (def.id === FINISH) {
+                navigate.toOverview();
+                onClose();
+              } else {
+                advance(Math.min(def.id + 1, FINISH));
+              }
             }}
           >
             {def.cta}
@@ -403,20 +431,30 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
     );
   }
 
-  const phaseText = actionStep!.texts[Math.min(phase, actionStep!.texts.length - 1)]!;
-
-  // Action step: instruction bar in the reserved slot at the top of the page —
-  // it can never overlap the highlighted button, cards or any content
+  const clickDef = def;
+  const barText = ready && clickDef.readyText ? clickDef.readyText : clickDef.text;
   return (
     <div className="tutorial-bar">
       <div className="tutorial-bar-head">
-        <span className="tutorial-bar-title">{actionStep!.title}</span>
+        <span className="tutorial-bar-title">{clickDef.title}</span>
         {dots}
-        <button className="tutorial-skip-step" onClick={skip}>
-          Пропустить обучение
-        </button>
+        {ready ? (
+          <button
+            className="btn btn-primary btn-mini"
+            onClick={() => {
+              setReady(false);
+              advance(Math.min(stepId + 1, FINISH));
+            }}
+          >
+            ДАЛЬШЕ
+          </button>
+        ) : (
+          <button className="tutorial-skip-step" onClick={skip}>
+            Пропустить
+          </button>
+        )}
       </div>
-      <p className="tutorial-bar-text">{phaseText}</p>
+      <p className="tutorial-bar-text">{barText}</p>
     </div>
   );
 }

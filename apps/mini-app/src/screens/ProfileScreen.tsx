@@ -148,7 +148,7 @@ export function ProfileScreen({ section, setSection }: ProfileScreenProps) {
             <IconArrowRight size={16} className="menu-arrow" />
           </button>
         )}
-        <button className="menu-item" onClick={() => setSection('upgrades')}>
+        <button className="menu-item" data-tut="menu-upgrades" onClick={() => setSection('upgrades')}>
           <span className="menu-icon menu-icon-green">
             <IconBolt size={18} />
           </span>
