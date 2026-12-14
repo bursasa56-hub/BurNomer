@@ -3760,7 +3760,7 @@ body {
 .tutorial-target { z-index: 96 !important; pointer-events: auto !important; }
 
 /* Tutorial scroll lock */
-body.tutorial-lock { overflow: hidden; overscroll-behavior: contain; }
+body.tutorial-lock { overscroll-behavior: contain; }
 body.tutorial-lock .tabbar { z-index: 96 !important; }
 /* content clears the fixed tabbar so highlighted targets are never behind it */
 body.tutorial-lock .app-main { padding-bottom: calc(140px + var(--safe-bottom)) !important; }

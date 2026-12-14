@@ -245,7 +245,6 @@ export function Tutorial({ open, onClose, navigate, screen, clockOffset }: Tutor
       d.style.border = `3px solid ${ACCENT}`;
       d.style.borderRadius = '14px';
       d.style.boxShadow = '0 0 20px rgba(255, 211, 77, 0.5)';
-      d.style.transition = 'all 90ms ease-out';
       d.setAttribute('data-tutorial-spot', '1');
       document.body.appendChild(d);
       return d;
