@@ -392,7 +392,11 @@ export function registerApi(app: FastifyInstance): void {
         avatarFileCache.set(userId, cached);
       }
       // proxy the bytes — the upstream URL contains the bot token
-      const upstream = await fetch(`https://api.telegram.org/file/bot${config.botToken}/${cached.path}`);
+      const upstream = await fetch(
+        cached.path.startsWith('http')
+          ? cached.path
+          : `https://api.telegram.org/file/bot${config.botToken}/${cached.path}`,
+      );
       if (!upstream.ok) return reply.code(404).send({ error: 'Нет фото' });
       const buf = Buffer.from(await upstream.arrayBuffer());
       return reply
