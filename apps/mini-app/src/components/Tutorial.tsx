@@ -18,8 +18,6 @@ interface TutorialProps {
   onClose(): void;
   navigate: TutorialNavigate;
   screen: TutorialScreen;
-  /** serverNow − client clock; aligns timers with server timestamps */
-  clockOffset: number;
 }
 
 type WaitKind = 'spin' | 'equip' | 'upgrade';
@@ -35,11 +33,11 @@ interface ClickStepDef {
   rings: string[];
   title: string;
   text: string;
-  /** Real game event that completes the step → ready pause → auto-next */
+  /** Real game event that completes the step → shows ДАЛЬШЕ */
   waitFor?: WaitKind;
   /** Navigation steps complete when the player arrives at this screen */
   arriveScreen?: TutorialScreen;
-  /** Text shown after the action is confirmed */
+  /** Text shown after the action is confirmed (before ДАЛЬШЕ) */
   readyText?: string;
 }
 
@@ -71,7 +69,7 @@ const STEPS: Record<number, StepDef> = {
     kind: 'center',
     id: WELCOME,
     title: 'Давай освоимся!',
-    text: 'Пройди короткие шаги — и ты научишься получать номера, устанавливать их в слоты и зарабатывать. Следуй за подсказками!',
+    text: 'Всего 4 действия — и ты научишься получать номера, устанавливать их и зарабатывать. Следуй за подсказками!',
     cta: 'ПОГНАЛИ',
   },
   [SPIN]: {
@@ -83,7 +81,7 @@ const STEPS: Record<number, StepDef> = {
     title: 'Сделай первую крутку',
     text: 'Жми большую зелёную кнопку — спишется 2 500 ₽ и выпадет твой первый номер.',
     waitFor: 'spin',
-    readyText: 'Отлично! Смотри, что выпало — сейчас перейдём в инвентарь.',
+    readyText: 'Отлично! Рассмотри, что выпало — потом жми «ДАЛЬШЕ».',
   },
   [REWARD]: {
     kind: 'center',
@@ -165,37 +163,24 @@ const STEPS: Record<number, StepDef> = {
 };
 
 const DIM_OUT = 'rgba(5, 6, 10, 0.55)';
-const DIM_PAUSE = 'rgba(5, 6, 10, 0.45)';
+const DIM_IN = 'rgba(5, 6, 10, 0.4)';
 const ACCENT = '#ffd34d';
 
 /** TutorialManager — a finite state machine driven by real game events.
- *  The current step is persisted server-side (users.tutorial_step) and
- *  survives restarts; transitions happen only after confirmed game events. */
-export function Tutorial({ open, onClose, navigate, screen, clockOffset }: TutorialProps) {
+ *  Current step is persisted server-side (users.tutorial_step) and survives
+ *  restarts; transitions happen only after confirmed game events. */
+export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
   const { state, markTutorialStep } = useStore();
   const [ready, setReady] = useState(false);
   const advancedRef = useRef(false);
   const scrolledRef = useRef('');
-  const readyAdvanceAtRef = useRef<number | null>(null);
   const baseline = useRef({ spins: 0, upgrades: 0, equipped: 0 });
   const spotRef = useRef<HTMLDivElement[] | null>(null);
 
   const stepId = open ? Math.min(Math.max(state?.user.tutorialStep ?? WELCOME, WELCOME), FINISH) : 0;
-  const def = open ? STEPS[stepId] : undefined;
+  const def = STEPS[stepId];
   const actionStep = def?.kind === 'click' ? def : null;
   const last = stepId === FINISH;
-
-  // refs mirroring props/state — the rAF loop reads these without re-binding
-  const stepIdRef = useRef(0);
-  const screenRef = useRef<TutorialScreen>(screen);
-  const navigateRef = useRef(navigate);
-  const stateRef = useRef(state);
-  const clockOffsetRef = useRef(clockOffset);
-  stepIdRef.current = stepId;
-  screenRef.current = screen;
-  navigateRef.current = navigate;
-  stateRef.current = state;
-  clockOffsetRef.current = clockOffset;
 
   const advance = (next: number) => {
     markTutorialStep(next);
@@ -245,6 +230,7 @@ export function Tutorial({ open, onClose, navigate, screen, clockOffset }: Tutor
       d.style.border = `3px solid ${ACCENT}`;
       d.style.borderRadius = '14px';
       d.style.boxShadow = '0 0 20px rgba(255, 211, 77, 0.5)';
+      d.style.transition = 'all 90ms ease-out';
       d.setAttribute('data-tutorial-spot', '1');
       document.body.appendChild(d);
       return d;
@@ -273,29 +259,28 @@ export function Tutorial({ open, onClose, navigate, screen, clockOffset }: Tutor
     if (backdrop) backdrop.classList.add('tutorial-target');
   };
 
-  // The tutorial-lock class: raises the tabbar above the dim panels so the
-  // guided tabs stay clickable. Scrolling stays allowed — the rAF spotlight
-  // follows the target every frame. Only clicks outside the target are blocked.
+  // Lock page scroll while the coach is on screen
   useEffect(() => {
-    document.body.classList.toggle('tutorial-lock', open);
-    return () => document.body.classList.remove('tutorial-lock');
+    if (!open) return;
+    const block = (e: Event) => e.preventDefault();
+    document.addEventListener('wheel', block, { passive: false, capture: true });
+    document.addEventListener('touchmove', block, { passive: false, capture: true });
+    return () => {
+      document.removeEventListener('wheel', block, { capture: true } as EventListenerOptions);
+      document.removeEventListener('touchmove', block, { capture: true } as EventListenerOptions);
+    };
   }, [open]);
 
   // Reset the transient state when the step changes
   useEffect(() => {
     setReady(false);
     advancedRef.current = false;
-    readyAdvanceAtRef.current = null;
+    scrolledRef.current = '';
     baseline.current = {
       spins: state?.user.spins ?? 0,
       upgrades: state?.upgrades.length ?? 0,
       equipped: state?.equipped.length ?? 0,
     };
-    // start every step from the top of the page — no pre-scrolled state
-    window.scrollTo(0, 0);
-    document.querySelectorAll('.screen, .app-main, .profile-section').forEach((el) => {
-      (el as HTMLElement).scrollTop = 0;
-    });
   }, [stepId]);
 
   // Auto-navigate to the screen of regular action steps on entry
@@ -309,26 +294,7 @@ export function Tutorial({ open, onClose, navigate, screen, clockOffset }: Tutor
     }
   }, [stepId, open, screen, actionStep, navigate]);
 
-  // Show «ОТЛИЧНО!» when the awaited game event is confirmed, and schedule
-  // the auto-continue: the spin step waits for the reel to finish + 1 s
-  useEffect(() => {
-    if (!open || !actionStep || !actionStep.waitFor || advancedRef.current) return;
-    const wait = actionStep.waitFor;
-    const base = baseline.current;
-    const done =
-      (wait === 'spin' && (state?.user.spins ?? 0) > base.spins) ||
-      (wait === 'equip' && (state?.equipped.length ?? 0) > base.equipped) ||
-      (wait === 'upgrade' && (state?.upgrades.length ?? 0) > base.upgrades);
-    if (!done) return;
-    advancedRef.current = true;
-    setReady(true);
-    // reward modal ~1 s after the reel animation ends (relative schedule —
-    // immune to device clock skew)
-    readyAdvanceAtRef.current = Date.now() + (state?.user.stats.cooldownMs || 10_000) + 1000;
-  }, [state?.user.spins, state?.lastSpinAt, state?.user.stats.cooldownMs, state?.equipped.length, state?.upgrades.length, open, actionStep, clockOffset]);
-
-  // The live tracking loop (rAF, single instance per open — no re-mount churn):
-  // screen lock, spotlight on real bounds, ready pause with auto-continue
+  // The live tracking loop (rAF): screen lock + spotlight on real bounds
   useEffect(() => {
     if (!open) {
       clearSpotlight();
@@ -339,14 +305,7 @@ export function Tutorial({ open, onClose, navigate, screen, clockOffset }: Tutor
     const [topP, bottomP, leftP, rightP, ring1, ring2] = layers;
 
     const frame = () => {
-      const stepId = stepIdRef.current;
       const def = STEPS[stepId];
-      const curScreen = screenRef.current;
-      const nav = navigateRef.current;
-      const st = stateRef.current;
-      const vh = window.innerHeight;
-      const vw = window.innerWidth;
-
       if (!def || def.kind !== 'click') {
         // center steps use their own backdrop — hide the spotlight
         topP.style.display = 'none';
@@ -357,30 +316,12 @@ export function Tutorial({ open, onClose, navigate, screen, clockOffset }: Tutor
         ring2.style.display = 'none';
         return;
       }
-
-      // ready pause: the action is confirmed — block every click (including
-      // the target), keep the result visible; auto-continue at the scheduled time
-      if (advancedRef.current) {
-        if (readyAdvanceAtRef.current !== null && Date.now() >= readyAdvanceAtRef.current) {
-          readyAdvanceAtRef.current = null;
-          advance(Math.min(stepId + 1, FINISH));
-        }
-        setRect(topP, 0, 0, vw, vh, DIM_PAUSE);
-        bottomP.style.display = 'none';
-        leftP.style.display = 'none';
-        rightP.style.display = 'none';
-        ring1.style.display = 'none';
-        ring2.style.display = 'none';
-        return;
-      }
-
-      // screen lock: bounce the player back if they wandered off.
-      // Navigation steps have no lock — leaving via the guided tab IS the lesson.
-      if (curScreen !== def.screen && !def.arriveScreen) {
-        if (def.screen === 'generator') nav.toGenerator();
-        else if (def.screen === 'plates') nav.toPlates();
-        else if (def.screen === 'profile') nav.toOverview();
-        else if (def.screen === 'upgrades') nav.toUpgrades();
+      // screen lock: bounce the player back if they wandered off
+      if (screen !== def.screen) {
+        if (def.screen === 'generator') navigate.toGenerator();
+        else if (def.screen === 'plates') navigate.toPlates();
+        else if (def.screen === 'profile') navigate.toOverview();
+        else if (def.screen === 'upgrades') navigate.toUpgrades();
         return;
       }
       // slot tile step completes when the picker is rendered
@@ -395,6 +336,8 @@ export function Tutorial({ open, onClose, navigate, screen, clockOffset }: Tutor
       if (!clickEl) return;
       elevate(clickEl as HTMLElement);
       const clickRect = clickEl.getBoundingClientRect();
+      const vh = window.innerHeight;
+      const vw = window.innerWidth;
       // dim everything except the click target
       setRect(topP, 0, 0, vw, Math.max(0, clickRect.top), DIM_OUT);
       setRect(bottomP, 0, clickRect.bottom, vw, Math.max(0, vh - clickRect.bottom), DIM_OUT);
@@ -424,7 +367,48 @@ export function Tutorial({ open, onClose, navigate, screen, clockOffset }: Tutor
       cancelAnimationFrame(raf);
       clearSpotlight();
     };
-  }, [open]);
+  }, [stepId, open, screen, navigate]);
+
+  // Show «ОТЛИЧНО!» when the awaited game event is confirmed in the state,
+  // then auto-continue: the spin step waits for the reel to finish
+  useEffect(() => {
+    if (!open || !actionStep || !actionStep.waitFor || ready || advancedRef.current) return;
+    const wait = actionStep.waitFor;
+    const base = baseline.current;
+    const done =
+      (wait === 'spin' && (state?.user.spins ?? 0) > base.spins) ||
+      (wait === 'equip' && (state?.equipped.length ?? 0) > base.equipped) ||
+      (wait === 'upgrade' && (state?.upgrades.length ?? 0) > base.upgrades);
+    if (!done) return;
+    advancedRef.current = true;
+    setReady(true);
+  }, [state?.user.spins, state?.equipped.length, state?.upgrades.length, open, actionStep, ready]);
+
+  // Auto-continue after the ready pause (spin waits for the reel animation)
+  useEffect(() => {
+    if (!open || !actionStep || !ready) return;
+    const wait = actionStep.waitFor;
+    if (!wait) return;
+    const delay = wait === 'spin' ? (state?.user.stats.cooldownMs || 10_000) + 300 : 700;
+    const t = setTimeout(() => {
+      advancedRef.current = false;
+      const next = Math.min(stepId + 1, FINISH);
+      markTutorialStep(next);
+      void api.tutorialStep(next).catch(() => {
+        setTimeout(() => void api.tutorialStep(next).catch(() => {}), 2000);
+      });
+    }, delay);
+    return () => clearTimeout(t);
+  }, [ready, open, actionStep, stepId, state?.user.stats.cooldownMs, markTutorialStep]);
+
+  // Navigation steps complete when the player arrives at the target screen
+  useEffect(() => {
+    if (!open || !actionStep || !actionStep.arriveScreen || advancedRef.current) return;
+    if (screen === actionStep.arriveScreen) {
+      advancedRef.current = true;
+      advance(Math.min(stepId + 1, FINISH));
+    }
+  }, [screen, open, actionStep, stepId]);
 
   if (!open || !def) return null;
 
@@ -466,18 +450,17 @@ export function Tutorial({ open, onClose, navigate, screen, clockOffset }: Tutor
   }
 
   const clickDef = def;
-  const barText = ready && clickDef.readyText ? clickDef.readyText : clickDef.text;
+  const barText = ready && clickDef.readyText ? clickDef.readyText : clickDef.text
   return (
     <div className="tutorial-bar">
       <div className="tutorial-bar-head">
         <span className="tutorial-bar-title">{clickDef.title}</span>
         {dots}
-        <span className="tutorial-ver">v3</span>
         <button className="tutorial-skip-step" onClick={skip}>
-          Пропустить
+          Пропустить обучение
         </button>
       </div>
-      <p className="tutorial-bar-text">{barText}</p>
+      <p className="tutorial-bar-text">{ready && clickDef.readyText ? clickDef.readyText : clickDef.text}</p>
     </div>
   );
 }
