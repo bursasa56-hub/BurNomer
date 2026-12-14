@@ -369,7 +369,8 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
     };
   }, [stepId, open, screen, navigate]);
 
-  // Show «ДАЛЬШЕ» when the awaited game event is confirmed in the state
+  // Show «ОТЛИЧНО!» when the awaited game event is confirmed in the state,
+  // then auto-continue: the spin step waits for the reel to finish
   useEffect(() => {
     if (!open || !actionStep || !actionStep.waitFor || ready || advancedRef.current) return;
     const wait = actionStep.waitFor;
@@ -382,6 +383,23 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
     advancedRef.current = true;
     setReady(true);
   }, [state?.user.spins, state?.equipped.length, state?.upgrades.length, open, actionStep, ready]);
+
+  // Auto-continue after the ready pause (spin waits for the reel animation)
+  useEffect(() => {
+    if (!open || !actionStep || !ready) return;
+    const wait = actionStep.waitFor;
+    if (!wait) return;
+    const delay = wait === 'spin' ? (state?.user.stats.cooldownMs || 10_000) + 300 : 700;
+    const t = setTimeout(() => {
+      advancedRef.current = false;
+      const next = Math.min(stepId + 1, FINISH);
+      markTutorialStep(next);
+      void api.tutorialStep(next).catch(() => {
+        setTimeout(() => void api.tutorialStep(next).catch(() => {}), 2000);
+      });
+    }, delay);
+    return () => clearTimeout(t);
+  }, [ready, open, actionStep, stepId, state?.user.stats.cooldownMs, markTutorialStep]);
 
   // Navigation steps complete when the player arrives at the target screen
   useEffect(() => {
@@ -432,29 +450,17 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
   }
 
   const clickDef = def;
-  const barText = ready && clickDef.readyText ? clickDef.readyText : clickDef.text;
+  const barText = ready && clickDef.readyText ? clickDef.readyText : clickDef.text
   return (
     <div className="tutorial-bar">
       <div className="tutorial-bar-head">
         <span className="tutorial-bar-title">{clickDef.title}</span>
         {dots}
-        {ready ? (
-          <button
-            className="btn btn-primary btn-mini"
-            onClick={() => {
-              setReady(false);
-              advance(Math.min(stepId + 1, FINISH));
-            }}
-          >
-            ДАЛЬШЕ
-          </button>
-        ) : (
-          <button className="tutorial-skip-step" onClick={skip}>
-            Пропустить
-          </button>
-        )}
+        <button className="tutorial-skip-step" onClick={skip}>
+          Пропустить обучение
+        </button>
       </div>
-      <p className="tutorial-bar-text">{barText}</p>
+      <p className="tutorial-bar-text">{ready && clickDef.readyText ? clickDef.readyText : clickDef.text}</p>
     </div>
   );
 }
