@@ -1,0 +1,183 @@
+import { test, before } from 'node:test';
+import assert from 'node:assert/strict';
+
+// Whole file runs on an in-memory DB: must be set before the db module loads.
+// Tests share that DB and run in the order written (each builds on the previous state)
+process.env.DB_PATH = ':memory:';
+
+const { db } = await import('./db/index.js');
+const { adminSeasonState, clearSeasonHistory, deleteSeasonHistory, seasonHistory } = await import('./season.js');
+
+const now = Date.now();
+const DAY = 86_400_000;
+let userA = 0;
+let userB = 0;
+let finishedOne = 0;
+let finishedTwo = 0;
+let active = 0;
+let reservedGiftId = 0;
+
+/** Every season_* child table and the column it scopes by season */
+const CHILD_TABLES: Array<[table: string, column: string]> = [
+  ['seasons', 'id'],
+  ['season_users', 'season_id'],
+  ['season_plates', 'season_id'],
+  ['season_spins', 'season_id'],
+  ['season_upgrades', 'season_id'],
+  ['season_items', 'season_id'],
+  ['season_buffs', 'season_id'],
+  ['season_winners', 'season_id'],
+  ['season_flags', 'season_id'],
+];
+
+function count(table: string, column: string, id: number): number {
+  return (db.prepare(`SELECT COUNT(*) AS c FROM ${table} WHERE ${column} = ?`).get(id) as { c: number }).c;
+}
+
+function giftRow(giftId: string): { id: number; status: string; tier: number | null; season_id: number | null } {
+  return db.prepare('SELECT id, status, tier, season_id FROM season_gifts WHERE gift_id = ?').get(giftId) as never;
+}
+
+before(() => {
+  const insUser = db.prepare(
+    'INSERT INTO users (tg_id, username, balance, last_collect_at, created_at) VALUES (?, ?, ?, ?, ?)',
+  );
+  userA = Number(insUser.run(101, 'alice', 1000, now, now).lastInsertRowid);
+  userB = Number(insUser.run(102, 'bob', 2000, now, now).lastInsertRowid);
+
+  const insSeason = db.prepare(
+    `INSERT INTO seasons (name, status, duration_days, starts_at, ends_at, finished_at, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  );
+  finishedOne = Number(insSeason.run('Розыгрыш 1', 'finished', 7, now, now + 7 * DAY, now + 7 * DAY, now).lastInsertRowid);
+  finishedTwo = Number(insSeason.run('Розыгрыш 2', 'finished', 3, now, now + 3 * DAY, now + 3 * DAY, now).lastInsertRowid);
+  active = Number(insSeason.run('Розыгрыш 3', 'active', 7, now, now + 7 * DAY, null, now).lastInsertRowid);
+
+  // finishedOne: data in every child table
+  db.prepare(
+    `INSERT INTO season_users (season_id, user_id, balance, last_collect_at, balance_updated_at, created_at)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+  ).run(finishedOne, userA, 5000, now, now, now);
+  db.prepare(
+    `INSERT INTO season_plates (season_id, user_id, chars, region, rarity, quality, price, equipped, created_at)
+     VALUES (?, ?, 'A123AA', '77', 'common', 1, 1000, 0, ?)`,
+  ).run(finishedOne, userA, now);
+  db.prepare(
+    `INSERT INTO season_spins (season_id, user_id, chars, region, rarity, price, spent, outcome, created_at)
+     VALUES (?, ?, 'A123AA', '77', 'common', 1000, 2500, 'kept', ?)`,
+  ).run(finishedOne, userA, now);
+  db.prepare('INSERT INTO season_upgrades (season_id, user_id, node_id) VALUES (?, ?, ?)').run(finishedOne, userA, 'speed_1');
+  db.prepare('INSERT INTO season_items (season_id, user_id, item_id, qty) VALUES (?, ?, ?, 1)').run(
+    finishedOne,
+    userA,
+    'luck_x2',
+  );
+  db.prepare(
+    `INSERT INTO season_buffs (season_id, user_id, category, item_id, value, expires_at, started_at)
+     VALUES (?, ?, 'luck', 'luck_x2', 2, NULL, ?)`,
+  ).run(finishedOne, userA, now);
+  db.prepare(
+    `INSERT INTO season_winners (season_id, place, user_id, tg_id, username, balance, balance_updated_at)
+     VALUES (?, 1, ?, 101, 'alice', 5000, ?)`,
+  ).run(finishedOne, userA, now);
+  db.prepare('INSERT INTO season_flags (season_id, user_id, reason, spins, created_at) VALUES (?, ?, ?, ?, ?)').run(
+    finishedOne,
+    userA,
+    'test',
+    10,
+    now,
+  );
+
+  // gifts: handed out + unclaimed (nobody took 2nd place) + reserved for the NEXT raffle
+  const insGift = db.prepare(
+    `INSERT INTO season_gifts (gift_id, name, status, tier, season_id, sent_to_user_id, sent_at, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
+  insGift.run('gift-sent', 'Gift Sent', 'sent', 1, finishedOne, userA, now, now);
+  insGift.run('gift-unclaimed', 'Gift Unclaimed', 'assigned', 2, finishedOne, null, null, now);
+  reservedGiftId = Number(insGift.run('gift-reserved', 'Gift Reserved', 'assigned', 1, null, null, null, now).lastInsertRowid);
+
+  // active season: one participant
+  db.prepare(
+    `INSERT INTO season_users (season_id, user_id, balance, last_collect_at, balance_updated_at, created_at)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+  ).run(active, userB, 3000, now, now, now);
+});
+
+test('seasonHistory exposes start date and participant count', () => {
+  const entry = seasonHistory().find((h) => h.id === finishedOne);
+  assert.ok(entry);
+  assert.equal(entry.startsAt, now);
+  assert.equal(entry.participants, 1);
+  assert.equal(entry.top[0]?.userId, userA);
+});
+
+test('deleteSeasonHistory refuses the active season', () => {
+  const res = deleteSeasonHistory(active);
+  assert.equal(res.ok, false);
+  assert.equal(count('seasons', 'id', active), 1);
+  assert.equal(count('season_users', 'season_id', active), 1);
+});
+
+test('deleteSeasonHistory refuses an unknown season', () => {
+  const res = deleteSeasonHistory(999_999);
+  assert.equal(res.ok, false);
+});
+
+test('deleteSeasonHistory removes a finished season with all its data', () => {
+  const res = deleteSeasonHistory(finishedOne);
+  assert.equal(res.ok, true);
+  if (!res.ok) return;
+  assert.equal(res.removed, 1);
+  for (const [table, column] of CHILD_TABLES) {
+    assert.equal(count(table, column, finishedOne), 0, `${table} must be empty`);
+  }
+  // sent NFT records survive, detached from the deleted season
+  const sent = giftRow('gift-sent');
+  assert.equal(sent.status, 'sent');
+  assert.equal(sent.season_id, null);
+  assert.equal(sent.tier, null);
+  // a prize nobody won goes back to the warehouse instead of being orphaned
+  const unclaimed = giftRow('gift-unclaimed');
+  assert.equal(unclaimed.status, 'in_warehouse');
+  assert.equal(unclaimed.season_id, null);
+  assert.equal(unclaimed.tier, null);
+});
+
+test('clearSeasonHistory removes every finished season and keeps the active one', () => {
+  const res = clearSeasonHistory();
+  assert.equal(res.ok, true);
+  if (!res.ok) return;
+  assert.equal(res.removed, 1);
+  assert.equal(count('seasons', 'id', finishedTwo), 0);
+  assert.equal(count('seasons', 'id', active), 1);
+  assert.deepEqual(
+    seasonHistory().map((h) => h.id),
+    [active],
+  );
+  // prizes reserved for the next raffle are not history — they stay reserved
+  const reserved = giftRow('gift-reserved');
+  assert.equal(reserved.status, 'assigned');
+  assert.equal(reserved.tier, 1);
+  assert.equal(reserved.season_id, null);
+  // nothing left to remove
+  assert.deepEqual(clearSeasonHistory(), { ok: true, removed: 0 });
+});
+
+test('adminSeasonState: without an active raffle the prizes are the next-raffle reservations', async () => {
+  // the last raffle ends and its top prize was handed out
+  db.prepare("UPDATE seasons SET status = 'finished', finished_at = ? WHERE id = ?").run(now, active);
+  db.prepare(
+    `INSERT INTO season_gifts (gift_id, name, status, tier, season_id, sent_to_user_id, sent_at, created_at)
+     VALUES ('gift-last', 'Gift Last', 'sent', 1, ?, ?, ?, ?)`,
+  ).run(active, userB, now, now);
+
+  const state = await adminSeasonState();
+  // the latest finished raffle is still reported…
+  assert.equal(state.season?.id, active);
+  assert.equal(state.season?.status, 'finished');
+  // …but its prizes are history: the next raffle starts from the reservations
+  assert.equal(state.prizes[0], reservedGiftId);
+  assert.equal(state.prizes[1], null);
+  assert.equal(state.prizes[2], null);
+});

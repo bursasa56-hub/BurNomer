@@ -3823,18 +3823,15 @@ body.tutorial-lock .tabbar { z-index: 96 !important; }
 .season-gift-status { color: var(--text-dim, #9aa0b5); font-size: 12px; }
 .season-gift-fail { color: #ff6b6b; font-size: 12px; width: 100%; }
 .season-gift-add { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
-.season-history-row { padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,.08); font-size: 13px; }
 
 /* Season admin: vertical rhythm + light hints (no sticky elements) */
 .season-admin .card > * + * { margin-top: 10px; }
 .season-admin .card .empty-note { padding: 20px 14px; }
 .season-admin .modal > * + * { margin-top: 10px; }
 .season-admin .card > .btn,
-.season-actions .btn,
 .season-admin .modal .btn { width: 100%; }
 .season-admin .modal .price-input { width: 100%; text-align: left; }
 .season-hint { font-size: 12px; color: var(--text-dim, #9aa0b5); line-height: 1.45; }
-.season-actions { display: flex; flex-direction: column; gap: 8px; }
 
 /* Season NFT warehouse: inventory-style cards */
 .season-deposit-btn { margin-bottom: 10px; }
@@ -3851,6 +3848,29 @@ body.tutorial-lock .tabbar { z-index: 96 !important; }
 .season-admin { padding-bottom: 24px; }
 .season-admin .card { margin-bottom: 12px; }
 .btn.admin-reset-btn { background: linear-gradient(180deg, #f87171, #dc2626); border: none; color: #fff; }
-.admin-season-card p { font-size: 13px; color: var(--text-dim, #9aa0b5); margin: 4px 0 8px; }
-.admin-season-card { padding-bottom: 16px; margin-bottom: 18px; }
-.admin-season-card > * + * { margin-top: 10px; }
+
+/* ============================================================
+   Unified admin panel: mode switcher + section menu + section screens
+   ============================================================ */
+.admin-menu { display: flex; flex-direction: column; gap: 14px; }
+.admin-switch button { flex: 1; padding: 9px 10px; font-size: 13px; }
+.admin-section { display: flex; flex-direction: column; gap: 12px; }
+.admin-section .screen-title,
+.admin-section .screen-sub { margin-bottom: 0; }
+.admin-section.season-admin { padding-bottom: 0; }
+.admin-section.season-admin .card { margin-bottom: 0; }
+.admin-section.season-admin > .btn { width: 100%; }
+.admin-refresh-btn { align-self: center; min-width: 180px; }
+
+/* Season history: one raffle per screen, ◀ ▶ flip between them */
+.admin-history-nav { display: flex; align-items: center; gap: 10px; }
+.admin-history-nav .btn { flex: none; width: 44px; padding: 0; }
+.admin-history-title { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; }
+.admin-history-title b { font-size: 17px; font-weight: 800; letter-spacing: 0.06em; }
+.admin-history-title span { font-size: 12px; color: var(--text-dim); font-weight: 600; }
+.admin-history-counter { text-align: center; font-size: 12px; color: var(--text-faint); font-weight: 700; margin-top: -6px; }
+.admin-actions-row { display: flex; flex-direction: column; gap: 8px; }
+.admin-actions-row .btn { width: 100%; }
+
+/* Clickable player name inside admin lists */
+.admin-player-link { background: none; border: none; padding: 0; color: var(--blue, #7cc4ff); font: inherit; font-weight: 800; cursor: pointer; }

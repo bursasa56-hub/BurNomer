@@ -299,23 +299,62 @@ export function seasonHistory(): SeasonHistoryEntry[] {
        ORDER BY w.season_id DESC, w.place ASC`,
     )
     .all() as Array<SeasonWinnerDBRowPlus>;
-  return rows.map((s) => ({
-    id: s.id,
-    name: s.name,
-    status: s.status,
-    endsAt: s.ends_at,
-    finishedAt: s.finished_at,
-    top: winners
-      .filter((w) => w.season_id === s.id)
-      .map((w) => ({
-        place: w.place,
-        userId: w.user_id,
-        username: w.username ?? `Игрок ${w.user_id}`,
-        balance: w.balance,
-        giftName: w.gift_name ?? null,
-        giftSentAt: w.gift_sent_at,
-      })),
-  }));
+  const countParticipants = db.prepare('SELECT COUNT(*) AS c FROM season_users WHERE season_id = ?');
+  return rows.map((s) => {
+    const participants = (countParticipants.get(s.id) as { c: number }).c;
+    return {
+      id: s.id,
+      name: s.name,
+      status: s.status,
+      startsAt: s.starts_at,
+      endsAt: s.ends_at,
+      finishedAt: s.finished_at,
+      participants,
+      top: winners
+        .filter((w) => w.season_id === s.id)
+        .map((w) => ({
+          place: w.place,
+          userId: w.user_id,
+          username: w.username ?? `Игрок ${w.user_id}`,
+          balance: w.balance,
+          giftName: w.gift_name ?? null,
+          giftSentAt: w.gift_sent_at,
+        })),
+    };
+  });
+}
+
+/** Delete the selected finished seasons. All season_* tables cascade on the
+ *  seasons row. A prize nobody won (fewer participants than tiers) goes back
+ *  to the warehouse; sent / failed gift records keep their history, detached
+ *  from the season. Returns how many seasons were removed */
+function removeFinishedSeasons(where: string, params: unknown[]): number {
+  const tx = db.transaction((): number => {
+    const ids = (
+      db.prepare(`SELECT id FROM seasons WHERE status = 'finished' AND ${where}`).all(...params) as Array<{ id: number }>
+    ).map((r) => r.id);
+    for (const id of ids) {
+      db.prepare("UPDATE season_gifts SET status = 'in_warehouse' WHERE season_id = ? AND status = 'assigned'").run(id);
+      db.prepare('UPDATE season_gifts SET season_id = NULL, tier = NULL WHERE season_id = ?').run(id);
+      db.prepare('DELETE FROM seasons WHERE id = ?').run(id);
+    }
+    return ids.length;
+  });
+  return tx();
+}
+
+/** Remove one FINISHED season (participants, plates, spins, upgrades, items,
+ *  buffs, winners snapshot, flags). An active season can never be deleted */
+export function deleteSeasonHistory(seasonId: number): { ok: true; removed: number } | { ok: false; error: string } {
+  const season = db.prepare('SELECT * FROM seasons WHERE id = ?').get(seasonId) as SeasonRow | undefined;
+  if (!season) return { ok: false, error: 'Розыгрыш не найден' };
+  if (season.status !== 'finished') return { ok: false, error: 'Нельзя удалить активный розыгрыш' };
+  return { ok: true, removed: removeFinishedSeasons('id = ?', [seasonId]) };
+}
+
+/** Wipe every finished season — the active one stays untouched */
+export function clearSeasonHistory(): { ok: true; removed: number } {
+  return { ok: true, removed: removeFinishedSeasons('1 = 1', []) };
 }
 
 export async function finishSeason(seasonId: number): Promise<{ ok: true } | { ok: false; error: string }> {
@@ -668,15 +707,17 @@ export async function adminSeasonState(): Promise<SeasonAdminState> {
   } catch (e) {
     console.error('[season] warehouse sync failed:', e instanceof Error ? e.message : e);
   }
-  const season = getActiveSeason() ?? getLatestSeason();
+  const active = getActiveSeason();
+  const season = active ?? getLatestSeason();
   const gifts = listSeasonGifts();
   const prizes: [number | null, number | null, number | null] = [null, null, null];
-  if (season) {
+  if (active) {
     for (const g of gifts) {
-      if (g.seasonId === season.id && g.tier) prizes[g.tier - 1] = g.id;
+      if (g.seasonId === active.id && g.tier) prizes[g.tier - 1] = g.id;
     }
   } else {
-    // No season yet → show pre-start reservations for the NEXT season
+    // No active raffle → the next one starts from the pre-start reservations;
+    // prizes of finished raffles are history and are never offered again
     for (const g of gifts) {
       if (g.status === 'assigned' && g.tier && g.seasonId === null) prizes[g.tier - 1] = g.id;
     }

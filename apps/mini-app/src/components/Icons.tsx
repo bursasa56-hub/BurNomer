@@ -316,3 +316,39 @@ export function IconTargetArrow(props: IconProps) {
     </svg>
   );
 }
+
+/** Broadcast — megaphone */
+export function IconMegaphone(props: IconProps) {
+  return svg(
+    <>
+      <path d="M4 10v4a1.5 1.5 0 0 0 1.5 1.5H8l9.5 4.5V4L8 8.5H5.5A1.5 1.5 0 0 0 4 10z" />
+      <path d="M8 15.5v3.2a1.3 1.3 0 0 0 1.3 1.3h1.7" />
+      <path d="M20.5 9.5v5" />
+    </>,
+    props,
+  );
+}
+
+/** Warehouse — cardboard box */
+export function IconBox(props: IconProps) {
+  return svg(
+    <>
+      <path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z" />
+      <path d="M3 7.5 12 12l9-4.5M12 12v9" />
+      <path d="M7.5 5.2l9 4.5" />
+    </>,
+    props,
+  );
+}
+
+/** Warning — triangle with an exclamation mark */
+export function IconAlert(props: IconProps) {
+  return svg(
+    <>
+      <path d="M12 3.5 22 20H2z" />
+      <path d="M12 10v4.5" />
+      <circle cx="12" cy="17.2" r="0.7" fill="currentColor" stroke="none" />
+    </>,
+    props,
+  );
+}

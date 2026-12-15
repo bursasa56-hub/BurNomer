@@ -258,8 +258,11 @@ export interface SeasonHistoryEntry {
   id: number;
   name: string;
   status: 'active' | 'finished';
+  startsAt: number;
   endsAt: number;
   finishedAt: number | null;
+  /** Players who entered the season (season_users rows) */
+  participants: number;
   top: SeasonWinnerRow[];
 }
 

@@ -8,8 +8,7 @@ import { PlayerProfileScreen } from './PlayerProfileScreen';
 import { RewardsScreen } from './RewardsScreen';
 import { HistoryScreen } from './HistoryScreen';
 import { PromoScreen } from './PromoScreen';
-import { AdminScreen } from './AdminScreen';
-import { SeasonAdminScreen } from './SeasonAdminScreen';
+import { AdminScreen, type AdminSection } from './admin/AdminScreen';
 import {
   IconArrowLeft,
   IconArrowRight,
@@ -22,15 +21,18 @@ import {
   IconTrophy,
 } from '../components/Icons';
 
-export type ProfileSection = 'overview' | 'rewards' | 'upgrades' | 'history' | 'top' | 'promo' | 'admin' | 'season-admin';
+export type ProfileSection = 'overview' | 'rewards' | 'upgrades' | 'history' | 'top' | 'promo' | 'admin';
 
 interface ProfileScreenProps {
   section: ProfileSection;
   setSection(s: ProfileSection): void;
+  /** Open tool of the admin panel; null = the admin section menu */
+  adminSection: AdminSection | null;
+  setAdminSection(s: AdminSection | null): void;
 }
 
-export function ProfileScreen({ section, setSection }: ProfileScreenProps) {
-  const { state, mode, openTutorial } = useStore();
+export function ProfileScreen({ section, setSection, adminSection, setAdminSection }: ProfileScreenProps) {
+  const { state, mode, openTutorial, seasonActive } = useStore();
   const [history, setHistory] = useState<HistoryItem[] | null>(null);
   const [viewPlayerId, setViewPlayerId] = useState<number | null>(null);
 
@@ -50,11 +52,19 @@ export function ProfileScreen({ section, setSection }: ProfileScreenProps) {
   if (!state) return null;
 
   if (section !== 'overview') {
+    // Inside an admin tool the top button returns to the admin menu first
+    const inAdminTool = section === 'admin' && adminSection !== null;
     return (
       <div className="screen profile-section">
-        <button className="section-back" onClick={() => setSection('overview')}>
+        <button
+          className="section-back"
+          onClick={() => {
+            if (inAdminTool) setAdminSection(null);
+            else setSection('overview');
+          }}
+        >
           <IconArrowLeft size={16} />
-          В профиль
+          {inAdminTool ? 'В админку' : 'В профиль'}
         </button>
         {section === 'rewards' && mode !== 'season' && <RewardsScreen />}
         {section === 'upgrades' && <UpgradesScreen />}
@@ -66,8 +76,7 @@ export function ProfileScreen({ section, setSection }: ProfileScreenProps) {
             <LeaderboardScreen onOpenPlayer={(id) => setViewPlayerId(id)} />
           ))}
         {section === 'promo' && mode !== 'season' && <PromoScreen />}
-        {section === 'admin' && <AdminScreen setSection={setSection} />}
-        {section === 'season-admin' && <SeasonAdminScreen />}
+        {section === 'admin' && <AdminScreen section={adminSection} setSection={setAdminSection} />}
       </div>
     );
   }
@@ -197,20 +206,9 @@ export function ProfileScreen({ section, setSection }: ProfileScreenProps) {
             </span>
             <span className="menu-text">
               <span className="menu-title">Админ-панель</span>
-              <span className="menu-sub">Статистика бота и промокоды</span>
+              <span className="menu-sub">Статистика, промокоды, рассылка, розыгрыш</span>
             </span>
-            <IconArrowRight size={16} className="menu-arrow" />
-          </button>
-        )}
-        {user.isAdmin && (
-          <button className="menu-item" onClick={() => setSection('season-admin')}>
-            <span className="menu-icon menu-icon-gold">
-              <IconTrophy size={18} />
-            </span>
-            <span className="menu-text">
-              <span className="menu-title">Админка розыгрыша</span>
-              <span className="menu-sub">Розыгрыши, призы, склад NFT</span>
-            </span>
+            {seasonActive && <span className="menu-badge">РОЗЫГРЫШ</span>}
             <IconArrowRight size={16} className="menu-arrow" />
           </button>
         )}

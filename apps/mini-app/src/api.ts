@@ -176,6 +176,9 @@ export const api = {
   adminSeasonDismissFlag: (flagId: number) =>
     request<{ ok: boolean }>(`/api/admin/season/flags/${flagId}/dismiss`, 'POST'),
   adminSeasonHistory: () => request<{ seasons: SeasonHistoryEntry[] }>('/api/admin/season/history'),
+  adminSeasonDeleteHistory: (seasonId: number) =>
+    request<{ removed: number }>('/api/admin/season/history/delete', 'POST', { seasonId }),
+  adminSeasonClearHistory: () => request<{ removed: number }>('/api/admin/season/history/clear', 'POST', { confirm: true }),
   adminSeasonMyGifts: () => request<{ gifts: OwnerGiftInfo[] }>('/api/admin/season/my-gifts'),
   tutorialDone: () => request<{ ok: boolean }>('/api/tutorial/done', 'POST', {}),
   tutorialReplay: () => request<{ ok: boolean }>('/api/tutorial/replay', 'POST', {}),

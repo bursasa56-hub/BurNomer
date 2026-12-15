@@ -9,6 +9,7 @@ import { PlatesScreen } from './screens/PlatesScreen';
 import { ShopScreen } from './screens/ShopScreen';
 import { MarketScreen } from './screens/MarketScreen';
 import { ProfileScreen, type ProfileSection } from './screens/ProfileScreen';
+import type { AdminSection } from './screens/admin/AdminScreen';
 import { IconSlot, IconStack, IconUser, IconCoin, IconClose, IconStar, IconTag } from './components/Icons';
 import { Tutorial, type TutorialScreen } from './components/Tutorial';
 
@@ -195,6 +196,9 @@ function Shell() {
   const { state, error, setError, retry, mode, setMode, switching, tutorialOpen, closeTutorial } = useStore();
   const [tab, setTab] = useState<Tab>('generator');
   const [profileSection, setProfileSection] = useState<ProfileSection>('overview');
+  /** Open tool of the admin panel (null = admin menu); lives here so the
+   *  Telegram BackButton can step back: tool → admin menu → profile */
+  const [adminSection, setAdminSection] = useState<AdminSection | null>(null);
   const tutorialNavigate = {
     toGenerator: () => setTab('generator'),
     toPlates: () => setTab('plates'),
@@ -227,15 +231,21 @@ function Shell() {
   // No state in season mode = the season is over (server answers state:null)
   const seasonEnded = mode === 'season' && (!state || seasonStatus === 'finished');
 
-  // Telegram BackButton: back to generator
+  // Telegram BackButton: admin tool → admin menu → profile → generator
   const backActive = tab !== 'generator';
   useEffect(() => {
     const cleanup = useBackButtonImpl(backActive, () => {
-      if (tab === 'profile' && profileSection !== 'overview') setProfileSection('overview');
+      if (tab === 'profile' && adminSection !== null) setAdminSection(null);
+      else if (tab === 'profile' && profileSection !== 'overview') setProfileSection('overview');
       else setTab('generator');
     });
     return cleanup;
-  }, [backActive, tab, profileSection]);
+  }, [backActive, tab, profileSection, adminSection]);
+
+  // Leaving the admin panel always reopens it on the section menu
+  useEffect(() => {
+    if (tab !== 'profile' || profileSection !== 'admin') setAdminSection(null);
+  }, [tab, profileSection]);
 
   // Season mode has no market / rewards / promo — leave them if the mode changed
   useEffect(() => {
@@ -274,7 +284,7 @@ function Shell() {
           </div>
         ) : seasonEnded ? (
           <div className="screen">
-            <div className="screen-title">РОЗЫГРЫШ ЗАВЕРШЁНЗАВЕРШЁН</div>
+            <div className="screen-title">РОЗЫГРЫШ ЗАВЕРШЁН</div>
             <SeasonSummary />
             <button className="btn" onClick={() => void setMode('main')}>
               Вернуться в обычный режим
@@ -296,7 +306,12 @@ function Shell() {
             {tab === 'shop' && <ShopScreen />}
             {tab === 'market' && <MarketScreen />}
             {tab === 'profile' && (
-              <ProfileScreen section={profileSection} setSection={setProfileSection} />
+              <ProfileScreen
+                section={profileSection}
+                setSection={setProfileSection}
+                adminSection={adminSection}
+                setAdminSection={setAdminSection}
+              />
             )}
           </>
         )}

@@ -43,7 +43,9 @@ import {
 import {
   adminSeasonState,
   addSeasonGift,
+  clearSeasonHistory,
   deleteSeasonGift,
+  deleteSeasonHistory,
   dismissFlag,
   fetchOwnerGifts,
   findSeasonPlayer,
@@ -711,6 +713,19 @@ export function registerApi(app: FastifyInstance): void {
   });
 
   app.get('/api/admin/season/history', async () => ({ seasons: seasonHistory() }));
+
+  app.post('/api/admin/season/history/delete', async (request, reply) => {
+    const body = request.body as { seasonId?: number } | null;
+    const result = deleteSeasonHistory(Math.round(Number(body?.seasonId)));
+    if (!result.ok) return reply.code(400).send({ error: result.error });
+    return result;
+  });
+
+  app.post('/api/admin/season/history/clear', async (request, reply) => {
+    const body = request.body as { confirm?: boolean } | null;
+    if (body?.confirm !== true) return reply.code(400).send({ error: 'Требуется подтверждение' });
+    return clearSeasonHistory();
+  });
 
   app.get('/api/admin/season/my-gifts', async (_request, reply) => {
     try {
