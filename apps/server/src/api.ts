@@ -84,14 +84,7 @@ import {
   replySupport,
   sendSupportMessage,
 } from './support.js';
-import {
-  decodeBroadcastMedia,
-  deleteBroadcastMedia,
-  getBroadcastMedia,
-  getBroadcastMediaRef,
-  listBroadcastMedia,
-  saveBroadcastMedia,
-} from './broadcast.js';
+import { consumeBroadcastMedia, decodeBroadcastMedia, saveBroadcastMedia } from './broadcast.js';
 import { dismissCaptchaFlag, issueCaptcha, listCaptchaFlags, solveCaptcha } from './captcha.js';
 import { config } from './config.js';
 import type { AdminPromoCreateInput } from '@burnomer/shared';
@@ -712,7 +705,8 @@ export function registerApi(app: FastifyInstance): void {
     }
     try {
       if (hasMedia) {
-        const media = getBroadcastMediaRef(mediaId);
+        // media is one-shot: consumed by the broadcast, nothing stays attached
+        const media = consumeBroadcastMedia(mediaId);
         if (!media) return reply.code(400).send({ error: 'Медиа не найдено — прикрепи заново' });
         return await broadcastMedia(media.kind, media.fileId, text, body?.attachButton === true);
       }
@@ -720,38 +714,6 @@ export function registerApi(app: FastifyInstance): void {
     } catch (e) {
       return reply.code(503).send({ error: e instanceof Error ? e.message : 'Рассылка недоступна' });
     }
-  });
-
-  // ---------- Broadcast media library ----------
-
-  app.get('/api/admin/broadcast/media', async () => ({ media: listBroadcastMedia() }));
-
-  // uploads carry base64 (photo ≤ 3 MB / video ≤ 16 MB raw): the raised body
-  // limit is scoped to this route only
-  app.post('/api/admin/broadcast/media', { bodyLimit: 32 * 1024 * 1024 }, async (request, reply) => {
-    const body = request.body as { kind?: string; data?: string } | null;
-    const decoded = decodeBroadcastMedia(body?.kind, body?.data);
-    if (!decoded.ok) return reply.code(400).send({ error: decoded.error });
-    const result = await saveBroadcastMedia(decoded.kind, decoded.data);
-    if (!result.ok) return reply.code(503).send({ error: result.error });
-    return result.media;
-  });
-
-  app.delete('/api/admin/broadcast/media/:id', async (request, reply) => {
-    const id = Number((request.params as { id: string }).id);
-    const result = Number.isInteger(id) ? deleteBroadcastMedia(id) : { ok: false as const, error: 'Медиа не найдено' };
-    if (!result.ok) return reply.code(400).send({ error: result.error });
-    return result;
-  });
-
-  app.get('/api/admin/broadcast/media/:id/thumb', async (request, reply) => {
-    const id = Number((request.params as { id: string }).id);
-    const media = Number.isInteger(id) ? getBroadcastMedia(id) : null;
-    if (!media || !media.thumb) return reply.code(404).send({ error: 'Нет превью' });
-    return reply
-      .header('Content-Type', 'image/jpeg')
-      .header('Cache-Control', 'private, max-age=604800')
-      .send(media.thumb);
   });
 
   app.get('/api/admin/templates', async () => {

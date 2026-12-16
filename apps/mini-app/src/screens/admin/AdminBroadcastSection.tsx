@@ -1,10 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type {
-  AdminBroadcastResult,
-  BroadcastMediaInfo,
-  BroadcastMediaKind,
-  BroadcastTemplateInfo,
-} from '@burnomer/shared';
+import type { AdminBroadcastResult, BroadcastMediaInfo, BroadcastMediaKind, BroadcastTemplateInfo } from '@burnomer/shared';
 import { api } from '../../api';
 import { useStore } from '../../state';
 import { IconClose, IconPlus } from '../../components/Icons';
@@ -36,17 +31,11 @@ export function AdminBroadcastSection() {
   const [broadcastBusy, setBroadcastBusy] = useState(false);
   const [broadcastResult, setBroadcastResult] = useState<AdminBroadcastResult | null>(null);
 
-  // ---------- media library ----------
+  // ---------- media (one-shot: attach → send → gone) ----------
   const [media, setMedia] = useState<BroadcastMediaInfo | null>(null);
-  const [library, setLibrary] = useState<BroadcastMediaInfo[]>([]);
   const [uploading, setUploading] = useState(false);
   const [uploadingKind, setUploadingKind] = useState<BroadcastMediaKind | null>(null);
-  const [deleteCandidate, setDeleteCandidate] = useState<BroadcastMediaInfo | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const requestedThumbsRef = useRef(new Set<number>());
-  const thumbsRef = useRef<Record<number, string>>({});
-  const mountedRef = useRef(true);
-  const [thumbs, setThumbs] = useState<Record<number, string>>({});
 
   // Auto-broadcast schedule
   const [scheduleText, setScheduleText] = useState('');
@@ -71,43 +60,11 @@ export function AdminBroadcastSection() {
     } catch (e) {
       setError(errorText(e, 'Ошибка загрузки'));
     }
-    try {
-      setLibrary((await api.adminBroadcastMediaList()).media);
-    } catch {
-      // the library is optional
-    }
   }, [setError]);
 
   useEffect(() => {
     void load();
   }, [load]);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-      for (const url of Object.values(thumbsRef.current)) URL.revokeObjectURL(url);
-    };
-  }, []);
-
-  // photo previews of the library (fetched with the session header → object URLs)
-  useEffect(() => {
-    for (const m of library) {
-      if (m.kind !== 'photo' || requestedThumbsRef.current.has(m.id)) continue;
-      requestedThumbsRef.current.add(m.id);
-      api
-        .adminBroadcastMediaThumb(m.id)
-        .then((url) => {
-          if (!mountedRef.current) {
-            URL.revokeObjectURL(url);
-            return;
-          }
-          thumbsRef.current[m.id] = url;
-          setThumbs((prev) => ({ ...prev, [m.id]: url }));
-        })
-        .catch(() => {});
-    }
-  }, [library]);
 
   const attach = async (file: File | undefined) => {
     if (fileRef.current) fileRef.current.value = '';
@@ -119,7 +76,6 @@ export function AdminBroadcastSection() {
       const dataUrl = kind === 'photo' ? await compressImage(file) : await readAsDataUrl(file);
       const saved = await api.adminBroadcastMediaUpload(kind, dataUrl);
       setMedia(saved);
-      setLibrary((prev) => [saved, ...prev]);
       // with media the text is the caption — keep it within the caption limit
       setBroadcastText((t) => (t.length > PHOTO_LIMIT ? t.slice(0, PHOTO_LIMIT) : t));
       haptic('success');
@@ -136,19 +92,6 @@ export function AdminBroadcastSection() {
     }
   };
 
-  const confirmDelete = async () => {
-    if (!deleteCandidate) return;
-    try {
-      await api.adminBroadcastMediaDelete(deleteCandidate.id);
-      haptic('light');
-      setLibrary((prev) => prev.filter((m) => m.id !== deleteCandidate.id));
-      if (media?.id === deleteCandidate.id) setMedia(null);
-      setDeleteCandidate(null);
-    } catch (e) {
-      setError(errorText(e, 'Ошибка удаления'));
-    }
-  };
-
   const confirmBroadcast = async () => {
     if (!pendingBroadcast || broadcastBusy) return;
     setBroadcastBusy(true);
@@ -157,6 +100,7 @@ export function AdminBroadcastSection() {
       haptic('success');
       setBroadcastResult(res);
       setBroadcastText('');
+      // the server consumed the media — nothing stays attached
       setMedia(null);
       setPendingBroadcast(null);
       await load();
@@ -286,32 +230,6 @@ export function AdminBroadcastSection() {
           )}
         </div>
 
-        {library.length > 0 && (
-          <div className="admin-media-lib">
-            <div className="admin-tpl-head">МЕДИАТЕКА ({library.length})</div>
-            <div className="admin-media-lib-row">
-              {library.map((m) => (
-                <span key={m.id} className={`admin-media-lib-item ${media?.id === m.id ? 'attached' : ''}`}>
-                  <button
-                    className="admin-media-lib-pick"
-                    title={m.kind === 'photo' ? 'Прикрепить фото' : 'Прикрепить видео'}
-                    onClick={() => {
-                      haptic('light');
-                      setMedia(m);
-                      setBroadcastText((t) => (t.length > PHOTO_LIMIT ? t.slice(0, PHOTO_LIMIT) : t));
-                    }}
-                  >
-                    {m.kind === 'video' ? '🎬' : thumbs[m.id] ? <img src={thumbs[m.id]} alt="" /> : '📷'}
-                  </button>
-                  <button className="admin-promo-del" title="Удалить" onClick={() => setDeleteCandidate(m)}>
-                    <IconClose size={10} />
-                  </button>
-                </span>
-              ))}
-            </div>
-          </div>
-        )}
-
         <label className="admin-check">
           <input type="checkbox" checked={attachButton} onChange={(e) => setAttachButton(e.target.checked)} />
           <span>Добавить кнопку «Открыть BurNomer» под постом</span>
@@ -406,22 +324,6 @@ export function AdminBroadcastSection() {
         >
           <span className="admin-broadcast-preview-text">{pendingBroadcast.text || '(без подписи)'}</span>
         </AdminConfirmModal>
-      )}
-
-      {deleteCandidate && (
-        <AdminConfirmModal
-          title="УДАЛИТЬ МЕДИА?"
-          confirmLabel="УДАЛИТЬ"
-          onConfirm={() => void confirmDelete()}
-          onCancel={() => setDeleteCandidate(null)}
-          lines={[
-            <>
-              {deleteCandidate.kind === 'photo' ? '📷 Фото' : '🎬 Видео'} от{' '}
-              <b>{new Date(deleteCandidate.createdAt).toLocaleDateString('ru-RU')}</b>
-            </>,
-            'Из прошлых рассылок оно больше не прикрепится.',
-          ]}
-        />
       )}
     </div>
   );

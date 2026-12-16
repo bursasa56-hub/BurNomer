@@ -173,11 +173,8 @@ export const api = {
       attachButton,
       ...(mediaId ? { mediaId } : {}),
     }),
-  adminBroadcastMediaList: () => request<{ media: BroadcastMediaInfo[] }>('/api/admin/broadcast/media'),
   adminBroadcastMediaUpload: (kind: BroadcastMediaKind, data: string) =>
     request<BroadcastMediaInfo>('/api/admin/broadcast/media', 'POST', { kind, data }),
-  adminBroadcastMediaDelete: (id: number) => request<{ ok: boolean }>(`/api/admin/broadcast/media/${id}`, 'DELETE'),
-  adminBroadcastMediaThumb: (id: number) => requestObjectUrl(`/api/admin/broadcast/media/${id}/thumb`),
   adminTemplates: () => request<{ templates: BroadcastTemplateInfo[] }>('/api/admin/templates'),
   adminCreateTemplate: (text: string, attachButton: boolean) =>
     request<BroadcastTemplateInfo>('/api/admin/templates', 'POST', { text, attachButton }),

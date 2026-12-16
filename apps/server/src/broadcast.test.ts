@@ -5,8 +5,7 @@ import assert from 'node:assert/strict';
 process.env.DB_PATH = ':memory:';
 
 const { db } = await import('./db/index.js');
-const { decodeBroadcastMedia, saveBroadcastMedia, listBroadcastMedia, getBroadcastMedia, deleteBroadcastMedia } =
-  await import('./broadcast.js');
+const { consumeBroadcastMedia, decodeBroadcastMedia, saveBroadcastMedia } = await import('./broadcast.js');
 const { broadcastMedia, setNotifyBot } = await import('./notify.js');
 
 const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(16, 7)]);
@@ -46,26 +45,37 @@ test('saveBroadcastMedia: forwards to the owner chat and stores the returned fil
   const photo = await saveBroadcastMedia('photo', JPEG);
   assert.equal(photo.ok, true);
   if (!photo.ok) return;
-  const stored = getBroadcastMedia(photo.media.id);
+  const stored = consumeBroadcastMedia(photo.media.id);
   assert.ok(stored);
   assert.equal(stored?.kind, 'photo');
   assert.equal(stored?.fileId, 'large', 'the largest photo size is used');
-  assert.deepEqual(stored?.thumb, JPEG, 'the photo doubles as its own preview');
 
   const video = await saveBroadcastMedia('video', MP4);
   assert.equal(video.ok, true);
   if (!video.ok) return;
-  assert.equal(getBroadcastMedia(video.media.id)?.fileId, 'vid1');
-  assert.equal(getBroadcastMedia(video.media.id)?.thumb, null);
-
-  assert.deepEqual(
-    listBroadcastMedia().map((m) => m.kind),
-    ['video', 'photo'],
-  );
+  assert.equal(consumeBroadcastMedia(video.media.id)?.fileId, 'vid1');
 
   // without the bot there is nothing to store
   setNotifyBot(null);
   assert.equal((await saveBroadcastMedia('photo', JPEG)).ok, false);
+});
+
+test('consumeBroadcastMedia: the file_id is handed out once — media is one-shot', async () => {
+  try {
+    setNotifyBot({
+      api: { sendPhoto: async () => ({ photo: [{ file_id: 'one-shot' }] }) },
+    } as never);
+
+    const saved = await saveBroadcastMedia('photo', JPEG);
+    assert.equal(saved.ok, true);
+    if (!saved.ok) return;
+    const first = consumeBroadcastMedia(saved.media.id);
+    assert.deepEqual(first, { kind: 'photo', fileId: 'one-shot' });
+    // after the broadcast used it, the row is gone
+    assert.equal(consumeBroadcastMedia(saved.media.id), null);
+  } finally {
+    setNotifyBot(null);
+  }
 });
 
 test('saveBroadcastMedia: Telegram rejection and missing file_id are reported, not thrown', async () => {
