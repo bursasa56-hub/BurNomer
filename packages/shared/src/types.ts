@@ -2,6 +2,7 @@ import type { GeneratedPlate } from './plate';
 import type { PlayerStats } from './upgrades';
 import type { DailyRewardState } from './daily';
 import type { ActiveBuff, OwnedItem, ShopItemId } from './shop';
+import type { CaptchaState } from './captcha';
 
 /** Outcome of a single spin row in history. `auto_sold` — legacy rows
  *  from before the auto-sell feature was removed */
@@ -70,6 +71,8 @@ export interface GameState {
   /** Server clock at state build time — clients derive a clock offset
    *  from it so countdowns never skew with the device clock */
   serverNow: number;
+  /** Anti-autoclicker captcha gate */
+  captcha: CaptchaState;
 }
 
 export interface SpinRequest {
@@ -125,6 +128,8 @@ export interface PromoRedeemResult {
 /** Bot-wide statistics for the admin panel */
 export interface AdminStats {
   users: number;
+  /** Players with API activity in the last 5 minutes */
+  online: number;
   newUsers24h: number;
   spins: number;
   spins24h: number;
@@ -354,4 +359,14 @@ export interface SocialTaskCheckResult {
   /** Reward credited by THIS check (null when it was already claimed) */
   reward: number | null;
   balance: number;
+}
+
+/** Admin flag: a player hanging on the captcha window for 5+ minutes */
+export interface CaptchaFlagInfo {
+  id: number;
+  userId: number;
+  username: string | null;
+  /** Minutes on the captcha window at flag time */
+  minutes: number;
+  createdAt: number;
 }

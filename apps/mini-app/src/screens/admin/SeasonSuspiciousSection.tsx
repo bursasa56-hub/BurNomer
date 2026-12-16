@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { SeasonSuspiciousAccount } from '@burnomer/shared';
+import type { CaptchaFlagInfo, SeasonSuspiciousAccount } from '@burnomer/shared';
 import { api } from '../../api';
 import { useStore } from '../../state';
 import { haptic } from '../../telegram';
@@ -13,6 +13,8 @@ import { errorText } from './ui';
 export function SeasonSuspiciousSection() {
   const { setError } = useStore();
   const [suspicious, setSuspicious] = useState<SeasonSuspiciousAccount[] | null>(null);
+  /** Players hanging on the captcha window for 5+ minutes */
+  const [captchaFlags, setCaptchaFlags] = useState<CaptchaFlagInfo[] | null>(null);
   const [viewPlayerId, setViewPlayerId] = useState<number | null>(null);
   /** Account waiting for the reset confirmation */
   const [resetCandidate, setResetCandidate] = useState<SeasonSuspiciousAccount | null>(null);
@@ -27,6 +29,11 @@ export function SeasonSuspiciousSection() {
     } catch (e) {
       setError(errorText(e, 'Ошибка загрузки'));
       setSuspicious([]);
+    }
+    try {
+      setCaptchaFlags((await api.adminCaptchaFlags()).flags);
+    } catch {
+      setCaptchaFlags(null);
     }
   }, [setError]);
 
@@ -53,7 +60,7 @@ export function SeasonSuspiciousSection() {
   return (
     <div className="admin-section">
       <div className="screen-title">ПОДОЗРИТЕЛЬНЫЕ</div>
-      <div className="screen-sub">Аккаунты с нечеловеческими сериями круток в розыгрыше</div>
+      <div className="screen-sub">Автокликеры и те, кто завис на капче</div>
 
       {suspicious === null ? (
         <div className="empty-note">Загрузка…</div>
@@ -80,6 +87,32 @@ export function SeasonSuspiciousSection() {
                   Обнулить в розыгрыше
                 </button>
                 <button className="btn gift-btn" onClick={() => void act(() => api.adminSeasonDismissFlag(a.flagId))}>
+                  Отклонить
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {captchaFlags !== null && captchaFlags.length > 0 && (
+        <div className="card">
+          <div className="shop-section-title">ЗАВИСЛИ НА КАПЧЕ ({captchaFlags.length})</div>
+          <div className="season-hint">Сидят на окне проверки дольше 5 минут — бот или бездействие. Обнулять нечего: только отклонить</div>
+          {captchaFlags.map((f) => (
+            <div className="season-gift-row" key={f.id}>
+              <button className="admin-player-link" onClick={() => setViewPlayerId(f.userId)}>
+                {f.username ? `@${f.username}` : `Игрок ${f.userId}`}
+              </button>
+              <span className="gift-meta">
+                На капче уже {f.minutes} мин ·{' '}
+                {new Date(f.createdAt).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+              </span>
+              <div className="gift-actions">
+                <button className="btn gift-btn" onClick={() => setViewPlayerId(f.userId)}>
+                  Профиль
+                </button>
+                <button className="btn gift-btn" onClick={() => void act(() => api.adminCaptchaDismissFlag(f.id))}>
                   Отклонить
                 </button>
               </div>

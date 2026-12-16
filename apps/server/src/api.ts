@@ -71,6 +71,7 @@ import { checkSpinPattern } from './seasonAnticheat.js';
 import { buyListing, cancelListing, getPlayerProfile, getMarket, listPlate } from './market.js';
 import { getBot, broadcastMedia, broadcastText } from './notify.js';
 import { adminStats, createPromo, createTemplate, deletePromo, deleteTemplate, listPromos, listTemplates, redeemPromo } from './promo.js';
+import { touchLastSeen } from './presence.js';
 import { getSchedule, setSchedule } from './scheduler.js';
 import { checkSocialTask, getTaskStates } from './tasks.js';
 import {
@@ -91,6 +92,7 @@ import {
   listBroadcastMedia,
   saveBroadcastMedia,
 } from './broadcast.js';
+import { dismissCaptchaFlag, issueCaptcha, listCaptchaFlags, solveCaptcha } from './captcha.js';
 import { config } from './config.js';
 import type { AdminPromoCreateInput } from '@burnomer/shared';
 
@@ -142,6 +144,7 @@ export function registerApi(app: FastifyInstance): void {
       await reply.code(401).send({ error: 'Требуется авторизация' });
     } else {
       (request as unknown as { user: UserRow }).user = user;
+      touchLastSeen(user.id);
     }
   });
 
@@ -160,7 +163,12 @@ export function registerApi(app: FastifyInstance): void {
     const user = (request as unknown as { user: UserRow }).user;
     const body = request.body as { count?: number } | null;
     const result = spin(user, Math.round(body?.count ?? 1));
-    if (!result.ok) return reply.code(400).send({ error: result.error });
+    if (!result.ok) {
+      return reply.code(400).send({
+        error: result.error,
+        ...(result.captchaRequired ? { captchaRequired: true } : {}),
+      });
+    }
     return result.result;
   });
 
@@ -359,7 +367,12 @@ export function registerApi(app: FastifyInstance): void {
     const body = request.body as { count?: number } | null;
     const store = seasonStore(season.id);
     const result = spin(su, Math.round(body?.count ?? 1), store);
-    if (!result.ok) return reply.code(400).send({ error: result.error });
+    if (!result.ok) {
+      return reply.code(400).send({
+        error: result.error,
+        ...(result.captchaRequired ? { captchaRequired: true } : {}),
+      });
+    }
     // fire-and-forget anti-clicker check with the player's actual cooldown
     const stats = effectiveStats(computeStats(getUpgrades(su.id, store)), getActiveBuffs(su.id, store), Date.now());
     try {
@@ -456,6 +469,19 @@ export function registerApi(app: FastifyInstance): void {
     const user = (request as unknown as { user: UserRow }).user;
     db.prepare('UPDATE users SET season_intro_seen = 1 WHERE id = ?').run(user.id);
     return { ok: true };
+  });
+
+  // ---------- Anti-autoclicker captcha ----------
+
+  app.post('/api/captcha', async (request) => {
+    const user = (request as unknown as { user: UserRow }).user;
+    return issueCaptcha(user);
+  });
+
+  app.post('/api/captcha/solve', async (request) => {
+    const user = (request as unknown as { user: UserRow }).user;
+    const body = request.body as { token?: string; answer?: string } | null;
+    return solveCaptcha(user, typeof body?.token === 'string' ? body.token : '', typeof body?.answer === 'string' ? body.answer : '');
   });
 
   // ---------- Subscription tasks ----------
@@ -891,5 +917,16 @@ export function registerApi(app: FastifyInstance): void {
     const userId = Number((request.params as { userId: string }).userId);
     markSupportRead(userId, 'admin');
     return { ok: true };
+  });
+
+  // ---------- Captcha flags (anti-clicker) ----------
+
+  app.get('/api/admin/captcha/flags', async () => ({ flags: listCaptchaFlags() }));
+
+  app.post('/api/admin/captcha/flags/:id/dismiss', async (request, reply) => {
+    const id = Number((request.params as { id: string }).id);
+    const result = Number.isInteger(id) ? dismissCaptchaFlag(id) : { ok: false as const, error: 'Флаг не найден' };
+    if (!result.ok) return reply.code(400).send({ error: result.error });
+    return result;
   });
 }

@@ -209,7 +209,23 @@ const reelLoaders = import.meta.glob('./assets/sounds/reel-*.wav') as Record<
   () => Promise<{ default: string }>
 >;
 
+/** Every reel file length, ascending (2500..10000) */
+const REEL_DURATIONS = Object.keys(reelLoaders)
+  .map((key) => Number(/reel-(\d+)\.wav$/.exec(key)?.[1]))
+  .filter((ms): ms is number => Number.isFinite(ms))
+  .sort((a, b) => a - b);
+
 const reelHtmlAudio = new Map<number, HTMLAudioElement>();
+
+/** Start the reel ticks for the REMAINING part of a running spin (sound was
+ *  toggled on mid-spin). Snaps to the closest shorter reel file; any overshoot
+ *  is cut by stopReelSound() at the reveal */
+export function resumeReelSound(remainingMs: number, volume = 0.35): void {
+  if (!soundEnabled || remainingMs <= 0) return;
+  const target = REEL_DURATIONS.filter((ms) => ms <= remainingMs).at(-1) ?? REEL_DURATIONS[0];
+  if (!target) return;
+  playReelSound(target, volume);
+}
 
 /** The reel element for this cooldown length (created and preloaded on first use) */
 function getReelAudio(cooldownMs: number): Promise<HTMLAudioElement | null> {

@@ -252,6 +252,23 @@ CREATE TABLE IF NOT EXISTS broadcast_media (
   created_at INTEGER NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS captcha_challenges (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  token TEXT NOT NULL,
+  answer TEXT NOT NULL,
+  text TEXT NOT NULL,
+  issued_at INTEGER NOT NULL,
+  flagged INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS captcha_flags (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  minutes INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  resolved INTEGER NOT NULL DEFAULT 0
+);
+
 CREATE INDEX IF NOT EXISTS idx_season_plates_user ON season_plates(season_id, user_id);
 CREATE INDEX IF NOT EXISTS idx_season_spins_user ON season_spins(season_id, user_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_season_gifts_status ON season_gifts(status);
@@ -284,6 +301,10 @@ addColumnIfMissing('users', 'tutorial_done INTEGER NOT NULL DEFAULT 0');
 addColumnIfMissing('users', 'tutorial_step INTEGER NOT NULL DEFAULT 0');
 /** The one-time «what is the raffle» intro was already shown to this player */
 addColumnIfMissing('users', 'season_intro_seen INTEGER NOT NULL DEFAULT 0');
+/** Last solved anti-autoclicker captcha — the next spin needs one an hour later */
+addColumnIfMissing('users', 'captcha_solved_at INTEGER');
+/** Last authenticated API activity — drives the admin «online» counter */
+addColumnIfMissing('users', 'last_seen_at INTEGER');
 /** When the plate was put into a slot — income accrues only from that moment */
 addColumnIfMissing('plates', 'equipped_at INTEGER');
 /** When the buff was activated — money ×2 applies only to income accrued after it */
@@ -322,6 +343,8 @@ export interface UserRow {
   tutorial_done: number;
   tutorial_step: number;
   season_intro_seen: number;
+  captcha_solved_at: number | null;
+  last_seen_at: number | null;
 }
 
 export interface PlateRow {

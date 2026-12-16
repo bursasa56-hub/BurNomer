@@ -11,6 +11,7 @@ import {
 } from '@burnomer/shared';
 import { db, type BroadcastTemplateRow, type PromoRow, type UserRow } from './db/index.js';
 import { grantItem } from './game.js';
+import { countOnline } from './presence.js';
 
 /** No visually confusing chars (0/O, 1/I) in generated codes */
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -138,6 +139,7 @@ export function adminStats(): AdminStats {
     (db.prepare(sql).get(...params) as { c: number }).c;
   return {
     users: count('SELECT COUNT(*) AS c FROM users'),
+    online: countOnline(),
     newUsers24h: count('SELECT COUNT(*) AS c FROM users WHERE created_at > ?', dayAgo),
     spins: count('SELECT COUNT(*) AS c FROM spins'),
     spins24h: count('SELECT COUNT(*) AS c FROM spins WHERE created_at > ?', dayAgo),

@@ -19,6 +19,8 @@ interface Store {
   /** One-time «what is the raffle» intro, shown on the first visit to the raffle mode */
   seasonIntroOpen: boolean;
   closeSeasonIntro(): void;
+  /** The captcha was solved — clears the gate optimistically (server already knows) */
+  markCaptchaSolved(): void;
   /** Ids of plates sold anywhere in the app (generator cards react to it) */
   soldPlateIds: ReadonlySet<number>;
   markPlatesSold(ids: number[]): void;
@@ -185,6 +187,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           setSeasonIntroOpen(false);
           setState((prev) => (prev ? { ...prev, user: { ...prev.user, seasonIntroSeen: true } } : prev));
           void api.seasonIntroSeen().catch(() => {});
+        },
+        markCaptchaSolved: () => {
+          setState((prev) => (prev ? { ...prev, captcha: { required: false } } : prev));
         },
         soldPlateIds,
         markPlatesSold,

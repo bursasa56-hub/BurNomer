@@ -12,8 +12,9 @@ import {
 } from '@burnomer/shared';
 import { api } from '../api';
 import { useStore } from '../state';
-import { isSoundEnabled, playSound, preloadReelSound, playReelSound, stopReelSound, toggleSound } from '../sounds';
+import { isSoundEnabled, playSound, preloadReelSound, playReelSound, resumeReelSound, stopReelSound, toggleSound } from '../sounds';
 import { PlateCard } from '../components/PlateCard';
+import { CaptchaModal } from '../components/CaptchaModal';
 import { Confetti, Flash } from '../components/Confetti';
 import { IconSlot, IconLock, IconGift, IconArrowRight, IconSoundOn, IconSoundOff } from '../components/Icons';
 import { haptic } from '../telegram';
@@ -44,6 +45,8 @@ export function GeneratorScreen({
   const [flash, setFlash] = useState<{ n: number; kind: 'epic' | 'mythic' | 'legendary' | 'secret' } | null>(null);
   const [localCooldownEnd, setLocalCooldownEnd] = useState<number | null>(null);
   const [soundOn, setSoundOn] = useState(isSoundEnabled);
+  /** Spin size waiting behind the captcha window (null = no captcha on screen) */
+  const [captchaFor, setCaptchaFor] = useState<number | null>(null);
   /** Reel duration frozen at spin start — a buff expiring mid-spin must not
    *  restart / shorten the running reel animation */
   const [spinReelMs, setSpinReelMs] = useState<number | null>(null);
@@ -118,8 +121,13 @@ export function GeneratorScreen({
   }, [broke, multi]);
 
   const doSpin = useCallback(
-    async (count: number) => {
+    async (count: number, skipCaptcha = false) => {
       if (spinInFlight.current || !stats) return;
+      // Anti-autoclicker gate: the blocking captcha window opens on top
+      if (!skipCaptcha && state?.captcha?.required) {
+        setCaptchaFor(count);
+        return;
+      }
       spinInFlight.current = true;
       setSpinning(true);
       playSound('spinStart', 0.7);
@@ -152,12 +160,19 @@ export function GeneratorScreen({
         setSpinReelMs(null);
         stopReelSound();
         playSound('error', 0.5);
+        // the hour ran out between the press and the request → captcha now
+        if ((e as { captchaRequired?: boolean }).captchaRequired) {
+          setSpinning(false);
+          spinInFlight.current = false;
+          setCaptchaFor(count);
+          return;
+        }
         setError(e instanceof Error ? e.message : 'Ошибка прокрутки');
         setSpinning(false);
         spinInFlight.current = false;
       }
     },
-    [stats, setError, refresh],
+    [stats, setError, refresh, state?.captcha?.required],
   );
 
   // Confetti + flash fire when the reels finish and the loot is revealed.
@@ -312,7 +327,14 @@ export function GeneratorScreen({
               const enabled = toggleSound();
               setSoundOn(enabled);
               haptic('light');
-              if (enabled) playSound('click', 0.6);
+              if (enabled) {
+                playSound('click', 0.6);
+                // sound switched on mid-spin → the ticks start for the rest of it
+                if (spinning) {
+                  const remaining = Math.max(0, (localCooldownEnd ?? 0) - Date.now());
+                  if (remaining > 0) resumeReelSound(remaining, 0.35);
+                }
+              }
             }}
           >
             {soundOn ? <IconSoundOn size={18} /> : <IconSoundOff size={18} />}
@@ -423,6 +445,15 @@ export function GeneratorScreen({
         <span className="generator-tips-item">Слоты — больше номеров приносят пассивный доход</span>
         <span className="generator-tips-item">Инвентарь — больше места для номеров (с 5 до 100)</span>
       </div>
+
+      <CaptchaModal
+        open={captchaFor !== null}
+        onSolved={() => {
+          const count = captchaFor ?? 1;
+          setCaptchaFor(null);
+          void doSpin(count, true);
+        }}
+      />
     </div>
   );
 }

@@ -36,6 +36,7 @@ import {
   type AdminResetResult,
 } from '@burnomer/shared';
 import { db, type PlateRow, type UserRow, type SpinRow, type ItemRow, type BuffRow } from './db/index.js';
+import { isCaptchaRequired } from './captcha.js';
 import { broadcastRarePlate } from './notify.js';
 import { config } from './config.js';
 
@@ -346,6 +347,7 @@ export function getState(
     buffs,
     devMode: config.devMode,
     serverNow: Date.now(),
+    captcha: { required: isCaptchaRequired(user) },
   };
 }
 
@@ -357,7 +359,11 @@ export function spin(
   user: UserRow,
   count: number,
   store: GameStore = MAIN_STORE,
-): { ok: true; result: SpinResult } | { ok: false; error: string } {
+): { ok: true; result: SpinResult } | { ok: false; error: string; captchaRequired?: boolean } {
+  // Anti-autoclicker gate: once an hour the spin waits for the captcha
+  if (isCaptchaRequired(user)) {
+    return { ok: false, captchaRequired: true, error: 'Сначала пройди проверку, что ты человек' };
+  }
   const purchased = getUpgrades(user.id, store);
   const buffs = getActiveBuffs(user.id, store);
   const now = Date.now();

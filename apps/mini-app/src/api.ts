@@ -28,6 +28,9 @@ import type {
   SeasonHistoryEntry,
   SeasonPublicInfo,
   SeasonSuspiciousAccount,
+  CaptchaFlagInfo,
+  CaptchaIssueResult,
+  CaptchaSolveResult,
   SocialTaskCheckResult,
   SocialTaskId,
   SocialTaskState,
@@ -52,7 +55,14 @@ async function request<T>(path: string, method = 'GET', body?: unknown): Promise
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const data = (await res.json()) as T & { error?: string };
-  if (!res.ok) throw new Error(data?.error ?? `HTTP ${res.status}`);
+  if (!res.ok) {
+    const err = new Error(data?.error ?? `HTTP ${res.status}`) as Error & Record<string, unknown>;
+    // allowlist: only known extra flags ride on the error object
+    if (data && (data as { captchaRequired?: unknown }).captchaRequired === true) {
+      err.captchaRequired = true;
+    }
+    throw err;
+  }
   return data;
 }
 
@@ -209,6 +219,9 @@ export const api = {
   adminSeasonFindUser: (username: string) =>
     request<SeasonAdminPlayerPreview>(`/api/admin/season/find-user?username=${encodeURIComponent(username)}`),
   seasonIntroSeen: () => request<{ ok: boolean }>('/api/season/intro-seen', 'POST', {}),
+  captchaIssue: () => request<CaptchaIssueResult>('/api/captcha', 'POST', {}),
+  captchaSolve: (token: string, answer: string) =>
+    request<CaptchaSolveResult>('/api/captcha/solve', 'POST', { token, answer }),
   tasks: () => request<{ tasks: SocialTaskState[] }>('/api/tasks'),
   checkTask: (id: SocialTaskId) => request<SocialTaskCheckResult>(`/api/tasks/${id}/check`, 'POST'),
   supportSend: (text: string, photo: string | null) =>
@@ -222,4 +235,6 @@ export const api = {
   adminSupportReply: (userId: number, text: string) =>
     request<SupportMessageInfo>(`/api/admin/support/thread/${userId}/reply`, 'POST', { text }),
   adminSupportRead: (userId: number) => request<{ ok: boolean }>(`/api/admin/support/thread/${userId}/read`, 'POST', {}),
+  adminCaptchaFlags: () => request<{ flags: CaptchaFlagInfo[] }>('/api/admin/captcha/flags'),
+  adminCaptchaDismissFlag: (id: number) => request<{ ok: boolean }>(`/api/admin/captcha/flags/${id}/dismiss`, 'POST', {}),
 };

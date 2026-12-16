@@ -147,7 +147,7 @@ export function seasonStore(seasonId: number): GameStore {
  *  Never cast raw season_users rows */
 const SEASON_USER_SELECT = `SELECT su.user_id AS id, su.balance, su.total_sold, su.last_collect_at, su.last_spin_at,
        su.last_free_spin_at, su.balance_updated_at, su.created_at, u.tg_id, u.username,
-       u.tutorial_done, u.tutorial_step, u.season_intro_seen,
+       u.tutorial_done, u.tutorial_step, u.season_intro_seen, u.captcha_solved_at,
        0 AS daily_streak, NULL AS daily_last_claim
 FROM season_users su JOIN users u ON u.id = su.user_id
 WHERE su.season_id = ? AND su.user_id = ?`;

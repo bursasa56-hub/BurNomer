@@ -352,17 +352,19 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
     const frame = () => {
       const cur = STEPS[stepId];
       // pin the coach bar right above the section's content (measured) —
-      // close to the interface but never stuck to it, never over the header
-      const headerEl = document.querySelector('.app-header');
+      // never above the top chrome: header + season banner/timer all count
       const barEl = document.querySelector('.tutorial-bar');
       const spacerEl = document.querySelector('.tutorial-spacer');
-      if (headerEl && barEl) {
-        const headerBottom = headerEl.getBoundingClientRect().bottom;
+      const chrome = document.querySelectorAll<HTMLElement>('.app-header, .season-banner, .season-timer');
+      if (barEl && chrome.length > 0) {
+        let chromeBottom = 0;
+        for (const el of chrome) {
+          const bottom = el.getBoundingClientRect().bottom;
+          if (bottom > chromeBottom) chromeBottom = bottom;
+        }
         const barH = barEl.getBoundingClientRect().height;
-        const contentTop = spacerEl
-          ? spacerEl.getBoundingClientRect().bottom
-          : headerBottom + 120;
-        const barTop = Math.max(headerBottom + 6, contentTop - barH - 10);
+        const contentTop = spacerEl ? spacerEl.getBoundingClientRect().bottom : chromeBottom + 120;
+        const barTop = Math.max(chromeBottom + 6, contentTop - barH - 10);
         (barEl as HTMLElement).style.top = `${Math.round(barTop)}px`;
       }
       if (!cur || cur.kind !== 'click') {

@@ -1,7 +1,6 @@
 /** Support chat between players and the bot owner. Messages (with an optional
- *  photo) live in SQLite; the owner answers from the admin panel. The bot DMs
- *  the owner about every new player message and DMs the player every answer */
-import { InputFile } from 'grammy';
+ *  photo) live in SQLite; the owner answers from the admin panel and checks
+ *  the inbox themselves — no DM notifications about new tickets */
 import type { SupportMessageInfo, SupportSender, SupportThreadInfo } from '@burnomer/shared';
 import { db, type UserRow } from './db/index.js';
 import { config } from './config.js';
@@ -95,7 +94,6 @@ export function sendSupportMessage(
   lastSentAt.set(user.id, now);
 
   const row = db.prepare(`${MESSAGE_LIST_SELECT} WHERE id = ?`).get(info.lastInsertRowid) as SupportMessageRow;
-  notifyAdmin(user, text, photo);
   return { ok: true, message: toInfo(row) };
 }
 
@@ -185,19 +183,4 @@ export function listSupportThreads(): { threads: SupportThreadInfo[]; unread: nu
     last: toInfo(lastOf.get(r.user_id) as SupportMessageRow),
   }));
   return { threads, unread: threads.reduce((sum, t) => sum + t.unread, 0) };
-}
-
-// ---------- Telegram notifications ----------
-
-function notifyAdmin(user: UserRow, text: string, photo: Buffer | null): void {
-  const bot = getBot();
-  if (!bot) return;
-  const name = user.username ? `@${user.username}` : `Игрок ${user.tg_id}`;
-  const caption = `💬 ${name} (ID ${user.id}) пишет в поддержку:\n${text || '(фото)'}`;
-  const send = photo
-    ? bot.api.sendPhoto(config.adminTgId, new InputFile(photo, 'photo.jpg'), { caption: caption.slice(0, 1024) })
-    : bot.api.sendMessage(config.adminTgId, caption.slice(0, 4096));
-  void send.catch(() => {
-    // owner never started the bot — the message is still in the admin panel
-  });
 }

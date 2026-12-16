@@ -20,13 +20,23 @@ export function AdminStatsSection() {
     void load();
   }, [load]);
 
+  // the online counter is live — refresh on its own
+  useEffect(() => {
+    const t = setInterval(() => void load(), 30_000);
+    return () => clearInterval(t);
+  }, [load]);
+
   return (
     <div className="admin-section">
       <div className="screen-title">СТАТИСТИКА</div>
       <div className="stat-grid">
+        <div className="card stat-card stat-online">
+          <span className="stat-value">{stats?.online ?? '—'}</span>
+          <span className="stat-label">Онлайн · играют сейчас (5 мин)</span>
+        </div>
         <div className="card stat-card">
           <span className="stat-value">{stats?.users ?? '—'}</span>
-          <span className="stat-label">Игроков (+{stats?.newUsers24h ?? 0} за 24ч)</span>
+          <span className="stat-label">Всего игроков (+{stats?.newUsers24h ?? 0} за 24ч)</span>
         </div>
         <div className="card stat-card">
           <span className="stat-value">{stats?.spins ?? '—'}</span>
