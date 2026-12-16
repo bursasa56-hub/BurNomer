@@ -111,6 +111,21 @@ export function dismissCaptchaFlag(id: number): { ok: true } | { ok: false; erro
   return res.changes > 0 ? { ok: true } : { ok: false, error: 'Флаг не найден' };
 }
 
+/** Admin action: the player's very next spin needs the captcha (one spin),
+ *  even if their hourly window has not passed yet. After solving it the
+ *  regular hourly cycle restarts from the moment of solving */
+export function forceCaptcha(userId: number): { ok: true } | { ok: false; error: string } {
+  const exists = db.prepare('SELECT 1 FROM users WHERE id = ?').get(userId);
+  if (!exists) return { ok: false, error: 'Игрок не найден' };
+  const tx = db.transaction(() => {
+    // an outstanding challenge is wiped so a fresh window starts clean
+    db.prepare('DELETE FROM captcha_challenges WHERE user_id = ?').run(userId);
+    db.prepare('UPDATE users SET captcha_solved_at = NULL WHERE id = ?').run(userId);
+  });
+  tx();
+  return { ok: true };
+}
+
 let captchaSchedulerStarted = false;
 
 export function startCaptchaScheduler(): void {

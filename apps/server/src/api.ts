@@ -85,7 +85,7 @@ import {
   sendSupportMessage,
 } from './support.js';
 import { consumeBroadcastMedia, decodeBroadcastMedia, saveBroadcastMedia } from './broadcast.js';
-import { dismissCaptchaFlag, issueCaptcha, listCaptchaFlags, solveCaptcha } from './captcha.js';
+import { dismissCaptchaFlag, forceCaptcha, issueCaptcha, listCaptchaFlags, solveCaptcha } from './captcha.js';
 import { config } from './config.js';
 import type { AdminPromoCreateInput } from '@burnomer/shared';
 
@@ -884,6 +884,13 @@ export function registerApi(app: FastifyInstance): void {
   // ---------- Captcha flags (anti-clicker) ----------
 
   app.get('/api/admin/captcha/flags', async () => ({ flags: listCaptchaFlags() }));
+
+  app.post('/api/admin/captcha/force', async (request, reply) => {
+    const body = request.body as { userId?: number } | null;
+    const result = forceCaptcha(Math.round(Number(body?.userId)));
+    if (!result.ok) return reply.code(400).send({ error: result.error });
+    return result;
+  });
 
   app.post('/api/admin/captcha/flags/:id/dismiss', async (request, reply) => {
     const id = Number((request.params as { id: string }).id);

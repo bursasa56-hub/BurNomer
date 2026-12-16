@@ -233,5 +233,6 @@ export const api = {
     request<SupportMessageInfo>(`/api/admin/support/thread/${userId}/reply`, 'POST', { text }),
   adminSupportRead: (userId: number) => request<{ ok: boolean }>(`/api/admin/support/thread/${userId}/read`, 'POST', {}),
   adminCaptchaFlags: () => request<{ flags: CaptchaFlagInfo[] }>('/api/admin/captcha/flags'),
+  adminCaptchaForce: (userId: number) => request<{ ok: boolean }>('/api/admin/captcha/force', 'POST', { userId }),
   adminCaptchaDismissFlag: (id: number) => request<{ ok: boolean }>(`/api/admin/captcha/flags/${id}/dismiss`, 'POST', {}),
 };

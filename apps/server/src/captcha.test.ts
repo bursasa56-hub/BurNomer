@@ -7,8 +7,15 @@ process.env.DB_PATH = ':memory:';
 
 const { db } = await import('./db/index.js');
 const { CAPTCHA_INTERVAL_MS } = await import('@burnomer/shared');
-const { checkStuckCaptcha, dismissCaptchaFlag, issueCaptcha, isCaptchaRequired, listCaptchaFlags, solveCaptcha } =
-  await import('./captcha.js');
+const {
+  checkStuckCaptcha,
+  dismissCaptchaFlag,
+  forceCaptcha,
+  issueCaptcha,
+  isCaptchaRequired,
+  listCaptchaFlags,
+  solveCaptcha,
+} = await import('./captcha.js');
 const { spin } = await import('./game.js');
 
 let tgId = 13000;
@@ -135,4 +142,23 @@ test('spin refuses while the captcha is due and passes after solving', () => {
 
   const ok = spin(user, 1);
   assert.equal(ok.ok, true);
+});
+
+test('forceCaptcha makes the very next spin require the captcha', () => {
+  const user = newUser(1);
+  setSolved(user, now); // an hour has not passed yet
+  assert.equal(isCaptchaRequired(user), false);
+
+  assert.equal(forceCaptcha(999_999).ok, false, 'unknown player');
+  assert.deepEqual(forceCaptcha(user.id), { ok: true });
+
+  const fresh = db.prepare('SELECT * FROM users WHERE id = ?').get(user.id) as UserRow;
+  assert.equal(fresh.captcha_solved_at, null, 'the hour resets');
+  assert.equal(isCaptchaRequired(fresh), true);
+
+  // an outstanding challenge is wiped, so a fresh window starts clean
+  issueCaptcha(fresh);
+  assert.equal((db.prepare('SELECT COUNT(*) AS c FROM captcha_challenges WHERE user_id = ?').get(user.id) as { c: number }).c, 1);
+  assert.deepEqual(forceCaptcha(user.id), { ok: true });
+  assert.equal((db.prepare('SELECT COUNT(*) AS c FROM captcha_challenges WHERE user_id = ?').get(user.id) as { c: number }).c, 0);
 });

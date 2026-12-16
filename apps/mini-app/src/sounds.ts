@@ -64,7 +64,40 @@ function setSoundEnabled(enabled: boolean): void {
   } catch {
     // private mode etc. — the setting just won't persist
   }
-  if (!enabled) stopReelSound();
+  // A running reel never restarts: with sound off it keeps playing silently,
+  // toggling on just unmutes it from the current position
+  if (enabled) {
+    unlockSounds(); // inside the same gesture → the context is ready for SFX
+    unmuteReelSound();
+  } else {
+    muteReelSound();
+  }
+}
+
+function muteReelSound(): void {
+  try {
+    if (playingReelGain) playingReelGain.gain.value = 0;
+  } catch {
+    // ignore
+  }
+  try {
+    if (playingReelHtml) playingReelHtml.muted = true;
+  } catch {
+    // ignore
+  }
+}
+
+function unmuteReelSound(): void {
+  try {
+    if (playingReelGain) playingReelGain.gain.value = REEL_VOLUME;
+  } catch {
+    // ignore
+  }
+  try {
+    if (playingReelHtml) playingReelHtml.muted = false;
+  } catch {
+    // ignore
+  }
 }
 
 /** Flips the setting; resolves to the new state */
@@ -95,6 +128,11 @@ const reelBuffers = new Map<number, AudioBuffer>();
 let unlocked = false;
 let prefetchStarted = false;
 let playingReel: AudioBufferSourceNode | null = null;
+let playingReelGain: GainNode | null = null;
+let playingReelHtml: HTMLAudioElement | null = null;
+
+/** Standard reel loudness — a mid-spin unmute restores exactly it */
+const REEL_VOLUME = 0.35;
 
 function getCtx(): AudioContext {
   if (!ctx) {
@@ -209,28 +247,7 @@ const reelLoaders = import.meta.glob('./assets/sounds/reel-*.wav') as Record<
   () => Promise<{ default: string }>
 >;
 
-/** Every reel file length, ascending (2500..10000) */
-const REEL_DURATIONS = Object.keys(reelLoaders)
-  .map((key) => Number(/reel-(\d+)\.wav$/.exec(key)?.[1]))
-  .filter((ms): ms is number => Number.isFinite(ms))
-  .sort((a, b) => a - b);
-
 const reelHtmlAudio = new Map<number, HTMLAudioElement>();
-
-/** Start the reel ticks for the REMAINING part of a running spin (sound was
- *  toggled on mid-spin). Prefers the already-decoded buffer of the spin's own
- *  reel file → the ticks come instantly; any overshoot is cut by
- *  stopReelSound() at the reveal */
-export function resumeReelSound(remainingMs: number, preferredMs: number, volume = 0.35): void {
-  if (!soundEnabled || remainingMs <= 0) return;
-  if (reelBuffers.has(preferredMs)) {
-    playReelSound(preferredMs, volume);
-    return;
-  }
-  const ready = REEL_DURATIONS.filter((ms) => reelBuffers.has(ms));
-  const target = ready.filter((ms) => ms <= remainingMs).at(-1) ?? ready[0] ?? preferredMs;
-  playReelSound(target, volume);
-}
 
 /** The reel element for this cooldown length (created and preloaded on first use) */
 function getReelAudio(cooldownMs: number): Promise<HTMLAudioElement | null> {
@@ -268,43 +285,55 @@ export async function preloadReelSound(cooldownMs: number): Promise<void> {
   }
 }
 
-function playReelViaWebAudio(cooldownMs: number, volume: number): boolean {
+function playReelViaWebAudio(cooldownMs: number): boolean {
   const buf = reelBuffers.get(cooldownMs);
   if (!buf || !ctx || ctx.state !== 'running') return false;
   stopReelSound();
   const src = ctx.createBufferSource();
   src.buffer = buf;
   const g = ctx.createGain();
-  g.gain.value = Math.max(0, Math.min(1, volume));
+  // a spin started with sound off still runs the ticks silently — unmuting
+  // mid-spin continues them with volume instead of restarting
+  g.gain.value = soundEnabled ? REEL_VOLUME : 0;
   src.connect(g).connect(ctx.destination);
   src.onended = () => {
-    if (playingReel === src) playingReel = null;
+    if (playingReel === src) {
+      playingReel = null;
+      playingReelGain = null;
+    }
   };
   src.start();
   playingReel = src;
+  playingReelGain = g;
   return true;
 }
 
-async function playReelViaHtmlAudio(cooldownMs: number, volume: number): Promise<void> {
+async function playReelViaHtmlAudio(cooldownMs: number): Promise<void> {
   const a = await getReelAudio(cooldownMs);
   if (!a) return;
-  a.muted = false;
+  a.muted = !soundEnabled; // silent playback still runs through
   a.currentTime = 0;
-  a.volume = Math.max(0, Math.min(1, volume));
-  void a.play().catch(() => {});
+  if (!IS_IOS) a.volume = REEL_VOLUME;
+  void a
+    .play()
+    .then(() => {
+      playingReelHtml = a;
+    })
+    .catch(() => {});
 }
 
-/** Play the reel ticks for exactly this spin length */
-export function playReelSound(cooldownMs: number, volume = 0.35): void {
-  if (!soundEnabled) return;
+/** Play the reel ticks for exactly this spin length. ALWAYS plays: with the
+ *  sound off it runs muted, and a mid-spin toggle just unmutes it — the tick
+ *  sequence never restarts mid-spin */
+export function playReelSound(cooldownMs: number): void {
   try {
     unlockSounds();
     if (IS_IOS) {
-      void playReelViaHtmlAudio(cooldownMs, volume);
+      void playReelViaHtmlAudio(cooldownMs);
       return;
     }
-    if (playReelViaWebAudio(cooldownMs, volume)) return;
-    void playReelViaHtmlAudio(cooldownMs, volume);
+    if (playReelViaWebAudio(cooldownMs)) return;
+    void playReelViaHtmlAudio(cooldownMs);
   } catch {
     // ignore
   }
@@ -318,7 +347,14 @@ export function stopReelSound(): void {
   } catch {
     // ignore
   }
+  playingReelGain = null;
   try {
+    if (playingReelHtml) {
+      playingReelHtml.pause();
+      playingReelHtml.currentTime = 0;
+      playingReelHtml.muted = false;
+      playingReelHtml = null;
+    }
     for (const a of reelHtmlAudio.values()) {
       if (!a.paused) {
         a.pause();

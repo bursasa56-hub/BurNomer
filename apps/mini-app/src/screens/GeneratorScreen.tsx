@@ -12,7 +12,7 @@ import {
 } from '@burnomer/shared';
 import { api } from '../api';
 import { useStore } from '../state';
-import { isSoundEnabled, playSound, preloadReelSound, playReelSound, resumeReelSound, stopReelSound, toggleSound } from '../sounds';
+import { isSoundEnabled, playSound, preloadReelSound, playReelSound, stopReelSound, toggleSound } from '../sounds';
 import { PlateCard } from '../components/PlateCard';
 import { CaptchaModal } from '../components/CaptchaModal';
 import { Confetti, Flash } from '../components/Confetti';
@@ -145,8 +145,9 @@ export function GeneratorScreen({
         }));
         setResults(cards);
         // reel ticks start together with the cards so sound and animation
-        // are perfectly in sync
-        playReelSound(reelMs, 0.35);
+        // are perfectly in sync. The reel ALWAYS plays: with the sound off it
+        // runs muted, and a mid-spin toggle just unmutes it — no restart
+        playReelSound(reelMs);
         // hide the fresh plates in the inventory until the reels finish
         addPendingPlates(cards.map((c) => c.plateId!).filter((id) => Number.isFinite(id)));
         revealPendingRef.current = true;
@@ -327,16 +328,7 @@ export function GeneratorScreen({
               const enabled = toggleSound();
               setSoundOn(enabled);
               haptic('light');
-              if (enabled) {
-                playSound('click', 0.6);
-                // sound switched on mid-spin → the ticks start for the rest of it,
-                // reusing the already-decoded buffer of this spin's reel file
-                if (spinning) {
-                  const remaining = Math.max(0, (localCooldownEnd ?? 0) - Date.now());
-                  const full = spinReelMs ?? stats?.cooldownMs ?? 10000;
-                  if (remaining > 0) resumeReelSound(remaining, full, 0.35);
-                }
-              }
+              if (enabled) playSound('click', 0.6);
             }}
           >
             {soundOn ? <IconSoundOn size={18} /> : <IconSoundOff size={18} />}
@@ -441,6 +433,7 @@ export function GeneratorScreen({
 
       <div className="generator-tips">
         <span className="generator-tips-title">КАК ПРОКАЧИВАТЬСЯ</span>
+        <span className="generator-tips-item">Где: Профиль → «Прокачка»</span>
         <span className="generator-tips-item">Скорость — крутка быстрее, вплоть до 2,5 с</span>
         <span className="generator-tips-item">Удача — выше качество и цена выбитых номеров</span>
         <span className="generator-tips-item">Мультипрокрутка — до 4 номеров за одну крутку</span>
