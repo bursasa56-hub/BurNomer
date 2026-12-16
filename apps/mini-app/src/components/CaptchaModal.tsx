@@ -163,7 +163,8 @@ export function CaptchaModal({ open, onSolved }: { open: boolean; onSolved(): vo
       <div className="captcha-card card">
         <div className="captcha-title">ПОДТВЕРДИ, ЧТО ТЫ ЧЕЛОВЕК</div>
         <p className="captcha-sub">
-          Раз в час генератор просит подтвердить проверку — так мы ловим автокликеры. Введи символы с таблички.
+          Раз в час или каждые 100 круток генератор просит подтвердить проверку — так мы ловим автокликеры. Просто введи
+          символы с таблички.
         </p>
         {issueFailed ? (
           <>

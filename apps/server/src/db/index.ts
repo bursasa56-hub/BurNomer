@@ -303,6 +303,8 @@ addColumnIfMissing('users', 'tutorial_step INTEGER NOT NULL DEFAULT 0');
 addColumnIfMissing('users', 'season_intro_seen INTEGER NOT NULL DEFAULT 0');
 /** Last solved anti-autoclicker captcha — the next spin needs one an hour later */
 addColumnIfMissing('users', 'captcha_solved_at INTEGER');
+/** Spins since the last captcha — every 100 (any mode) the next spin is gated */
+addColumnIfMissing('users', 'spins_since_captcha INTEGER NOT NULL DEFAULT 0');
 /** Last authenticated API activity — drives the admin «online» counter */
 addColumnIfMissing('users', 'last_seen_at INTEGER');
 /** When the plate was put into a slot — income accrues only from that moment */
@@ -344,6 +346,7 @@ export interface UserRow {
   tutorial_step: number;
   season_intro_seen: number;
   captcha_solved_at: number | null;
+  spins_since_captcha: number;
   last_seen_at: number | null;
 }
 

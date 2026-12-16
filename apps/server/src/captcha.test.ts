@@ -162,3 +162,54 @@ test('forceCaptcha makes the very next spin require the captcha', () => {
   assert.deepEqual(forceCaptcha(user.id), { ok: true });
   assert.equal((db.prepare('SELECT COUNT(*) AS c FROM captcha_challenges WHERE user_id = ?').get(user.id) as { c: number }).c, 0);
 });
+
+test('every 100 spins (any mode) require a captcha; solving resets the counter', async () => {
+  const user = newUser(1);
+  setSolved(user, now); // the hour is fresh — only the spin counter gates here
+  db.prepare('UPDATE users SET spins_since_captcha = 99 WHERE id = ?').run(user.id);
+  user.spins_since_captcha = 99;
+
+  // the 100th spin itself still goes through…
+  const ok100 = spin(user, 1);
+  assert.equal(ok100.ok, true);
+  assert.equal(user.spins_since_captcha, 100);
+
+  // …and the next one is gated
+  const gated = spin(user, 1);
+  assert.equal(gated.ok, false);
+  if (!gated.ok) {
+    assert.equal(gated.captchaRequired, true);
+    assert.match(gated.error, /проверку/);
+  }
+
+  // solving the captcha clears both the hour and the spin counter
+  const issued = issueCaptcha(user);
+  assert.equal(issued.required, true);
+  if (!issued.required) return;
+  assert.equal(solveCaptcha(user, issued.token, issued.text).ok, true);
+  assert.equal(user.spins_since_captcha, 0);
+
+  // unwind the 10 s cooldown armed by the earlier successful spin
+  user.last_spin_at = now - 11_000;
+  const okAgain = spin(user, 1);
+  assert.equal(okAgain.ok, true);
+});
+
+test('the spin counter is shared across modes', async () => {
+  const { seasonStore } = await import('./season.js');
+  const user = newUser(1);
+  setSolved(user, now); // the hour is fresh — only the spin counter gates here
+  const seasonId = Number(
+    db
+      .prepare(`INSERT INTO seasons (name, status, duration_days, starts_at, ends_at, created_at) VALUES (?, 'active', 7, ?, ?, ?)`)
+      .run('Розыгрыш C', now, now + 7 * 86_400_000, now).lastInsertRowid,
+  );
+  db.prepare(
+    `INSERT INTO season_users (season_id, user_id, balance, last_collect_at, balance_updated_at, created_at)
+     VALUES (?, ?, 25000, ?, ?, ?)`,
+  ).run(seasonId, user.id, now, now, now);
+
+  const ok = spin(user, 1, seasonStore(seasonId));
+  assert.equal(ok.ok, true, 'a season spin counts too');
+  assert.equal(user.spins_since_captcha, 1);
+});

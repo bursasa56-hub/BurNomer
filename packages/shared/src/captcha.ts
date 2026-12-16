@@ -4,6 +4,9 @@
 
 export const CAPTCHA_INTERVAL_MS = 3_600_000;
 
+/** After this many spins (any mode) the next spin needs the captcha again */
+export const CAPTCHA_EVERY_SPINS = 100;
+
 /** A player sitting on the captcha window this long is reported to the admin */
 export const CAPTCHA_STUCK_MS = 5 * 60_000;
 

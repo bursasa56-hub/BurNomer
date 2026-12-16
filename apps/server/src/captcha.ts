@@ -5,6 +5,7 @@
  *  (no DMs — the owner checks the section themselves) */
 import { randomBytes } from 'node:crypto';
 import {
+  CAPTCHA_EVERY_SPINS,
   CAPTCHA_INTERVAL_MS,
   CAPTCHA_LENGTH,
   CAPTCHA_STUCK_MS,
@@ -26,8 +27,10 @@ interface ChallengeRow {
 export function isCaptchaRequired(user: UserRow): boolean {
   // a player who has not finished the tutorial never meets the captcha
   if (user.tutorial_done !== 1) return false;
+  // never solved, an hour passed, or 100 spins (any mode) since the last captcha
   if (user.captcha_solved_at === null) return true;
-  return Date.now() - user.captcha_solved_at >= CAPTCHA_INTERVAL_MS;
+  if (Date.now() - user.captcha_solved_at >= CAPTCHA_INTERVAL_MS) return true;
+  return user.spins_since_captcha >= CAPTCHA_EVERY_SPINS;
 }
 
 function newToken(): string {
@@ -67,9 +70,11 @@ export function solveCaptcha(user: UserRow, token: string, answer: string): { ok
   }
   db.prepare('DELETE FROM captcha_challenges WHERE user_id = ?').run(user.id);
   const now = Date.now();
-  db.prepare('UPDATE users SET captcha_solved_at = ? WHERE id = ?').run(now, user.id);
+  // solving clears both gates: the hour starts over, the spin counter resets
+  db.prepare('UPDATE users SET captcha_solved_at = ?, spins_since_captcha = 0 WHERE id = ?').run(now, user.id);
   // keep the caller's row in sync (spin() does the same with the balance)
   user.captcha_solved_at = now;
+  user.spins_since_captcha = 0;
   return { ok: true };
 }
 

@@ -448,6 +448,9 @@ export function spin(
       announce.unref?.();
     }
     store.updateUser(user.id, { balance, lastSpinAt: now, lastFreeSpinAt: free ? now : user.last_free_spin_at });
+    // every spin (any mode) moves the player closer to the next captcha
+    db.prepare('UPDATE users SET spins_since_captcha = spins_since_captcha + ? WHERE id = ?').run(count, user.id);
+    user.spins_since_captcha = (user.spins_since_captcha ?? 0) + count;
   });
   doSpin();
 

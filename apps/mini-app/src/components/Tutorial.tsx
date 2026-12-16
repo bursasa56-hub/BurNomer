@@ -370,7 +370,7 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
       if (!cur || cur.kind !== 'click') {
         hideAll(layers);
         if (dbgRef.current) {
-          dbgRef.current.textContent = `шаг ${stepId} · ${screen} · прокрутка ${Math.round(window.scrollY)}px`;
+          dbgRef.current.textContent = `шаг ${stepId}`;
         }
         return;
       }
@@ -380,7 +380,7 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
       if (screen !== cur.screen) {
         hideAll(layers);
         if (dbgRef.current) {
-          dbgRef.current.textContent = `шаг ${stepId} · ${screen} (нужно ${cur.screen}) · прокрутка ${Math.round(window.scrollY)}px`;
+          dbgRef.current.textContent = `шаг ${stepId}`;
         }
         if (cur.arriveScreen || advancedRef.current) return;
         if (cur.screen === 'generator') navigate.toGenerator();
@@ -396,7 +396,7 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
       }
       const el = document.querySelector(cur.target) as HTMLElement | null;
       if (dbgRef.current) {
-        dbgRef.current.textContent = `шаг ${stepId} · ${screen} · цель ${el ? 'ок' : 'НЕ НАЙДЕНА'} · прокрутка ${Math.round(window.scrollY)}px`;
+        dbgRef.current.textContent = `шаг ${stepId}`;
       }
       if (!el) {
         hideAll(layers);
