@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { api, authenticate, setApiMode, type ApiMode } from './api';
+import { api, authenticate, getApiMode, setApiMode, type ApiMode } from './api';
 import type { GameState } from '@burnomer/shared';
 
 interface Store {
@@ -16,6 +16,9 @@ interface Store {
   closeTutorial(): void;
   /** Optimistic local tutorial progress update (server is persisted separately) */
   markTutorialStep(step: number): void;
+  /** One-time «what is the raffle» intro, shown on the first visit to the raffle mode */
+  seasonIntroOpen: boolean;
+  closeSeasonIntro(): void;
   /** Ids of plates sold anywhere in the app (generator cards react to it) */
   soldPlateIds: ReadonlySet<number>;
   markPlatesSold(ids: number[]): void;
@@ -42,6 +45,10 @@ const StoreContext = createContext<Store | null>(null);
  *  flag cleared) re-shows it after this cooldown */
 let tutorialDismissedAt = 0;
 
+/** The raffle intro was closed in this session — it never reopens, whatever a
+ *  racing state fetch says while the "seen" flag is still travelling to the server */
+let seasonIntroDismissed = false;
+
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<GameState | null>(null);
   const [stateAt, setStateAt] = useState(Date.now());
@@ -53,6 +60,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [seasonActive, setSeasonActive] = useState(false);
   const [switching, setSwitching] = useState(false);
   const [tutorialOpen, setTutorialOpen] = useState(false);
+  const [seasonIntroOpen, setSeasonIntroOpen] = useState(false);
 
   const setPlateIds = (
     setter: React.Dispatch<React.SetStateAction<ReadonlySet<number>>>,
@@ -92,8 +100,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setStateAt(Date.now());
       // Device clock skew protection: align client countdowns to server time
       if (s) setClockOffset(s.serverNow - fetchedAt);
-      // Onboarding: every player who logs in before completing it
-      if (s && !s.user.tutorialDone && Date.now() - tutorialDismissedAt > 3000) setTutorialOpen(true);
+      // Mode at the moment this fetch RESOLVED — read from the api module:
+      // the React `mode` state inside this closure may still be the old one
+      const fetchedMode = getApiMode();
+      // Onboarding: every player who logs in before completing it — in the
+      // main mode only, the raffle has its own one-time intro instead
+      if (s && fetchedMode !== 'season' && !s.user.tutorialDone && Date.now() - tutorialDismissedAt > 3000) {
+        setTutorialOpen(true);
+      }
+      if (s && fetchedMode === 'season' && !s.user.seasonIntroSeen && !seasonIntroDismissed) {
+        setSeasonIntroOpen(true);
+      }
       void refreshSeasonFlag();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Ошибка загрузки');
@@ -102,6 +119,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const setMode = async (next: ApiMode) => {
     if (next === mode) return;
+    // The onboarding teaches the main game; it must not keep running inside the raffle
+    if (next === 'season') setTutorialOpen(false);
     setModeState(next);
     setApiMode(next);
     setSoldPlateIds(new Set());
@@ -159,6 +178,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           setState((prev) =>
             prev ? { ...prev, user: { ...prev.user, tutorialStep: step, tutorialDone: step >= 10 } } : prev,
           );
+        },
+        seasonIntroOpen,
+        closeSeasonIntro: () => {
+          seasonIntroDismissed = true;
+          setSeasonIntroOpen(false);
+          setState((prev) => (prev ? { ...prev, user: { ...prev.user, seasonIntroSeen: true } } : prev));
+          void api.seasonIntroSeen().catch(() => {});
         },
         soldPlateIds,
         markPlatesSold,

@@ -191,6 +191,8 @@ export function PlatesScreen() {
   const [collecting, setCollecting] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [activating, setActivating] = useState<ShopItemId | null>(null);
+  /** Buff waiting for the activation confirmation */
+  const [confirmBuff, setConfirmBuff] = useState<ShopItemId | null>(null);
   const [now, setNow] = useState(Date.now());
 
   // 1s ticker for buff countdowns
@@ -305,10 +307,25 @@ export function PlatesScreen() {
 
   const ownedItems = state ? state.items.filter((i) => i.qty > 0) : [];
   const runningBuffs = state ? activeBuffs(state.buffs, now) : [];
+  const ownedQty = new Map(ownedItems.map((i) => [i.itemId, i.qty]));
+  // Same rule as the server: free plates only, equipped and listed ones take no place
+  const inventoryCap = user.stats.inventoryCap;
+  const inventoryCount = state.inventory.length;
+  const capacityPct = Math.min(100, (inventoryCount / Math.max(1, inventoryCap)) * 100);
+  const confirmItem = confirmBuff ? SHOP_ITEMS[confirmBuff] : null;
 
   return (
     <div className="screen">
       <div className="screen-title">ИНВЕНТАРЬ</div>
+      <div className="capacity-line">
+        <span>Вместимость инвентаря</span>
+        <b className={inventoryCount >= inventoryCap ? 'is-full' : ''}>
+          {inventoryCount}/{inventoryCap}
+        </b>
+      </div>
+      <div className="capacity-bar">
+        <div className="capacity-fill" style={{ width: `${capacityPct}%` }} />
+      </div>
 
       <div className="collection-scroll">
       <div className="card income-card">
@@ -399,7 +416,7 @@ export function PlatesScreen() {
                     key={itemId}
                     className={`card shop-owned-card ${locked ? 'locked' : ''}`}
                     disabled={locked || activating !== null}
-                    onClick={() => void activateBuff(itemId)}
+                    onClick={() => setConfirmBuff(itemId)}
                   >
                     <span className="shop-owned-icon">{itemBigIcon(item)}</span>
                     <span className="shop-owned-qty">×{qty}</span>
@@ -410,6 +427,39 @@ export function PlatesScreen() {
               })}
             </div>
           )}
+        </div>
+      )}
+
+      {/* Buff activation always asks first — a paid item burns on use */}
+      {confirmItem && (
+        <div className="modal-backdrop" onClick={() => setConfirmBuff(null)}>
+          <div className="modal card buff-confirm" onClick={(e) => e.stopPropagation()}>
+            <button className="modal-close" onClick={() => setConfirmBuff(null)}>
+              <IconClose size={14} />
+            </button>
+            <div className="modal-head">АКТИВИРОВАТЬ БАФФ?</div>
+            <div className="buff-confirm-body">
+              <span className="buff-confirm-icon">{itemBigIcon(confirmItem, 44)}</span>
+              <b>{confirmItem.name}</b>
+              <span className="buff-confirm-desc">{confirmItem.description}</span>
+              <span className="buff-confirm-qty">Осталось: ×{ownedQty.get(confirmItem.id) ?? 0}</span>
+            </div>
+            <div className="card-actions">
+              <button
+                className="btn btn-primary"
+                onClick={() => {
+                  const id = confirmItem.id;
+                  setConfirmBuff(null);
+                  void activateBuff(id);
+                }}
+              >
+                АКТИВИРОВАТЬ
+              </button>
+              <button className="btn btn-keep" onClick={() => setConfirmBuff(null)}>
+                ОТМЕНА
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

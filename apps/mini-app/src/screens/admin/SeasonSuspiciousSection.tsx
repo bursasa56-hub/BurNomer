@@ -3,6 +3,7 @@ import type { SeasonSuspiciousAccount } from '@burnomer/shared';
 import { api } from '../../api';
 import { useStore } from '../../state';
 import { haptic } from '../../telegram';
+import { useInnerBack } from '../../navigation';
 import { PlayerProfileScreen } from '../PlayerProfileScreen';
 import { AdminConfirmModal } from './AdminConfirmModal';
 import { errorText } from './ui';
@@ -16,6 +17,9 @@ export function SeasonSuspiciousSection() {
   /** Account waiting for the reset confirmation */
   const [resetCandidate, setResetCandidate] = useState<SeasonSuspiciousAccount | null>(null);
   const [resetBusy, setResetBusy] = useState(false);
+
+  // Telegram BackButton inside a player profile → back to the list
+  useInnerBack(viewPlayerId !== null, () => setViewPlayerId(null));
 
   const reload = useCallback(async () => {
     try {

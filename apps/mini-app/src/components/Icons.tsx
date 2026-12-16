@@ -352,3 +352,37 @@ export function IconAlert(props: IconProps) {
     props,
   );
 }
+
+/** Sound on — speaker with waves */
+export function IconSoundOn(props: IconProps) {
+  return svg(
+    <>
+      <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" />
+      <path d="M15.5 9a4.2 4.2 0 0 1 0 6" />
+      <path d="M18.2 6.5a8 8 0 0 1 0 11" />
+    </>,
+    props,
+  );
+}
+
+/** Sound off — speaker with a cross */
+export function IconSoundOff(props: IconProps) {
+  return svg(
+    <>
+      <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" />
+      <path d="M16 9.5l5 5M21 9.5l-5 5" />
+    </>,
+    props,
+  );
+}
+
+/** Chat — speech bubble */
+export function IconChat(props: IconProps) {
+  return svg(
+    <>
+      <path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 3.5V17h1A2.5 2.5 0 0 1 4 14.5z" />
+      <path d="M8.5 9h7M8.5 12.5h4.5" />
+    </>,
+    props,
+  );
+}

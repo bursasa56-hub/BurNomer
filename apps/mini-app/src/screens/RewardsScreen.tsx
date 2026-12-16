@@ -1,10 +1,17 @@
-import { useEffect, useState } from 'react';
-import { DAILY_CYCLE, DAILY_REWARDS, formatMoney } from '@burnomer/shared';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  DAILY_CYCLE,
+  DAILY_REWARDS,
+  SOCIAL_TASKS,
+  formatMoney,
+  type SocialTaskId,
+  type SocialTaskState,
+} from '@burnomer/shared';
 import { api } from '../api';
 import { useStore } from '../state';
 import { Confetti } from '../components/Confetti';
 import { IconCheck } from '../components/Icons';
-import { haptic } from '../telegram';
+import { haptic, openTelegramLink } from '../telegram';
 
 /** Countdown to a future timestamp — HH:MM:SS */
 function countdownTo(targetMs: number, nowMs: number): string {
@@ -21,6 +28,75 @@ export function RewardsScreen() {
   const [busy, setBusy] = useState(false);
   const [burst, setBurst] = useState(0);
   const [nowMs, setNowMs] = useState(Date.now());
+
+  // ---------- Subscription tasks ----------
+  const [taskStates, setTaskStates] = useState<SocialTaskState[] | null>(null);
+  const [tasksFailed, setTasksFailed] = useState(false);
+  const [busyTasks, setBusyTasks] = useState(false);
+
+  const loadTasks = useCallback(async () => {
+    try {
+      setTaskStates((await api.tasks()).tasks);
+      setTasksFailed(false);
+    } catch {
+      setTaskStates(null);
+      setTasksFailed(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadTasks();
+  }, [loadTasks]);
+
+  /** Ask the server about the uncompleted tasks (one, or all of them when
+   *  manualId is null); toasts only what the player tapped for */
+  const checkTasks = useCallback(
+    async (manualId: SocialTaskId | null) => {
+      const pending = SOCIAL_TASKS.filter(
+        (t) => taskStates?.find((s) => s.id === t.id)?.completed === false && (manualId === null || t.id === manualId),
+      );
+      if (pending.length === 0) return;
+      setBusyTasks(true);
+      /** Something changed → reload, celebrate; `already` only refreshes the list */
+      let changed = false;
+      let refreshOnly = false;
+      for (const task of pending) {
+        const manual = task.id === manualId;
+        try {
+          const res = await api.checkTask(task.id);
+          if (res.reward) {
+            changed = true;
+            setError(`Задание выполнено: +${formatMoney(res.reward)}`);
+          } else if (res.completed) {
+            refreshOnly = true; // done earlier — just refresh the list
+          } else if (manual) {
+            setError('Подписка не найдена — подпишись и нажми «Проверить» ещё раз');
+          }
+        } catch (e) {
+          if (manual) setError(e instanceof Error ? e.message : 'Не удалось проверить подписку');
+        }
+      }
+      setBusyTasks(false);
+      if (changed || refreshOnly) {
+        if (changed) {
+          haptic('success');
+          setBurst((n) => n + 1);
+        }
+        await loadTasks();
+        await refresh();
+      }
+    },
+    [taskStates, setError, refresh, loadTasks],
+  );
+
+  // Back from Telegram after «Подписаться» → check silently
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void checkTasks(null);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [checkTasks]);
 
   // 1s ticker for the countdown timer
   useEffect(() => {
@@ -110,6 +186,50 @@ export function RewardsScreen() {
         <div className="daily-progress-hint">
           Собрано дней подряд: <b>{daily.streak}</b> из {DAILY_CYCLE}
         </div>
+      </div>
+
+      <div className="card tasks-card">
+        <div className="shop-section-title">ЗАДАНИЯ</div>
+        {tasksFailed ? (
+          <>
+            <div className="empty-note">Задания сейчас недоступны</div>
+            <button className="btn btn-keep" onClick={() => void loadTasks()}>
+              ПОВТОРИТЬ
+            </button>
+          </>
+        ) : (
+          <>
+            <div className="season-hint">Подпишись и нажми «Проверить» — награда придёт сразу</div>
+            {SOCIAL_TASKS.map((task) => {
+              const done = taskStates?.find((s) => s.id === task.id)?.completed;
+              return (
+                <div className={`task-row ${done ? 'done' : ''}`} key={task.id}>
+                  <span className="task-icon">{task.id === 'sub_channel' ? '📣' : '💬'}</span>
+                  <span className="task-text">
+                    <b>{task.title}</b>
+                    <span>{task.description}</span>
+                  </span>
+                  {done ? (
+                    <span className="task-done">✅ +{formatMoney(task.reward)}</span>
+                  ) : (
+                    <span className="task-actions">
+                      <button className="btn btn-keep btn-mini" onClick={() => openTelegramLink(task.url)}>
+                        ПОДПИСАТЬСЯ
+                      </button>
+                      <button
+                        className="btn btn-primary btn-mini"
+                        disabled={busyTasks || taskStates === null}
+                        onClick={() => void checkTasks(task.id)}
+                      >
+                        ПРОВЕРИТЬ
+                      </button>
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </>
+        )}
       </div>
     </div>
   );

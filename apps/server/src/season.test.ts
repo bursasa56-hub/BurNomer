@@ -1,12 +1,14 @@
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
+import type { UserRow } from './db/index.js';
 
 // Whole file runs on an in-memory DB: must be set before the db module loads.
 // Tests share that DB and run in the order written (each builds on the previous state)
 process.env.DB_PATH = ':memory:';
 
 const { db } = await import('./db/index.js');
-const { adminSeasonState, clearSeasonHistory, deleteSeasonHistory, seasonHistory } = await import('./season.js');
+const { SEASON_START_BALANCE, adminSeasonState, clearSeasonHistory, deleteSeasonHistory, getSeasonState, seasonHistory } =
+  await import('./season.js');
 
 const now = Date.now();
 const DAY = 86_400_000;
@@ -180,4 +182,23 @@ test('adminSeasonState: without an active raffle the prizes are the next-raffle 
   assert.equal(state.prizes[0], reservedGiftId);
   assert.equal(state.prizes[1], null);
   assert.equal(state.prizes[2], null);
+});
+
+test('season state carries the account-level tutorial flags and intro mark', async () => {
+  db.prepare('UPDATE users SET tutorial_done = 1, tutorial_step = 10, season_intro_seen = 1 WHERE id = ?').run(userB);
+  const newSeason = db.prepare(
+    `INSERT INTO seasons (name, status, duration_days, starts_at, ends_at, created_at) VALUES (?, 'active', 7, ?, ?, ?)`,
+  );
+  newSeason.run('Розыгрыш 4', now, now + 7 * DAY, now);
+  const user = db.prepare('SELECT * FROM users WHERE id = ?').get(userB) as UserRow;
+
+  const { season, state } = await getSeasonState(user);
+
+  // the tutorial belongs to the account, not to the mode: the raffle state
+  // must not report it as «not done» (that restarted the tutorial on every switch)
+  assert.equal(state?.user.tutorialDone, true);
+  assert.equal(state?.user.tutorialStep, 10);
+  assert.equal(state?.user.seasonIntroSeen, true);
+  // the intro text needs the real starting balance
+  assert.equal(season?.startBalance, SEASON_START_BALANCE);
 });

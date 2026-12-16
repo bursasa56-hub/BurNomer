@@ -12,6 +12,8 @@ import { ProfileScreen, type ProfileSection } from './screens/ProfileScreen';
 import type { AdminSection } from './screens/admin/AdminScreen';
 import { IconSlot, IconStack, IconUser, IconCoin, IconClose, IconStar, IconTag } from './components/Icons';
 import { Tutorial, type TutorialScreen } from './components/Tutorial';
+import { SeasonIntroModal } from './components/SeasonIntro';
+import { popInnerBack } from './navigation';
 
 type Tab = 'generator' | 'plates' | 'shop' | 'market' | 'profile';
 
@@ -193,7 +195,19 @@ function Header({ onOpenProfile }: { onOpenProfile(): void }) {
 }
 
 function Shell() {
-  const { state, error, setError, retry, mode, setMode, switching, tutorialOpen, closeTutorial } = useStore();
+  const {
+    state,
+    error,
+    setError,
+    retry,
+    mode,
+    setMode,
+    switching,
+    tutorialOpen,
+    closeTutorial,
+    seasonIntroOpen,
+    closeSeasonIntro,
+  } = useStore();
   const [tab, setTab] = useState<Tab>('generator');
   const [profileSection, setProfileSection] = useState<ProfileSection>('overview');
   /** Open tool of the admin panel (null = admin menu); lives here so the
@@ -231,10 +245,11 @@ function Shell() {
   // No state in season mode = the season is over (server answers state:null)
   const seasonEnded = mode === 'season' && (!state || seasonStatus === 'finished');
 
-  // Telegram BackButton: admin tool → admin menu → profile → generator
+  // Telegram BackButton: nested view → admin tool → admin menu → profile → generator
   const backActive = tab !== 'generator';
   useEffect(() => {
     const cleanup = useBackButtonImpl(backActive, () => {
+      if (popInnerBack()) return;
       if (tab === 'profile' && adminSection !== null) setAdminSection(null);
       else if (tab === 'profile' && profileSection !== 'overview') setProfileSection('overview');
       else setTab('generator');
@@ -300,6 +315,7 @@ function Shell() {
                   setTab('profile');
                   setProfileSection('rewards');
                 }}
+                onOpenInventory={() => setTab('plates')}
               />
             </div>
             {tab === 'plates' && <PlatesScreen />}
@@ -323,6 +339,7 @@ function Shell() {
         navigate={tutorialNavigate}
         screen={tutorialScreen}
       />
+      <SeasonIntroModal open={seasonIntroOpen} onClose={closeSeasonIntro} />
       <nav className="tabbar">
         {tabs.map((t) => (
           <button

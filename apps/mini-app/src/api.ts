@@ -26,7 +26,12 @@ import type {
   SeasonHistoryEntry,
   SeasonPublicInfo,
   SeasonSuspiciousAccount,
+  SocialTaskCheckResult,
+  SocialTaskId,
+  SocialTaskState,
   SpinResult,
+  SupportMessageInfo,
+  SupportThreadInfo,
 } from '@burnomer/shared';
 
 
@@ -47,6 +52,13 @@ async function request<T>(path: string, method = 'GET', body?: unknown): Promise
   const data = (await res.json()) as T & { error?: string };
   if (!res.ok) throw new Error(data?.error ?? `HTTP ${res.status}`);
   return data;
+}
+
+/** Binary fetch with the session header (photos can't ride in <img src>) → object URL */
+async function requestObjectUrl(path: string): Promise<string> {
+  const res = await fetch(path, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return URL.createObjectURL(await res.blob());
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -185,4 +197,18 @@ export const api = {
   tutorialStep: (step: number) => request<{ ok: boolean; step: number }>('/api/tutorial/step', 'POST', { step }),
   adminSeasonFindUser: (username: string) =>
     request<SeasonAdminPlayerPreview>(`/api/admin/season/find-user?username=${encodeURIComponent(username)}`),
+  seasonIntroSeen: () => request<{ ok: boolean }>('/api/season/intro-seen', 'POST', {}),
+  tasks: () => request<{ tasks: SocialTaskState[] }>('/api/tasks'),
+  checkTask: (id: SocialTaskId) => request<SocialTaskCheckResult>(`/api/tasks/${id}/check`, 'POST'),
+  supportSend: (text: string, photo: string | null) =>
+    request<SupportMessageInfo>('/api/support/send', 'POST', { text, photo }),
+  supportThread: () => request<{ messages: SupportMessageInfo[] }>('/api/support/thread'),
+  supportRead: () => request<{ ok: boolean }>('/api/support/read', 'POST', {}),
+  supportPhotoUrl: (id: number) => requestObjectUrl(`/api/support/photo/${id}`),
+  adminSupportThreads: () => request<{ threads: SupportThreadInfo[]; unread: number }>('/api/admin/support/threads'),
+  adminSupportUnread: () => request<{ unread: number }>('/api/admin/support/unread'),
+  adminSupportThread: (userId: number) => request<{ messages: SupportMessageInfo[] }>(`/api/admin/support/thread/${userId}`),
+  adminSupportReply: (userId: number, text: string) =>
+    request<SupportMessageInfo>(`/api/admin/support/thread/${userId}/reply`, 'POST', { text }),
+  adminSupportRead: (userId: number) => request<{ ok: boolean }>(`/api/admin/support/thread/${userId}/read`, 'POST', {}),
 };

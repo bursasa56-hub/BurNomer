@@ -72,6 +72,17 @@ import { buyListing, cancelListing, getPlayerProfile, getMarket, listPlate } fro
 import { getBot, broadcastText } from './notify.js';
 import { adminStats, createPromo, createTemplate, deletePromo, deleteTemplate, listPromos, listTemplates, redeemPromo } from './promo.js';
 import { getSchedule, setSchedule } from './scheduler.js';
+import { checkSocialTask, getTaskStates } from './tasks.js';
+import {
+  countUnreadSupport,
+  decodePhotoUpload,
+  getSupportPhoto,
+  getSupportThread,
+  listSupportThreads,
+  markSupportRead,
+  replySupport,
+  sendSupportMessage,
+} from './support.js';
 import { config } from './config.js';
 import type { AdminPromoCreateInput } from '@burnomer/shared';
 
@@ -433,6 +444,65 @@ export function registerApi(app: FastifyInstance): void {
     return { ok: true };
   });
 
+  app.post('/api/season/intro-seen', async (request) => {
+    const user = (request as unknown as { user: UserRow }).user;
+    db.prepare('UPDATE users SET season_intro_seen = 1 WHERE id = ?').run(user.id);
+    return { ok: true };
+  });
+
+  // ---------- Subscription tasks ----------
+
+  app.get('/api/tasks', async (request) => {
+    const user = (request as unknown as { user: UserRow }).user;
+    return { tasks: getTaskStates(user.id) };
+  });
+
+  app.post('/api/tasks/:id/check', async (request, reply) => {
+    const user = (request as unknown as { user: UserRow }).user;
+    const id = (request.params as { id: string }).id;
+    const result = await checkSocialTask(user, id);
+    if ('ok' in result && !result.ok) return reply.code(400).send({ error: result.error });
+    return result;
+  });
+
+  // ---------- Support chat (player side) ----------
+
+  // Tickets carry a base64 photo (≤ 3 MB raw → ~4.2 MB): the raised body limit
+  // is scoped to this one route, every other route keeps the 1 MB default
+  app.post('/api/support/send', { bodyLimit: 8 * 1024 * 1024 }, async (request, reply) => {
+    const user = (request as unknown as { user: UserRow }).user;
+    const body = request.body as { text?: string; photo?: string } | null;
+    const decoded = decodePhotoUpload(body?.photo);
+    if (!decoded.ok) return reply.code(400).send({ error: decoded.error });
+    const result = sendSupportMessage(user, typeof body?.text === 'string' ? body.text : '', decoded.data);
+    if (!result.ok) return reply.code(400).send({ error: result.error });
+    return result.message;
+  });
+
+  app.get('/api/support/thread', async (request) => {
+    const user = (request as unknown as { user: UserRow }).user;
+    return { messages: getSupportThread(user.id) };
+  });
+
+  app.post('/api/support/read', async (request) => {
+    const user = (request as unknown as { user: UserRow }).user;
+    markSupportRead(user.id, 'player');
+    return { ok: true };
+  });
+
+  app.get('/api/support/photo/:id', async (request, reply) => {
+    const user = (request as unknown as { user: UserRow }).user;
+    const id = Number((request.params as { id: string }).id);
+    const photo = Number.isInteger(id) ? getSupportPhoto(id) : null;
+    if (!photo || (photo.userId !== user.id && user.tg_id !== config.adminTgId)) {
+      return reply.code(404).send({ error: 'Фото не найдено' });
+    }
+    return reply
+      .header('Content-Type', 'image/jpeg')
+      .header('Cache-Control', 'private, max-age=86400')
+      .send(photo.data);
+  });
+
   app.post('/api/season/plates/sell-bulk', async (request, reply) => {
     const user = (request as unknown as { user: UserRow }).user;
     const season = await requireSeason();
@@ -740,5 +810,35 @@ export function registerApi(app: FastifyInstance): void {
     const player = findSeasonPlayer(q.username ?? '');
     if (!player) return reply.code(404).send({ error: 'Игрок с таким юзернеймом не найден' });
     return player;
+  });
+
+  // ---------- Support chat (admin side) ----------
+
+  app.get('/api/admin/support/threads', async () => listSupportThreads());
+
+  app.get('/api/admin/support/unread', async () => ({ unread: countUnreadSupport() }));
+
+  app.get('/api/admin/support/thread/:userId', async (request, reply) => {
+    const userId = Number((request.params as { userId: string }).userId);
+    const exists = Number.isInteger(userId)
+      ? db.prepare('SELECT 1 FROM support_messages WHERE user_id = ? LIMIT 1').get(userId)
+      : undefined;
+    if (!exists) return reply.code(404).send({ error: 'Обращение не найдено' });
+    return { messages: getSupportThread(userId) };
+  });
+
+  app.post('/api/admin/support/thread/:userId/reply', async (request, reply) => {
+    const userId = Number((request.params as { userId: string }).userId);
+    const body = request.body as { text?: string } | null;
+    const result = replySupport(userId, typeof body?.text === 'string' ? body.text : '');
+    if (!result.ok) return reply.code(400).send({ error: result.error });
+    markSupportRead(userId, 'admin');
+    return result.message;
+  });
+
+  app.post('/api/admin/support/thread/:userId/read', async (request) => {
+    const userId = Number((request.params as { userId: string }).userId);
+    markSupportRead(userId, 'admin');
+    return { ok: true };
   });
 }

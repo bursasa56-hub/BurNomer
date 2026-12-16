@@ -3,6 +3,7 @@ import { formatMoney, type SeasonHistoryEntry } from '@burnomer/shared';
 import { api } from '../../api';
 import { useStore } from '../../state';
 import { haptic } from '../../telegram';
+import { useInnerBack } from '../../navigation';
 import { PlayerProfileScreen } from '../PlayerProfileScreen';
 import { AdminConfirmModal } from './AdminConfirmModal';
 import { errorText, formatDay } from './ui';
@@ -19,6 +20,9 @@ export function SeasonHistorySection() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [busy, setBusy] = useState(false);
+
+  // Telegram BackButton inside a player profile → back to the history
+  useInnerBack(viewPlayerId !== null, () => setViewPlayerId(null));
 
   const reload = useCallback(async () => {
     try {

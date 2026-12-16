@@ -1,8 +1,9 @@
 import { useState } from 'react';
+import { CHANNEL_URL } from '@burnomer/shared';
 import { api } from '../api';
 import { useStore } from '../state';
 import { IconCheck } from '../components/Icons';
-import { haptic } from '../telegram';
+import { haptic, openTelegramLink } from '../telegram';
 
 export function PromoScreen() {
   const { setError, refresh } = useStore();
@@ -65,6 +66,13 @@ export function PromoScreen() {
             {success}
           </div>
         )}
+      </div>
+
+      <div className="promo-channel-hint">
+        <span>🎁 Промокоды публикуем в нашем ТГ-канале — там же розыгрыши и призы</span>
+        <button className="btn btn-keep" onClick={() => openTelegramLink(CHANNEL_URL)}>
+          ОТКРЫТЬ КАНАЛ
+        </button>
       </div>
     </div>
   );

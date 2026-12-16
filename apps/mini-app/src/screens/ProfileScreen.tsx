@@ -8,8 +8,11 @@ import { PlayerProfileScreen } from './PlayerProfileScreen';
 import { RewardsScreen } from './RewardsScreen';
 import { HistoryScreen } from './HistoryScreen';
 import { PromoScreen } from './PromoScreen';
+import { SupportScreen } from './SupportScreen';
 import { AdminScreen, type AdminSection } from './admin/AdminScreen';
+import { useInnerBack } from '../navigation';
 import {
+  IconAlert,
   IconArrowLeft,
   IconArrowRight,
   IconBolt,
@@ -21,7 +24,7 @@ import {
   IconTrophy,
 } from '../components/Icons';
 
-export type ProfileSection = 'overview' | 'rewards' | 'upgrades' | 'history' | 'top' | 'promo' | 'admin';
+export type ProfileSection = 'overview' | 'rewards' | 'upgrades' | 'history' | 'top' | 'promo' | 'support' | 'admin';
 
 interface ProfileScreenProps {
   section: ProfileSection;
@@ -40,6 +43,9 @@ export function ProfileScreen({ section, setSection, adminSection, setAdminSecti
   useEffect(() => {
     if (section !== 'top') setViewPlayerId(null);
   }, [section]);
+
+  // Telegram BackButton inside a player profile → back to the leaderboard
+  useInnerBack(section === 'top' && viewPlayerId !== null, () => setViewPlayerId(null));
 
   useEffect(() => {
     if (history) return;
@@ -76,6 +82,7 @@ export function ProfileScreen({ section, setSection, adminSection, setAdminSecti
             <LeaderboardScreen onOpenPlayer={(id) => setViewPlayerId(id)} />
           ))}
         {section === 'promo' && mode !== 'season' && <PromoScreen />}
+        {section === 'support' && <SupportScreen />}
         {section === 'admin' && <AdminScreen section={adminSection} setSection={setAdminSection} />}
       </div>
     );
@@ -163,7 +170,7 @@ export function ProfileScreen({ section, setSection, adminSection, setAdminSecti
           </span>
           <span className="menu-text">
             <span className="menu-title">Прокачка</span>
-            <span className="menu-sub">Скорость, удача, мультипрокрутка, слоты</span>
+            <span className="menu-sub">Скорость, удача, мультипрокрутка, слоты, инвентарь</span>
           </span>
           <IconArrowRight size={16} className="menu-arrow" />
         </button>
@@ -177,16 +184,19 @@ export function ProfileScreen({ section, setSection, adminSection, setAdminSecti
           </span>
           <IconArrowRight size={16} className="menu-arrow" />
         </button>
-        <button className="menu-item" onClick={openTutorial}>
-          <span className="menu-icon menu-icon-gold">
-            <IconTarget size={18} />
-          </span>
-          <span className="menu-text">
-            <span className="menu-title">Обучение</span>
-            <span className="menu-sub">Как играть: крутки, слоты, розыгрыш</span>
-          </span>
-          <IconArrowRight size={16} className="menu-arrow" />
-        </button>
+        {/* The onboarding teaches the main game — not available inside the raffle */}
+        {mode !== 'season' && (
+          <button className="menu-item" onClick={openTutorial}>
+            <span className="menu-icon menu-icon-gold">
+              <IconTarget size={18} />
+            </span>
+            <span className="menu-text">
+              <span className="menu-title">Обучение</span>
+              <span className="menu-sub">Как играть: крутки, слоты, прокачка</span>
+            </span>
+            <IconArrowRight size={16} className="menu-arrow" />
+          </button>
+        )}
         {mode !== 'season' && (
           <button className="menu-item" onClick={() => setSection('promo')}>
             <span className="menu-icon menu-icon-blue">
@@ -199,6 +209,16 @@ export function ProfileScreen({ section, setSection, adminSection, setAdminSecti
             <IconArrowRight size={16} className="menu-arrow" />
           </button>
         )}
+        <button className="menu-item" onClick={() => setSection('support')}>
+          <span className="menu-icon menu-icon-blue">
+            <IconAlert size={18} />
+          </span>
+          <span className="menu-text">
+            <span className="menu-title">Сообщить об ошибке</span>
+            <span className="menu-sub">Опиши проблему или пришли скриншот</span>
+          </span>
+          <IconArrowRight size={16} className="menu-arrow" />
+        </button>
         {user.isAdmin && (
           <button className="menu-item" onClick={() => setSection('admin')}>
             <span className="menu-icon menu-icon-blue">

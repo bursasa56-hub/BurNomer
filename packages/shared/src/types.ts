@@ -50,6 +50,8 @@ export interface PublicUser {
   tutorialDone: boolean;
   /** Onboarding progress: 0 = not started, 1..6 = current step, 7 = finished */
   tutorialStep: number;
+  /** The one-time «what is the raffle» intro was already shown */
+  seasonIntroSeen: boolean;
 }
 
 export interface GameState {
@@ -196,6 +198,8 @@ export interface SeasonInfo {
   finishedAt: number | null;
   /** Exactly 3 entries, tiers 1..3, in order */
   prizes: SeasonPrizeInfo[];
+  /** Starting balance of every participant */
+  startBalance: number;
 }
 
 export interface SeasonGameState extends GameState {
@@ -309,4 +313,34 @@ export interface SeasonGiftAddInput {
   giftId: string;
   name: string;
   details?: string;
+}
+
+// ---------- Support chat ----------
+
+export type SupportSender = 'player' | 'admin';
+
+export interface SupportMessageInfo {
+  id: number;
+  sender: SupportSender;
+  text: string | null;
+  hasPhoto: boolean;
+  createdAt: number;
+}
+
+/** Admin inbox entry: one player conversation */
+export interface SupportThreadInfo {
+  userId: number;
+  username: string | null;
+  /** Newest message of the conversation */
+  last: SupportMessageInfo;
+  /** Player messages the admin has not read yet */
+  unread: number;
+}
+
+/** Result of a subscription-task check */
+export interface SocialTaskCheckResult {
+  completed: boolean;
+  /** Reward credited by THIS check (null when it was already claimed) */
+  reward: number | null;
+  balance: number;
 }

@@ -1,4 +1,4 @@
-export type UpgradeEffectType = 'cooldown' | 'luck' | 'multiSpin' | 'slot';
+export type UpgradeEffectType = 'cooldown' | 'luck' | 'multiSpin' | 'slot' | 'storage';
 
 export interface UpgradeEffect {
   type: UpgradeEffectType;
@@ -16,7 +16,7 @@ export interface UpgradeNode {
   effect: UpgradeEffect;
 }
 
-export type BranchId = 'speed' | 'luck' | 'multi' | 'slots';
+export type BranchId = 'speed' | 'luck' | 'multi' | 'slots' | 'storage';
 
 export interface BranchInfo {
   id: BranchId;
@@ -30,6 +30,7 @@ export const BRANCHES: BranchInfo[] = [
   { id: 'luck', name: 'Удача', icon: '🍀', color: '#4ade80' },
   { id: 'multi', name: 'Мультипрокрутка', icon: '🎲', color: '#38bdf8' },
   { id: 'slots', name: 'Слоты', icon: '🔢', color: '#c084fc' },
+  { id: 'storage', name: 'Инвентарь', icon: '📦', color: '#fb923c' },
 ];
 
 export const BASE_COOLDOWN_MS = 10_000;
@@ -40,6 +41,10 @@ export const MIN_COOLDOWN_MS = 2_500;
 export const START_SLOTS = 2;
 export const MAX_SLOTS = 6;
 export const MAX_MULTI_SPIN = 4;
+/** Plates a fresh account can keep in the inventory (slots are counted on top) */
+export const START_INVENTORY = 5;
+/** Inventory capacity on the last storage node */
+export const MAX_INVENTORY = 100;
 
 function buildNodes(): UpgradeNode[] {
   const nodes: UpgradeNode[] = [];
@@ -118,6 +123,29 @@ function buildNodes(): UpgradeNode[] {
     prev = id;
   }
 
+  // Storage branch: inventory 5 → 100 (10 levels). Slot upgrades are counted
+  // on top of this, so the cap applies to the free plates only
+  const storageCaps = [12, 20, 28, 36, 45, 55, 65, 76, 88, 100];
+  const storageCosts = [15_000, 40_000, 100_000, 250_000, 500_000, 1_000_000, 1_500_000, 2_500_000, 4_000_000, 6_000_000];
+  prev = null;
+  let previousCap = START_INVENTORY;
+  for (let i = 0; i < storageCaps.length; i++) {
+    const id = `storage_${i + 1}`;
+    const cap = storageCaps[i]!;
+    nodes.push({
+      id,
+      branch: 'storage',
+      title: `+${cap - previousCap} мест в инвентаре`,
+      subtitle: `Инвентарь: ${cap}`,
+      icon: '📦',
+      cost: storageCosts[i]!,
+      requires: prev,
+      effect: { type: 'storage', value: cap - previousCap },
+    });
+    previousCap = cap;
+    prev = id;
+  }
+
   return nodes;
 }
 
@@ -132,6 +160,7 @@ export const UPGRADE_NODES_BY_BRANCH: Record<BranchId, UpgradeNode[]> = {
   luck: UPGRADE_NODES.filter((n) => n.branch === 'luck'),
   multi: UPGRADE_NODES.filter((n) => n.branch === 'multi'),
   slots: UPGRADE_NODES.filter((n) => n.branch === 'slots'),
+  storage: UPGRADE_NODES.filter((n) => n.branch === 'storage'),
 };
 
 export interface PlayerStats {
@@ -139,6 +168,8 @@ export interface PlayerStats {
   luck: number;
   maxSpins: number;
   slots: number;
+  /** Free plates the inventory can hold */
+  inventoryCap: number;
 }
 
 /** Derived player stats from the set of purchased node ids */
@@ -147,6 +178,7 @@ export function computeStats(purchased: string[]): PlayerStats {
   let luck = 0;
   let maxSpins = 1;
   let slots = START_SLOTS;
+  let inventoryCap = START_INVENTORY;
   for (const id of purchased) {
     const node = UPGRADE_NODES_BY_ID[id];
     if (!node) continue;
@@ -155,13 +187,20 @@ export function computeStats(purchased: string[]): PlayerStats {
     else if (type === 'luck') luck += value;
     else if (type === 'multiSpin') maxSpins = Math.max(maxSpins, value);
     else if (type === 'slot') slots += value;
+    else if (type === 'storage') inventoryCap += value;
   }
   return {
     cooldownMs: Math.max(MIN_COOLDOWN_MS, BASE_COOLDOWN_MS - cooldownReduce),
     luck: Number(luck.toFixed(2)),
     maxSpins,
     slots: Math.min(slots, MAX_SLOTS),
+    inventoryCap: Math.min(inventoryCap, MAX_INVENTORY),
   };
+}
+
+/** Free places in the inventory: the cap minus the plates already lying there */
+export function inventoryFree(stats: PlayerStats, inventoryCount: number): number {
+  return Math.max(0, stats.inventoryCap - inventoryCount);
 }
 
 export function canBuyNode(purchased: string[], nodeId: string): boolean {

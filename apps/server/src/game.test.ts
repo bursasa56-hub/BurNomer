@@ -1,0 +1,132 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import type { UserRow } from './db/index.js';
+
+// Whole file runs on an in-memory DB: must be set before the db module loads
+process.env.DB_PATH = ':memory:';
+
+const { db } = await import('./db/index.js');
+const { countInventory, getState, spin } = await import('./game.js');
+
+const now = Date.now();
+let tgId = 5000;
+let plateNo = 0;
+
+function newUser(): UserRow {
+  tgId += 1;
+  const id = Number(
+    db
+      .prepare('INSERT INTO users (tg_id, username, balance, last_collect_at, created_at) VALUES (?, NULL, 50000, ?, ?)')
+      .run(tgId, now, now).lastInsertRowid,
+  );
+  return db.prepare('SELECT * FROM users WHERE id = ?').get(id) as UserRow;
+}
+
+/** Unique plate combination (chars are unique per region across the game) */
+function addPlate(user: UserRow, equipped = 0): number {
+  plateNo += 1;
+  return Number(
+    db
+      .prepare(
+        `INSERT INTO plates (user_id, chars, region, rarity, quality, price, equipped, equipped_at, created_at)
+         VALUES (?, ?, '77', 'common', 1, 1000, ?, ?, ?)`,
+      )
+      .run(user.id, `A${String(plateNo).padStart(3, '0')}AA`, equipped, equipped ? now : null, now).lastInsertRowid,
+  );
+}
+
+function platesOf(user: UserRow): number {
+  return (db.prepare('SELECT COUNT(*) AS c FROM plates WHERE user_id = ?').get(user.id) as { c: number }).c;
+}
+
+function fillInventory(user: UserRow, upTo = 5, offset = 0): number[] {
+  const ids: number[] = [];
+  for (let i = offset; i < upTo; i++) ids.push(addPlate(user));
+  return ids;
+}
+
+test('countInventory counts free plates only — equipped and listed ones take no place', () => {
+  const user = newUser();
+  fillInventory(user, 3);
+  addPlate(user, 1); // sitting in a slot
+  const listed = addPlate(user);
+  db
+    .prepare("INSERT INTO market_listings (plate_id, seller_id, price, status, created_at) VALUES (?, ?, 100, 'active', ?)")
+    .run(listed, user.id, now);
+
+  assert.equal(countInventory(user.id), 3);
+  const state = getState(user);
+  assert.equal(state.inventory.length, 3);
+  assert.equal(state.user.stats.inventoryCap, 5);
+});
+
+test('spin is refused while the inventory is full', () => {
+  const user = newUser();
+  fillInventory(user, 5);
+
+  const res = spin(user, 1);
+
+  assert.equal(res.ok, false);
+  if (res.ok) return;
+  assert.match(res.error, /Инвентарь/);
+  assert.equal(platesOf(user), 5);
+  assert.equal(user.balance, 50000, 'a refused spin must not charge');
+});
+
+test('a multi-spin needs a free place for every plate', () => {
+  const user = newUser();
+  db.prepare('INSERT INTO upgrades (user_id, node_id) VALUES (?, ?)').run(user.id, 'multi_x2');
+  fillInventory(user, 4);
+
+  // one free place, two plates requested
+  const refused = spin(user, 2);
+  assert.equal(refused.ok, false);
+  assert.equal(platesOf(user), 4);
+
+  // a single spin still fits
+  const ok = spin(user, 1);
+  assert.equal(ok.ok, true);
+  assert.equal(platesOf(user), 5);
+});
+
+test('storage upgrades raise the inventory cap', () => {
+  const user = newUser();
+  db.prepare('INSERT INTO upgrades (user_id, node_id) VALUES (?, ?)').run(user.id, 'storage_1');
+  fillInventory(user, 5);
+
+  assert.equal(getState(user).user.stats.inventoryCap, 12);
+  const res = spin(user, 1);
+  assert.equal(res.ok, true);
+  assert.equal(platesOf(user), 6);
+});
+
+test('the cap applies in the raffle mode too (season store)', async () => {
+  const { seasonStore } = await import('./season.js');
+  const seasonId = Number(
+    db
+      .prepare(
+        `INSERT INTO seasons (name, status, duration_days, starts_at, ends_at, created_at)
+         VALUES ('Розыгрыш T', 'active', 7, ?, ?, ?)`,
+      )
+      .run(now, now + 7 * 86_400_000, now).lastInsertRowid,
+  );
+  const user = newUser();
+  db.prepare(
+    `INSERT INTO season_users (season_id, user_id, balance, last_collect_at, balance_updated_at, created_at)
+     VALUES (?, ?, 25000, ?, ?, ?)`,
+  ).run(seasonId, user.id, now, now, now);
+  const store = seasonStore(seasonId);
+  const seasonPlates = `SELECT COUNT(*) AS c FROM season_plates WHERE season_id = ${seasonId} AND user_id = ?`;
+  for (let i = 1; i <= 5; i++) {
+    plateNo += 1;
+    db.prepare(
+      `INSERT INTO season_plates (season_id, user_id, chars, region, rarity, quality, price, equipped, created_at)
+       VALUES (?, ?, ?, '77', 'common', 1, 1000, 0, ?)`,
+    ).run(seasonId, user.id, `C${String(plateNo).padStart(3, '0')}CC`, now);
+  }
+
+  assert.equal(countInventory(user.id, store), 5);
+  const res = spin(user, 1, store);
+  assert.equal(res.ok, false);
+  assert.equal((db.prepare(seasonPlates).get(user.id) as { c: number }).c, 5);
+});

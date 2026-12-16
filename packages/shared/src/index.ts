@@ -7,3 +7,5 @@ export * from './shop';
 export * from './market';
 export * from './types';
 export * from './season';
+export * from './social';
+export * from './tasks';

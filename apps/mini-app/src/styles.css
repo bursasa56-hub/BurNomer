@@ -3874,3 +3874,74 @@ body.tutorial-lock .tabbar { z-index: 96 !important; }
 
 /* Clickable player name inside admin lists */
 .admin-player-link { background: none; border: none; padding: 0; color: var(--blue, #7cc4ff); font: inherit; font-weight: 800; cursor: pointer; }
+
+/* ============================================================
+   Raffle intro, sound toggle, inventory capacity, buff confirmation
+   ============================================================ */
+.season-intro-prizes { display: flex; flex-direction: column; gap: 4px; width: 100%; padding: 8px 12px; border-radius: var(--r-md); background: rgba(251,191,36,.08); border: 1px solid rgba(251,191,36,.25); font-size: 13px; font-weight: 700; text-align: center; }
+
+.stage-head { position: relative; }
+.sound-toggle { position: absolute; right: 0; top: 50%; transform: translateY(-50%); width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--text-dim); cursor: pointer; }
+.sound-toggle.off { color: var(--text-faint); opacity: .7; }
+
+.capacity-warning { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: 10px; padding: 10px 12px; border-radius: var(--r-md); background: rgba(251,146,60,.1); border: 1px solid rgba(251,146,60,.4); font-size: 12.5px; font-weight: 700; color: var(--text); text-align: center; }
+.capacity-line { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; font-weight: 700; color: var(--text-dim); margin-bottom: 6px; }
+.capacity-line b { color: var(--text); font-variant-numeric: tabular-nums; }
+.capacity-line b.is-full { color: #ff6b6b; }
+.capacity-bar { height: 6px; border-radius: 999px; background: rgba(255,255,255,.08); overflow: hidden; margin-bottom: 12px; }
+.capacity-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #fb923c, #fbbf24); transition: width .3s ease; }
+/* Upgrades stats strip: the 5th (odd, last) cell spans the whole row instead of leaving a hole */
+.stats-strip > div:nth-child(odd):last-child { grid-column: 1 / -1; }
+
+.buff-confirm-body { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; padding: 4px 0 2px; }
+.buff-confirm-icon { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 18px; background: var(--surface-2); border: 1px solid var(--border-strong); color: var(--green-bright); }
+.buff-confirm-body b { font-size: 15px; font-weight: 800; }
+.buff-confirm-desc { font-size: 13px; color: var(--text-dim); font-weight: 600; }
+.buff-confirm-qty { font-size: 12px; color: var(--text-faint); font-weight: 700; }
+
+/* Promo: the codes drop in the channel */
+.promo-channel-hint { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 14px; text-align: center; font-size: 12.5px; font-weight: 600; color: var(--text-dim); line-height: 1.45; }
+
+/* Subscription tasks (under the daily rewards) */
+.tasks-card { display: flex; flex-direction: column; gap: 10px; }
+.task-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: var(--r-md); background: var(--surface-2); border: 1px solid var(--border); }
+.task-row.done { opacity: .7; }
+.task-icon { flex: none; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 12px; background: rgba(255,255,255,.06); font-size: 20px; }
+.task-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.task-text b { font-size: 13px; font-weight: 800; }
+.task-text span { font-size: 11.5px; font-weight: 600; color: var(--text-dim); }
+.task-actions { display: flex; flex-direction: column; gap: 6px; flex: none; }
+.task-done { flex: none; font-size: 12px; font-weight: 800; color: var(--green-bright); white-space: nowrap; }
+
+/* Support chat (player + owner) */
+.support-screen { display: flex; flex-direction: column; }
+.chat-list { display: flex; flex-direction: column; gap: 8px; max-height: 52dvh; min-height: 160px; overflow-y: auto; padding: 10px; border-radius: var(--r-md); background: var(--surface); border: 1px solid var(--border); scrollbar-width: none; }
+.chat-list::-webkit-scrollbar { display: none; }
+.chat-empty { border: none; padding: 24px 12px; }
+.chat-msg { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; max-width: 82%; }
+.chat-msg.mine { align-self: flex-end; align-items: flex-end; }
+.chat-bubble { padding: 8px 12px; border-radius: 14px; font-size: 13.5px; line-height: 1.4; font-weight: 600; background: var(--surface-2); border: 1px solid var(--border); white-space: pre-wrap; word-break: break-word; }
+.chat-msg.mine .chat-bubble { background: var(--green-tint); border-color: rgba(34,197,94,.4); }
+.chat-photo { width: 180px; max-width: 100%; border-radius: 12px; border: 1px solid var(--border); cursor: zoom-in; }
+.chat-time { font-size: 10px; color: var(--text-faint); font-weight: 700; }
+.chat-photo-view img { max-width: 100%; max-height: 90dvh; border-radius: 12px; }
+.chat-input-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.chat-input-row .btn { flex: none; }
+.chat-attach-btn { flex: none; width: 42px; height: 42px; display: grid; place-items: center; border-radius: var(--r-sm); border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--text-dim); cursor: pointer; }
+.chat-input { flex: 1; min-width: 0; height: 42px; padding: 0 12px; border-radius: var(--r-sm); border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--text); font-family: inherit; font-size: 13.5px; font-weight: 600; }
+.chat-input:focus { outline: none; border-color: var(--accent, #ffd34d); }
+.chat-attach-preview { position: relative; margin-top: 10px; width: 96px; }
+.chat-attach-preview img { width: 96px; height: 96px; object-fit: cover; border-radius: 12px; border: 1px solid var(--border-strong); }
+.chat-attach-preview .modal-close { top: -8px; right: -8px; }
+.chat-thread-head { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+.chat-thread-name { text-align: center; font-size: 14px; font-weight: 800; }
+
+/* Owner's support inbox */
+.support-inbox { display: flex; flex-direction: column; gap: 8px; padding: 10px; }
+.inbox-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px; border-radius: var(--r-sm); border: 1px solid transparent; background: var(--surface-2); color: var(--text); font-family: inherit; text-align: left; cursor: pointer; }
+.inbox-row.unread { border-color: rgba(255,211,77,.45); background: rgba(255,211,77,.07); }
+.inbox-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.inbox-text b { font-size: 13px; font-weight: 800; }
+.inbox-text span { font-size: 12px; color: var(--text-dim); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.inbox-meta { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.inbox-time { font-size: 10.5px; color: var(--text-faint); font-weight: 700; white-space: nowrap; }

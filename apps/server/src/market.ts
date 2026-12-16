@@ -1,5 +1,7 @@
 import {
   applyMarketFilters,
+  computeStats,
+  inventoryFree,
   marketPayout,
   plateIncomePerHour,
   type MarketFilters,
@@ -8,10 +10,15 @@ import {
   type PublicPlate,
 } from '@burnomer/shared';
 import { db, type ListingRow, type PlateRow, type UserRow } from './db/index.js';
-import { getSpinsCount, levelFromSpins } from './game.js';
+import { countInventory, getSpinsCount, getUpgrades, levelFromSpins } from './game.js';
 import { getActiveSeason } from './season.js';
 
 const MAX_LISTING_PRICE = 1_000_000_000;
+const NO_SPACE_ERROR = 'В инвентаре нет места — продайте номер или прокачайте вместимость';
+
+function hasFreePlace(userId: number): boolean {
+  return inventoryFree(computeStats(getUpgrades(userId)), countInventory(userId)) >= 1;
+}
 
 interface ListingJoinRow {
   listing_id: number;
@@ -114,6 +121,8 @@ export function cancelListing(user: UserRow, listingId: number): { ok: true } | 
     .get(listingId) as ListingRow | undefined;
   if (!listing) return { ok: false, error: 'Лот не найден' };
   if (listing.seller_id !== user.id) return { ok: false, error: 'Это не ваш лот' };
+  // the plate comes back into the seller's inventory
+  if (!hasFreePlace(user.id)) return { ok: false, error: `${NO_SPACE_ERROR} (лот вернётся в инвентарь)` };
   db.prepare("UPDATE market_listings SET status = 'cancelled' WHERE id = ? AND status = 'active'").run(listing.id);
   return { ok: true };
 }
@@ -128,6 +137,8 @@ export function buyListing(
   if (!listing || listing.status !== 'active') return { ok: false, error: 'Лот недоступен — его уже купили или сняли' };
   if (listing.seller_id === user.id) return { ok: false, error: 'Нельзя купить свой лот' };
   if (user.balance < listing.price) return { ok: false, error: 'Недостаточно средств' };
+  // the bought plate lands in the buyer's inventory
+  if (!hasFreePlace(user.id)) return { ok: false, error: NO_SPACE_ERROR };
 
   const payout = marketPayout(listing.price);
   const tx = db.transaction((): { ok: true } | { ok: false; error: string } => {
@@ -135,6 +146,7 @@ export function buyListing(
       .prepare("SELECT 1 FROM market_listings WHERE id = ? AND status = 'active'")
       .get(listing.id);
     if (!stillActive) return { ok: false, error: 'Лот недоступен — его уже купили или сняли' };
+    if (!hasFreePlace(user.id)) return { ok: false, error: NO_SPACE_ERROR };
     db.prepare('UPDATE users SET balance = balance - ? WHERE id = ?').run(listing.price, user.id);
     db.prepare('UPDATE users SET balance = balance + ?, total_sold = total_sold + ? WHERE id = ?').run(
       payout,

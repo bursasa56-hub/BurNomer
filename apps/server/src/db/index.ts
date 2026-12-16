@@ -226,9 +226,28 @@ CREATE TABLE IF NOT EXISTS season_flags (
   created_at INTEGER NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS task_rewards (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  task_id TEXT NOT NULL,
+  completed_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, task_id)
+);
+
+CREATE TABLE IF NOT EXISTS support_messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  sender TEXT NOT NULL,
+  text TEXT,
+  photo BLOB,
+  created_at INTEGER NOT NULL,
+  read_by_admin INTEGER NOT NULL DEFAULT 0,
+  read_by_player INTEGER NOT NULL DEFAULT 0
+);
+
 CREATE INDEX IF NOT EXISTS idx_season_plates_user ON season_plates(season_id, user_id);
 CREATE INDEX IF NOT EXISTS idx_season_spins_user ON season_spins(season_id, user_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_season_gifts_status ON season_gifts(status);
+CREATE INDEX IF NOT EXISTS idx_support_user ON support_messages(user_id, id);
 
 CREATE INDEX IF NOT EXISTS idx_plates_user ON plates(user_id);
 CREATE INDEX IF NOT EXISTS idx_spins_user ON spins(user_id);
@@ -255,6 +274,8 @@ addColumnIfMissing('users', 'photo_url TEXT');
 addColumnIfMissing('users', 'tutorial_done INTEGER NOT NULL DEFAULT 0');
 /** Onboarding progress: 0 = not started, 1..6 = current step, 7 = finished */
 addColumnIfMissing('users', 'tutorial_step INTEGER NOT NULL DEFAULT 0');
+/** The one-time «what is the raffle» intro was already shown to this player */
+addColumnIfMissing('users', 'season_intro_seen INTEGER NOT NULL DEFAULT 0');
 /** When the plate was put into a slot — income accrues only from that moment */
 addColumnIfMissing('plates', 'equipped_at INTEGER');
 /** When the buff was activated — money ×2 applies only to income accrued after it */
@@ -292,6 +313,7 @@ export interface UserRow {
   photo_url: string | null;
   tutorial_done: number;
   tutorial_step: number;
+  season_intro_seen: number;
 }
 
 export interface PlateRow {

@@ -16,6 +16,7 @@ import {
   SHOP_ITEMS,
   canActivate,
   effectiveStats,
+  inventoryFree,
   moneyMultiplier,
   activeBuffs,
   generateGuaranteedPlate,
@@ -284,6 +285,22 @@ export function claimDaily(
   return { ok: true, reward, day, balance: user.balance };
 }
 
+/** WHERE suffix selecting the plates lying free in the inventory: unequipped,
+ *  and (main mode) not listed on the market — a listed plate takes no place */
+function inventoryFilter(store: GameStore): string {
+  return ` AND equipped = 0${
+    store.market ? " AND id NOT IN (SELECT plate_id FROM market_listings WHERE status = 'active')" : ''
+  }`;
+}
+
+/** Plates lying free in the inventory — what the capacity cap applies to */
+export function countInventory(userId: number, store: GameStore = MAIN_STORE): number {
+  const row = db
+    .prepare(`SELECT COUNT(*) AS c FROM ${store.t.plate} WHERE user_id = ?${store.scope}${inventoryFilter(store)}`)
+    .get(userId, ...store.scopeParams) as { c: number };
+  return row.c;
+}
+
 /** Shared level across both modes: base — main-mode spins, plus the active
  *  rozgrysh spins via opts.levelSpins */
 export function getState(
@@ -294,13 +311,8 @@ export function getState(
   const purchased = getUpgrades(user.id, store);
   const buffs = getActiveBuffs(user.id, store);
   const stats = effectiveStats(computeStats(purchased), buffs, Date.now());
-  const marketExclude = store.market
-    ? `AND id NOT IN (SELECT plate_id FROM market_listings WHERE status = 'active')`
-    : '';
   const inventory = db
-    .prepare(
-      `SELECT * FROM ${store.t.plate} WHERE user_id = ?${store.scope} AND equipped = 0 ${marketExclude} ORDER BY created_at DESC`,
-    )
+    .prepare(`SELECT * FROM ${store.t.plate} WHERE user_id = ?${store.scope}${inventoryFilter(store)} ORDER BY created_at DESC`)
     .all(user.id, ...store.scopeParams) as PlateRow[];
   const equipped = db
     .prepare(`SELECT * FROM ${store.t.plate} WHERE user_id = ?${store.scope} AND equipped = 1 ORDER BY created_at DESC`)
@@ -321,6 +333,7 @@ export function getState(
     lastFreeSpinAt: user.last_free_spin_at,
     tutorialDone: user.tutorial_done === 1,
     tutorialStep: user.tutorial_step,
+    seasonIntroSeen: user.season_intro_seen === 1,
   };
   return {
     user: publicUser,
@@ -351,6 +364,17 @@ export function spin(
   const stats = effectiveStats(computeStats(purchased), buffs, now);
   if (count < 1 || count > stats.maxSpins) {
     return { ok: false, error: `Можно крутить от 1 до ${stats.maxSpins} за раз` };
+  }
+  // Every new plate needs a free place in the inventory
+  const freePlaces = inventoryFree(stats, countInventory(user.id, store));
+  if (freePlaces < count) {
+    return {
+      ok: false,
+      error:
+        freePlaces === 0
+          ? 'Инвентарь переполнен — продайте номера или прокачайте вместимость'
+          : `В инвентаре мало места (свободно ${freePlaces}, нужно ${count}) — продайте номера или прокачайте вместимость`,
+    };
   }
   const guarantee = activeBuffs(buffs, now).find((b) => b.category === 'guarantee');
   if (guarantee && count !== 1) {
@@ -414,7 +438,8 @@ export function spin(
       // announce only after the player's reel animation is over, not instantly
       const plateInfo = plate;
       const modeLabel = store.market ? 'обычный' : 'розыгрыш';
-      setTimeout(() => broadcastRarePlate(user.username, user.tg_id, plateInfo, modeLabel), stats.cooldownMs);
+      const announce = setTimeout(() => broadcastRarePlate(user.username, user.tg_id, plateInfo, modeLabel), stats.cooldownMs);
+      announce.unref?.();
     }
     store.updateUser(user.id, { balance, lastSpinAt: now, lastFreeSpinAt: free ? now : user.last_free_spin_at });
   });
@@ -502,6 +527,8 @@ export function setEquip(
   if (!plate) return { ok: false, error: 'Номер не найден' };
   if (store.market && isListed(plate.id)) return { ok: false, error: 'Номер выставлен на рынок — сначала снимите лот' };
   const stats = computeStats(getUpgrades(user.id, store));
+  // Unequipping into a full inventory is allowed: it creates no new plate,
+  // the player just has to make room before the next spin
   if (equip) {
     const equippedCount = db
       .prepare(`SELECT COUNT(*) AS c FROM ${store.t.plate} WHERE user_id = ?${store.scope} AND equipped = 1`)

@@ -12,10 +12,10 @@ import {
 } from '@burnomer/shared';
 import { api } from '../api';
 import { useStore } from '../state';
-import { playSound, preloadReelSound, playReelSound, stopReelSound } from '../sounds';
+import { isSoundEnabled, playSound, preloadReelSound, playReelSound, stopReelSound, toggleSound } from '../sounds';
 import { PlateCard } from '../components/PlateCard';
 import { Confetti, Flash } from '../components/Confetti';
-import { IconSlot, IconLock, IconGift, IconArrowRight } from '../components/Icons';
+import { IconSlot, IconLock, IconGift, IconArrowRight, IconSoundOn, IconSoundOff } from '../components/Icons';
 import { haptic } from '../telegram';
 import { BuffChip } from './ShopScreen';
 
@@ -26,7 +26,13 @@ interface ResultCard {
   sold: boolean;
 }
 
-export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
+export function GeneratorScreen({
+  onOpenRewards,
+  onOpenInventory,
+}: {
+  onOpenRewards(): void;
+  onOpenInventory(): void;
+}) {
   const { state, stateAt, clockOffset, setError, refresh, soldPlateIds, markPlatesSold, addPendingPlates, clearPendingPlates, mode } = useStore();
   const [results, setResults] = useState<ResultCard[]>([]);
   const [spinning, setSpinning] = useState(false);
@@ -37,6 +43,7 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
   const [burst, setBurst] = useState(0);
   const [flash, setFlash] = useState<{ n: number; kind: 'epic' | 'mythic' | 'legendary' | 'secret' } | null>(null);
   const [localCooldownEnd, setLocalCooldownEnd] = useState<number | null>(null);
+  const [soundOn, setSoundOn] = useState(isSoundEnabled);
   /** Reel duration frozen at spin start — a buff expiring mid-spin must not
    *  restart / shorten the running reel animation */
   const [spinReelMs, setSpinReelMs] = useState<number | null>(null);
@@ -66,6 +73,18 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
     if (guarantee && multi !== 1) setMulti(1);
   }, [guarantee, multi]);
 
+  // Inventory capacity: every new plate needs a free place (state.inventory
+  // already excludes equipped and market-listed plates — same rule as the server)
+  const inventoryCount = state?.inventory.length ?? 0;
+  const inventoryCap = stats?.inventoryCap ?? 0;
+  const freePlaces = inventoryCap - inventoryCount;
+  const inventoryFull = freePlaces <= 0;
+
+  // Not enough place for the chosen multi → step down
+  useEffect(() => {
+    if (freePlaces >= 1 && multi > freePlaces) setMulti(freePlaces);
+  }, [freePlaces, multi]);
+
   // Cooldown ticker
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 100);
@@ -89,6 +108,7 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
     !!stats &&
     !spinning &&
     cooldownRemaining === 0 &&
+    !inventoryFull &&
     (!guarantee || multi === 1) &&
     (freeSpin || brokeFree || (user?.balance ?? 0) >= SPIN_COST * multi);
 
@@ -284,6 +304,19 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
       <div className="generator-stage">
         <div className="stage-head">
           <span className="stage-title">ГЕНЕРАТОР НОМЕРОВ</span>
+          <button
+            className={`sound-toggle ${soundOn ? '' : 'off'}`}
+            title={soundOn ? 'Выключить звук' : 'Включить звук'}
+            aria-label={soundOn ? 'Выключить звук' : 'Включить звук'}
+            onClick={() => {
+              const enabled = toggleSound();
+              setSoundOn(enabled);
+              haptic('light');
+              if (enabled) playSound('click', 0.6);
+            }}
+          >
+            {soundOn ? <IconSoundOn size={18} /> : <IconSoundOff size={18} />}
+          </button>
         </div>
 
         {results.length > 0 ? (
@@ -325,7 +358,8 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
               key={n}
               className={`multi-btn ${multi === n ? 'active' : ''}`}
               onClick={() => setMulti(n)}
-              disabled={spinning || (!!guarantee && n !== 1)}
+              disabled={spinning || (!!guarantee && n !== 1) || freePlaces < n}
+              title={freePlaces < n ? 'В инвентаре мало места' : undefined}
             >
               <span>×{n}</span>
               <small>{guarantee && n !== 1 ? 'гарант' : formatMoney(SPIN_COST * n)}</small>
@@ -348,15 +382,27 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
               ? 'КРУТИМ…'
               : cooldownRemaining > 0
                 ? `ОЖИДАНИЕ ${(cooldownRemaining / 1000).toFixed(1)} С`
-                : freeSpin
-                  ? `КРУТИТЬ · БЕСПЛАТНО · ${guaranteeRarityOf(guarantee!.itemId) === 'epic' ? 'ЭПИК' : 'МИФИК'}`
-                  : broke && brokeWaitMs > 0
-                    ? `БЕСПЛАТНАЯ КРУТКА ЧЕРЕЗ ${Math.floor(brokeWaitMs / 60_000)}:${String(Math.floor((brokeWaitMs % 60_000) / 1000)).padStart(2, '0')}`
-                    : brokeFree
-                      ? 'БЕСПЛАТНАЯ КРУТКА'
-                      : `КРУТИТЬ${multi > 1 ? ` ×${multi}` : ''} · ${formatMoney(SPIN_COST * multi)}`}
+                : inventoryFull
+                  ? 'ИНВЕНТАРЬ ПОЛОН'
+                  : freeSpin
+                    ? `КРУТИТЬ · БЕСПЛАТНО · ${guaranteeRarityOf(guarantee!.itemId) === 'epic' ? 'ЭПИК' : 'МИФИК'}`
+                    : broke && brokeWaitMs > 0
+                      ? `БЕСПЛАТНАЯ КРУТКА ЧЕРЕЗ ${Math.floor(brokeWaitMs / 60_000)}:${String(Math.floor((brokeWaitMs % 60_000) / 1000)).padStart(2, '0')}`
+                      : brokeFree
+                        ? 'БЕСПЛАТНАЯ КРУТКА'
+                        : `КРУТИТЬ${multi > 1 ? ` ×${multi}` : ''} · ${formatMoney(SPIN_COST * multi)}`}
           </button>
         </div>
+        {inventoryFull && (
+          <div className="capacity-warning">
+            <span>
+              📦 Инвентарь заполнен ({inventoryCount}/{inventoryCap}) — продайте номера или прокачайте вместимость
+            </span>
+            <button className="btn btn-keep btn-mini" onClick={onOpenInventory}>
+              К ИНВЕНТАРЮ
+            </button>
+          </div>
+        )}
         {results.length > 1 && !spinning && sellableIds.length > 0 && (
           <button
             className={`btn btn-keep btn-sell-all ${sellingAll ? 'is-loading' : ''}`}
@@ -375,6 +421,7 @@ export function GeneratorScreen({ onOpenRewards }: { onOpenRewards(): void }) {
         <span className="generator-tips-item">Удача — выше качество и цена выбитых номеров</span>
         <span className="generator-tips-item">Мультипрокрутка — до 4 номеров за одну крутку</span>
         <span className="generator-tips-item">Слоты — больше номеров приносят пассивный доход</span>
+        <span className="generator-tips-item">Инвентарь — больше места для номеров (с 5 до 100)</span>
       </div>
     </div>
   );

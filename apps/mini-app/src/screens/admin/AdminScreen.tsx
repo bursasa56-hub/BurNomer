@@ -1,9 +1,10 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   IconAlert,
   IconArrowRight,
   IconBox,
   IconChart,
+  IconChat,
   IconClock,
   IconLock,
   IconMegaphone,
@@ -11,12 +12,14 @@ import {
   IconTag,
   IconTrophy,
 } from '../../components/Icons';
+import { api } from '../../api';
 import { useStore } from '../../state';
 import { haptic } from '../../telegram';
 import { AdminBroadcastSection } from './AdminBroadcastSection';
 import { AdminPromosSection } from './AdminPromosSection';
 import { AdminResetSection } from './AdminResetSection';
 import { AdminStatsSection } from './AdminStatsSection';
+import { AdminSupportScreen } from './AdminSupportScreen';
 import { SeasonCreateSection } from './SeasonCreateSection';
 import { SeasonCurrentSection } from './SeasonCurrentSection';
 import { SeasonHistorySection } from './SeasonHistorySection';
@@ -31,6 +34,7 @@ export type AdminSection =
   | 'promos'
   | 'broadcast'
   | 'reset'
+  | 'support'
   | 'season-current'
   | 'season-create'
   | 'season-warehouse'
@@ -50,6 +54,7 @@ const MAIN_SECTIONS: SectionDef[] = [
   { id: 'stats', title: 'Статистика', sub: 'Игроки, крутки, номера, рынок', icon: (s) => <IconChart size={s} />, color: 'blue' },
   { id: 'promos', title: 'Промокоды', sub: 'Создать код и посмотреть активации', icon: (s) => <IconTag size={s} />, color: 'green' },
   { id: 'broadcast', title: 'Рассылка', sub: 'Сообщения всем игрокам и шаблоны', icon: (s) => <IconMegaphone size={s} />, color: 'gold' },
+  { id: 'support', title: 'Поддержка', sub: 'Обращения игроков и ответы на них', icon: (s) => <IconChat size={s} />, color: 'green' },
   { id: 'reset', title: 'Сброс аккаунта', sub: 'Обнулить прогресс игрока в обычном режиме', icon: (s) => <IconLock size={s} />, color: 'blue' },
 ];
 
@@ -73,6 +78,25 @@ interface AdminScreenProps {
 export function AdminScreen({ section, setSection }: AdminScreenProps) {
   const { seasonActive } = useStore();
   const [tab, setTab] = useState<AdminTab>('main');
+  /** Unread player tickets for the «Поддержка» badge */
+  const [supportUnread, setSupportUnread] = useState(0);
+
+  useEffect(() => {
+    let alive = true;
+    const load = () =>
+      api
+        .adminSupportUnread()
+        .then((r) => {
+          if (alive) setSupportUnread(r.unread);
+        })
+        .catch(() => {});
+    void load();
+    const t = setInterval(load, 30_000);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, []);
 
   if (section) {
     switch (section) {
@@ -84,6 +108,8 @@ export function AdminScreen({ section, setSection }: AdminScreenProps) {
         return <AdminBroadcastSection />;
       case 'reset':
         return <AdminResetSection />;
+      case 'support':
+        return <AdminSupportScreen />;
       case 'season-current':
         return <SeasonCurrentSection setSection={setSection} />;
       case 'season-create':
@@ -127,6 +153,7 @@ export function AdminScreen({ section, setSection }: AdminScreenProps) {
               <span className="menu-sub">{s.sub}</span>
             </span>
             {s.id === 'season-current' && seasonActive && <span className="menu-badge">ИДЁТ</span>}
+            {s.id === 'support' && supportUnread > 0 && <span className="menu-badge">{supportUnread}</span>}
             <IconArrowRight size={16} className="menu-arrow" />
           </button>
         ))}

@@ -94,6 +94,10 @@ export function UpgradesScreen() {
           <span className="stat-label">За раз</span>
           <span className="stat-value">×{state.user.stats.maxSpins}</span>
         </div>
+        <div>
+          <span className="stat-label">Инвентарь</span>
+          <span className="stat-value">{state.user.stats.inventoryCap}</span>
+        </div>
       </div>
     </div>
   );
