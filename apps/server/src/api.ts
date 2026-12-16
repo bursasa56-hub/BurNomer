@@ -69,7 +69,7 @@ import {
 } from './season.js';
 import { checkSpinPattern } from './seasonAnticheat.js';
 import { buyListing, cancelListing, getPlayerProfile, getMarket, listPlate } from './market.js';
-import { getBot, broadcastText } from './notify.js';
+import { getBot, broadcastMedia, broadcastText } from './notify.js';
 import { adminStats, createPromo, createTemplate, deletePromo, deleteTemplate, listPromos, listTemplates, redeemPromo } from './promo.js';
 import { getSchedule, setSchedule } from './scheduler.js';
 import { checkSocialTask, getTaskStates } from './tasks.js';
@@ -83,6 +83,14 @@ import {
   replySupport,
   sendSupportMessage,
 } from './support.js';
+import {
+  decodeBroadcastMedia,
+  deleteBroadcastMedia,
+  getBroadcastMedia,
+  getBroadcastMediaRef,
+  listBroadcastMedia,
+  saveBroadcastMedia,
+} from './broadcast.js';
 import { config } from './config.js';
 import type { AdminPromoCreateInput } from '@burnomer/shared';
 
@@ -665,16 +673,59 @@ export function registerApi(app: FastifyInstance): void {
   });
 
   app.post('/api/admin/broadcast', async (request, reply) => {
-    const body = request.body as { text?: string; attachButton?: boolean } | null;
+    const body = request.body as { text?: string; attachButton?: boolean; mediaId?: number } | null;
     const text = (body?.text ?? '').trim();
-    if (text.length < 1 || text.length > 3500) {
+    const mediaId = Number(body?.mediaId);
+    const hasMedia = Number.isInteger(mediaId) && mediaId > 0;
+    // with media the text becomes the caption — Telegram caps it at 1024
+    if (hasMedia && text.length > 1024) {
+      return reply.code(400).send({ error: 'С фото/видео текст — подпись до 1024 символов' });
+    }
+    if (!hasMedia && (text.length < 1 || text.length > 3500)) {
       return reply.code(400).send({ error: 'Текст рассылки: от 1 до 3500 символов' });
     }
     try {
+      if (hasMedia) {
+        const media = getBroadcastMediaRef(mediaId);
+        if (!media) return reply.code(400).send({ error: 'Медиа не найдено — прикрепи заново' });
+        return await broadcastMedia(media.kind, media.fileId, text, body?.attachButton === true);
+      }
       return await broadcastText(text, body?.attachButton === true);
     } catch (e) {
       return reply.code(503).send({ error: e instanceof Error ? e.message : 'Рассылка недоступна' });
     }
+  });
+
+  // ---------- Broadcast media library ----------
+
+  app.get('/api/admin/broadcast/media', async () => ({ media: listBroadcastMedia() }));
+
+  // uploads carry base64 (photo ≤ 3 MB / video ≤ 16 MB raw): the raised body
+  // limit is scoped to this route only
+  app.post('/api/admin/broadcast/media', { bodyLimit: 32 * 1024 * 1024 }, async (request, reply) => {
+    const body = request.body as { kind?: string; data?: string } | null;
+    const decoded = decodeBroadcastMedia(body?.kind, body?.data);
+    if (!decoded.ok) return reply.code(400).send({ error: decoded.error });
+    const result = await saveBroadcastMedia(decoded.kind, decoded.data);
+    if (!result.ok) return reply.code(503).send({ error: result.error });
+    return result.media;
+  });
+
+  app.delete('/api/admin/broadcast/media/:id', async (request, reply) => {
+    const id = Number((request.params as { id: string }).id);
+    const result = Number.isInteger(id) ? deleteBroadcastMedia(id) : { ok: false as const, error: 'Медиа не найдено' };
+    if (!result.ok) return reply.code(400).send({ error: result.error });
+    return result;
+  });
+
+  app.get('/api/admin/broadcast/media/:id/thumb', async (request, reply) => {
+    const id = Number((request.params as { id: string }).id);
+    const media = Number.isInteger(id) ? getBroadcastMedia(id) : null;
+    if (!media || !media.thumb) return reply.code(404).send({ error: 'Нет превью' });
+    return reply
+      .header('Content-Type', 'image/jpeg')
+      .header('Cache-Control', 'private, max-age=604800')
+      .send(media.thumb);
   });
 
   app.get('/api/admin/templates', async () => {

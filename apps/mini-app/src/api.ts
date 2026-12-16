@@ -6,6 +6,8 @@ import type {
   AdminPromoCreateInput,
   AdminResetResult,
   AdminStats,
+  BroadcastMediaInfo,
+  BroadcastMediaKind,
   BroadcastScheduleInfo,
   BroadcastTemplateInfo,
   GameState,
@@ -155,8 +157,17 @@ export const api = {
     request<AdminPlayerPreview>(`/api/admin/find-user?username=${encodeURIComponent(username)}`),
   adminResetAccount: (username: string) =>
     request<AdminResetResult>('/api/admin/reset-account', 'POST', { username }),
-  adminBroadcast: (text: string, attachButton: boolean) =>
-    request<AdminBroadcastResult>('/api/admin/broadcast', 'POST', { text, attachButton }),
+  adminBroadcast: (text: string, attachButton: boolean, mediaId?: number) =>
+    request<AdminBroadcastResult>('/api/admin/broadcast', 'POST', {
+      text,
+      attachButton,
+      ...(mediaId ? { mediaId } : {}),
+    }),
+  adminBroadcastMediaList: () => request<{ media: BroadcastMediaInfo[] }>('/api/admin/broadcast/media'),
+  adminBroadcastMediaUpload: (kind: BroadcastMediaKind, data: string) =>
+    request<BroadcastMediaInfo>('/api/admin/broadcast/media', 'POST', { kind, data }),
+  adminBroadcastMediaDelete: (id: number) => request<{ ok: boolean }>(`/api/admin/broadcast/media/${id}`, 'DELETE'),
+  adminBroadcastMediaThumb: (id: number) => requestObjectUrl(`/api/admin/broadcast/media/${id}/thumb`),
   adminTemplates: () => request<{ templates: BroadcastTemplateInfo[] }>('/api/admin/templates'),
   adminCreateTemplate: (text: string, attachButton: boolean) =>
     request<BroadcastTemplateInfo>('/api/admin/templates', 'POST', { text, attachButton }),

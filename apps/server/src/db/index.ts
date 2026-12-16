@@ -244,6 +244,14 @@ CREATE TABLE IF NOT EXISTS support_messages (
   read_by_player INTEGER NOT NULL DEFAULT 0
 );
 
+CREATE TABLE IF NOT EXISTS broadcast_media (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind TEXT NOT NULL,
+  file_id TEXT NOT NULL,
+  thumb BLOB,
+  created_at INTEGER NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_season_plates_user ON season_plates(season_id, user_id);
 CREATE INDEX IF NOT EXISTS idx_season_spins_user ON season_spins(season_id, user_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_season_gifts_status ON season_gifts(status);

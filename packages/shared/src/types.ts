@@ -180,6 +180,17 @@ export interface BroadcastScheduleInfo {
   enabled: boolean;
 }
 
+// ---------- Broadcast media ----------
+
+export type BroadcastMediaKind = 'photo' | 'video';
+
+/** Saved broadcast media (photo / video the owner attached once) */
+export interface BroadcastMediaInfo {
+  id: number;
+  kind: BroadcastMediaKind;
+  createdAt: number;
+}
+
 // ---------- Season mode ----------
 
 export type SeasonTier = 1 | 2 | 3;

@@ -1,6 +1,6 @@
 import type { Bot } from 'grammy';
 import { InlineKeyboard } from 'grammy';
-import { RARITIES, toCyrillic, type Rarity } from '@burnomer/shared';
+import { RARITIES, toCyrillic, type BroadcastMediaKind, type Rarity } from '@burnomer/shared';
 import { db } from './db/index.js';
 import { config } from './config.js';
 
@@ -116,6 +116,39 @@ export async function broadcastText(text: string, attachButton = false, parseHtm
   for (const chatId of chatIds) {
     try {
       await bot.api.sendMessage(chatId, text, { ...(parseHtml ? { parse_mode: 'HTML' } : {}), ...keyboard });
+      sent++;
+    } catch {
+      // chat not found / blocked bot — skip
+    }
+    // stay far below Telegram's ~30 msg/sec broadcast limit
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  return { sent, total: chatIds.length };
+}
+
+/** Broadcast a saved media (by Telegram file_id) with a caption to every known
+ *  player. No re-uploads: Telegram accepts the stored file_id directly */
+export async function broadcastMedia(
+  kind: BroadcastMediaKind,
+  fileId: string,
+  caption: string,
+  attachButton = false,
+): Promise<{ sent: number; total: number }> {
+  if (!bot) throw new Error('Бот недоступен');
+  const keyboard =
+    attachButton && config.webappUrl.startsWith('https://')
+      ? {
+          reply_markup: {
+            inline_keyboard: [[{ text: '🎰 Открыть BurNomer', web_app: { url: config.webappUrl } }]],
+          },
+        }
+      : undefined;
+  const chatIds = (db.prepare('SELECT tg_id FROM users').all() as Array<{ tg_id: number }>).map((r) => r.tg_id);
+  let sent = 0;
+  for (const chatId of chatIds) {
+    try {
+      if (kind === 'photo') await bot.api.sendPhoto(chatId, fileId, { caption, ...keyboard });
+      else await bot.api.sendVideo(chatId, fileId, { caption, ...keyboard });
       sent++;
     } catch {
       // chat not found / blocked bot — skip
