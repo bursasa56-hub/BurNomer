@@ -7,8 +7,15 @@ import type { UserRow } from './db/index.js';
 process.env.DB_PATH = ':memory:';
 
 const { db } = await import('./db/index.js');
-const { SEASON_START_BALANCE, adminSeasonState, clearSeasonHistory, deleteSeasonHistory, getSeasonState, seasonHistory } =
-  await import('./season.js');
+const {
+  SEASON_START_BALANCE,
+  adminSeasonState,
+  clearSeasonHistory,
+  deleteSeasonHistory,
+  getSeasonState,
+  nftAnchor,
+  seasonHistory,
+} = await import('./season.js');
 
 const now = Date.now();
 const DAY = 86_400_000;
@@ -166,8 +173,17 @@ test('clearSeasonHistory removes every finished season and keeps the active one'
   assert.deepEqual(clearSeasonHistory(), { ok: true, removed: 0 });
 });
 
-test('adminSeasonState: without an active raffle the prizes are the next-raffle reservations', async () => {
-  // the last raffle ends and its top prize was handed out
+test('nftAnchor builds the t.me/nft link and escapes the name', () => {
+  const a = nftAnchor('PlushPepe-123');
+  assert.match(a, /href="https:\/\/t\.me\/nft\/PlushPepe-123"/);
+  assert.match(a, /NFT «PlushPepe-123»<\/a>/);
+  // a hostile name can not inject HTML into the announcement
+  const evil = nftAnchor('<b>X</b>');
+  assert.ok(!evil.includes('<b>'), 'the name must be escaped');
+  assert.match(evil, /href="https:\/\/t\.me\/nft\/%3Cb%3EX%3C%2Fb%3E"/);
+});
+
+test('adminSeasonState: without an active raffle the prizes are the next-raffle reservations', async () => {  // the last raffle ends and its top prize was handed out
   db.prepare("UPDATE seasons SET status = 'finished', finished_at = ? WHERE id = ?").run(now, active);
   db.prepare(
     `INSERT INTO season_gifts (gift_id, name, status, tier, season_id, sent_to_user_id, sent_at, created_at)

@@ -488,7 +488,8 @@ export function registerApi(app: FastifyInstance): void {
   app.post('/api/tasks/:id/check', async (request, reply) => {
     const user = (request as unknown as { user: UserRow }).user;
     const id = (request.params as { id: string }).id;
-    const result = await checkSocialTask(user, id);
+    const body = request.body as { manual?: boolean } | null;
+    const result = await checkSocialTask(user, id, body?.manual === true);
     if ('ok' in result && !result.ok) return reply.code(400).send({ error: result.error });
     return result;
   });

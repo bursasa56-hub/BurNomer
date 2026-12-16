@@ -665,6 +665,8 @@ export function resetPlayerProgress(rawUsername: string): { ok: true; result: Ad
     db.prepare('DELETE FROM items WHERE user_id = ?').run(user.id);
     db.prepare('DELETE FROM buffs WHERE user_id = ?').run(user.id);
     db.prepare('DELETE FROM upgrades WHERE user_id = ?').run(user.id);
+    // subscription tasks become claimable again — but only via the manual press
+    db.prepare('DELETE FROM task_rewards WHERE user_id = ?').run(user.id);
     db.prepare(
       `UPDATE users SET balance = ?, total_sold = 0, last_collect_at = ?, last_spin_at = NULL,
        daily_streak = 0, daily_last_claim = NULL, tutorial_done = 0, tutorial_step = 0 WHERE id = ?`,

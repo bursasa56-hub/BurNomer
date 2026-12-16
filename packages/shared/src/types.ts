@@ -359,6 +359,9 @@ export interface SupportThreadInfo {
 /** Result of a subscription-task check */
 export interface SocialTaskCheckResult {
   completed: boolean;
+  /** The player is in the chat but the reward is not claimed yet (auto-checks
+   *  never pay — the money waits for the manual «Проверить» press) */
+  subscribed?: boolean;
   /** Reward credited by THIS check (null when it was already claimed) */
   reward: number | null;
   balance: number;

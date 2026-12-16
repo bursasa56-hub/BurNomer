@@ -46,10 +46,12 @@ export function completeTask(
   return { ok: true, ...res, balance };
 }
 
-/** Ask Telegram whether the player is in the task chat; credit the reward when yes */
+/** Ask Telegram whether the player is in the task chat. Auto-checks verify
+ *  only — the reward is claimed exclusively by the manual «Проверить» press */
 export async function checkSocialTask(
   user: UserRow,
   rawTaskId: string,
+  manual = true,
 ): Promise<SocialTaskCheckResult | { ok: false; error: string }> {
   const task = SOCIAL_TASKS.find((t) => t.id === rawTaskId);
   if (!task) return { ok: false, error: 'Задание не найдено' };
@@ -59,11 +61,13 @@ export async function checkSocialTask(
   }
 
   const now = Date.now();
-  const throttleKey = `${user.id}:${task.id}`;
-  if (now - (lastCheckAt.get(throttleKey) ?? 0) < CHECK_THROTTLE_MS) {
-    return { ok: false, error: 'Подождите пару секунд и проверьте ещё раз' };
+  if (manual) {
+    const throttleKey = `${user.id}:${task.id}`;
+    if (now - (lastCheckAt.get(throttleKey) ?? 0) < CHECK_THROTTLE_MS) {
+      return { ok: false, error: 'Подождите пару секунд и проверьте ещё раз' };
+    }
+    lastCheckAt.set(throttleKey, now);
   }
-  lastCheckAt.set(throttleKey, now);
 
   const bot = getBot();
   if (!bot) return { ok: false, error: 'Проверка подписки сейчас недоступна' };
@@ -74,7 +78,9 @@ export async function checkSocialTask(
   } catch {
     return { ok: false, error: 'Не удалось проверить подписку — попробуйте позже' };
   }
-  if (!isSubscriber(member)) return { completed: false, reward: null, balance: user.balance };
+  if (!isSubscriber(member)) return { completed: false, subscribed: false, reward: null, balance: user.balance };
+  // subscribed + auto → verify only, no payout
+  if (!manual) return { completed: false, subscribed: true, reward: null, balance: user.balance };
 
   const res = completeTask(user.id, task.id);
   if (!res.ok) return { ok: false, error: res.error };

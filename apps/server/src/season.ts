@@ -241,10 +241,15 @@ function esc(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+/** Telegram HTML link to the NFT gift page (t.me/nft/<name>) */
+export function nftAnchor(name: string): string {
+  return `<a href="https://t.me/nft/${encodeURIComponent(name)}">NFT «${esc(name)}»</a>`;
+}
+
 function formatPrizes(info: SeasonInfo): string {
   const medals = ['🥇', '🥈', '🥉'] as const;
   return info.prizes
-    .map((p, i) => `${medals[i]} ${p.giftName ? `NFT «${esc(p.giftName)}»` : 'приз не предусмотрен'}`)
+    .map((p, i) => `${medals[i]} ${p.giftName ? nftAnchor(p.giftName) : 'приз не предусмотрен'}`)
     .join('\n');
 }
 
@@ -396,21 +401,22 @@ export async function finishSeason(seasonId: number): Promise<{ ok: true } | { o
     const gift = db
       .prepare(`SELECT * FROM season_gifts WHERE season_id = ? AND tier = ? AND status = 'assigned'`)
       .get(seasonId, place) as SeasonGiftRow | undefined;
-    if (!gift) { results.push(`${medals[place - 1]} ${name} — ${formatMoney(winner.balance)}`); continue; }
+    if (!gift) { results.push(`${medals[place - 1]} ${name} — заработал ${formatMoney(winner.balance)} · приз не предусмотрен`); continue; }
     const sent = await transferSeasonGift(gift, winner.tg_id, winner.userId);
     if (sent.ok) {
       db.prepare(`UPDATE season_gifts SET status = 'sent', sent_to_user_id = ?, sent_at = ? WHERE id = ?`).run(winner.userId, Date.now(), gift.id);
       db.prepare(`UPDATE season_winners SET gift_id = ?, gift_sent_at = ? WHERE season_id = ? AND place = ?`).run(gift.gift_id, Date.now(), seasonId, place);
-      results.push(`${medals[place - 1]} ${name} — ${formatMoney(winner.balance)} · NFT «${esc(gift.name)}» ✅`);
+      results.push(`${medals[place - 1]} ${name} — заработал ${formatMoney(winner.balance)} · приз ${nftAnchor(gift.name)} ✅`);
       await dmUser(winner.tg_id, [
         `🏆 Поздравляем — ты забрал ${place}-е место в «${esc(season.name)}»!`,
-        `Твой приз NFT «${esc(gift.name)}» уже у тебя 🎁`,
+        `Заработано: ${formatMoney(winner.balance)}`,
+        `Твой приз ${nftAnchor(gift.name)} уже у тебя 🎁`,
         '',
         CLICKER_WARNING,
       ].join('\n'));
     } else {
       db.prepare(`UPDATE season_gifts SET status = 'failed', fail_reason = ? WHERE id = ?`).run(sent.reason, gift.id);
-      results.push(`${medals[place - 1]} ${name} — ${formatMoney(winner.balance)} · приз не передан ⚠️`);
+      results.push(`${medals[place - 1]} ${name} — заработал ${formatMoney(winner.balance)} · приз ${nftAnchor(gift.name)} не передан ⚠️`);
       void notifyOwner(`⚠️ Не удалось передать подарок «${gift.name}» (${name}): ${sent.reason}. Открой админку розыгрыша → склад → «Повторить».`);
     }
   }

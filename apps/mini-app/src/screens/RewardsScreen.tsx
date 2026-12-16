@@ -33,6 +33,8 @@ export function RewardsScreen() {
   const [taskStates, setTaskStates] = useState<SocialTaskState[] | null>(null);
   const [tasksFailed, setTasksFailed] = useState(false);
   const [busyTasks, setBusyTasks] = useState(false);
+  /** Tasks the auto-check found subscribed but unclaimed — the money waits for the manual press */
+  const [readyIds, setReadyIds] = useState<SocialTaskId[]>([]);
 
   const loadTasks = useCallback(async () => {
     try {
@@ -49,7 +51,7 @@ export function RewardsScreen() {
   }, [loadTasks]);
 
   /** Ask the server about the uncompleted tasks (one, or all of them when
-   *  manualId is null); toasts only what the player tapped for */
+   *  manualId is null). Auto-checks verify only; ONLY the manual press pays */
   const checkTasks = useCallback(
     async (manualId: SocialTaskId | null) => {
       const pending = SOCIAL_TASKS.filter(
@@ -63,12 +65,17 @@ export function RewardsScreen() {
       for (const task of pending) {
         const manual = task.id === manualId;
         try {
-          const res = await api.checkTask(task.id);
+          const res = await api.checkTask(task.id, manual);
           if (res.reward) {
             changed = true;
+            setReadyIds((prev) => prev.filter((id) => id !== task.id));
             setError(`Задание выполнено: +${formatMoney(res.reward)}`);
           } else if (res.completed) {
             refreshOnly = true; // done earlier — just refresh the list
+            setReadyIds((prev) => prev.filter((id) => id !== task.id));
+          } else if (res.subscribed) {
+            // the auto-check found the subscription — no payout, a hint instead
+            setReadyIds((prev) => (prev.includes(task.id) ? prev : [...prev, task.id]));
           } else if (manual) {
             setError('Подписка не найдена — подпишись и нажми «Проверить» ещё раз');
           }
@@ -213,9 +220,13 @@ export function RewardsScreen() {
                     <span className="task-done">✅ +{formatMoney(task.reward)}</span>
                   ) : (
                     <span className="task-actions">
-                      <button className="btn btn-keep btn-mini" onClick={() => openTelegramLink(task.url)}>
-                        ПОДПИСАТЬСЯ
-                      </button>
+                  {readyIds.includes(task.id) ? (
+                    <span className="task-ready">Ты подписан — жми «Проверить»</span>
+                  ) : (
+                    <button className="btn btn-keep btn-mini" onClick={() => openTelegramLink(task.url)}>
+                      ПОДПИСАТЬСЯ
+                    </button>
+                  )}
                       <button
                         className="btn btn-primary btn-mini"
                         disabled={busyTasks || taskStates === null}

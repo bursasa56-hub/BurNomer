@@ -220,7 +220,8 @@ export const api = {
   captchaSolve: (token: string, answer: string) =>
     request<CaptchaSolveResult>('/api/captcha/solve', 'POST', { token, answer }),
   tasks: () => request<{ tasks: SocialTaskState[] }>('/api/tasks'),
-  checkTask: (id: SocialTaskId) => request<SocialTaskCheckResult>(`/api/tasks/${id}/check`, 'POST'),
+  checkTask: (id: SocialTaskId, manual: boolean) =>
+    request<SocialTaskCheckResult>(`/api/tasks/${id}/check`, 'POST', { manual }),
   supportSend: (text: string, photo: string | null) =>
     request<SupportMessageInfo>('/api/support/send', 'POST', { text, photo }),
   supportThread: () => request<{ messages: SupportMessageInfo[] }>('/api/support/thread'),
