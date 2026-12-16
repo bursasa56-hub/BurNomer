@@ -347,6 +347,15 @@ function removeFinishedSeasons(where: string, params: unknown[]): number {
       db.prepare('UPDATE season_gifts SET season_id = NULL, tier = NULL WHERE season_id = ?').run(id);
       db.prepare('DELETE FROM seasons WHERE id = ?').run(id);
     }
+    // The numbering follows the visible history: AUTOINCREMENT keeps dead ids
+    // in sqlite_sequence, so after a wipe the counter is pulled back to the
+    // highest remaining id — the next raffle becomes №1 again
+    const maxId = (db.prepare('SELECT COALESCE(MAX(id), 0) AS m FROM seasons').get() as { m: number }).m;
+    if (maxId === 0) {
+      db.prepare("DELETE FROM sqlite_sequence WHERE name = 'seasons'").run();
+    } else {
+      db.prepare("UPDATE sqlite_sequence SET seq = ? WHERE name = 'seasons'").run(maxId);
+    }
     return ids.length;
   });
   return tx();

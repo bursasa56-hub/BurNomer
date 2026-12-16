@@ -16,6 +16,7 @@ const {
   nftAnchor,
   resetSeasonUser,
   seasonHistory,
+  startSeason,
 } = await import('./season.js');
 
 const now = Date.now();
@@ -281,4 +282,23 @@ test('the season-reset DM does not reveal the raffle number', async () => {
   } finally {
     setNotifyBot(null);
   }
+});
+
+test('after clearing the history the raffle numbering restarts from 1', () => {
+  // finish the running raffle, wipe the whole history, start a new one
+  db.prepare("UPDATE seasons SET status = 'finished', finished_at = ? WHERE status = 'active'").run(now);
+  const cleared = clearSeasonHistory();
+  assert.equal(cleared.ok, true);
+  if (!cleared.ok) return;
+  assert.ok(cleared.removed >= 1);
+
+  const started = startSeason(7);
+  assert.equal(started.ok, true);
+  if (!started.ok) return;
+  assert.equal(started.season.id, 1, 'the numbering restarts after the wipe');
+  assert.equal(started.season.name, 'Розыгрыш 1');
+  assert.deepEqual(
+    seasonHistory().map((h) => [h.id, h.name]),
+    [[1, 'Розыгрыш 1']],
+  );
 });
