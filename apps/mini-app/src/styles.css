@@ -3886,6 +3886,16 @@ body.tutorial-lock .tabbar { z-index: 96 !important; }
 /* ============================================================
    Raffle intro, sound toggle, inventory capacity, buff confirmation
    ============================================================ */
+.season-intro-video {
+  width: 100%;
+  max-width: 320px;
+  aspect-ratio: 1 / 1;
+  border-radius: var(--r-lg);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
+  object-fit: cover;
+  pointer-events: none;
+}
 .season-intro-prizes { display: flex; flex-direction: column; gap: 4px; width: 100%; padding: 8px 12px; border-radius: var(--r-md); background: rgba(251,191,36,.08); border: 1px solid rgba(251,191,36,.25); font-size: 13px; font-weight: 700; text-align: center; }
 
 .stage-head { position: relative; }

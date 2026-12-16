@@ -185,7 +185,7 @@ test('adminSeasonState: without an active raffle the prizes are the next-raffle 
 });
 
 test('season state carries the account-level tutorial flags and intro mark', async () => {
-  db.prepare('UPDATE users SET tutorial_done = 1, tutorial_step = 10, season_intro_seen = 1 WHERE id = ?').run(userB);
+  db.prepare('UPDATE users SET tutorial_done = 1, tutorial_step = 10, season_intro_seen = 1, season_intro_season = 999 WHERE id = ?').run(userB);
   const newSeason = db.prepare(
     `INSERT INTO seasons (name, status, duration_days, starts_at, ends_at, created_at) VALUES (?, 'active', 7, ?, ?, ?)`,
   );
@@ -199,6 +199,9 @@ test('season state carries the account-level tutorial flags and intro mark', asy
   assert.equal(state?.user.tutorialDone, true);
   assert.equal(state?.user.tutorialStep, 10);
   assert.equal(state?.user.seasonIntroSeen, true);
+  // the intro replays per season: the stored mark is the LAST dismissed season id
+  assert.equal(state?.user.seasonIntroSeason, 999);
+  assert.notEqual(season?.id, 999); // …so this new raffle would show the intro again
   // the intro text needs the real starting balance
   assert.equal(season?.startBalance, SEASON_START_BALANCE);
 });

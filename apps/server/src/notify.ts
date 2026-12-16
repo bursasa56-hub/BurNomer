@@ -1,5 +1,8 @@
 import type { Bot } from 'grammy';
-import { InlineKeyboard } from 'grammy';
+import { InputFile, InlineKeyboard } from 'grammy';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { RARITIES, toCyrillic, type BroadcastMediaKind, type Rarity } from '@burnomer/shared';
 import { db } from './db/index.js';
 import { config } from './config.js';
@@ -152,6 +155,73 @@ export async function broadcastMedia(
       sent++;
     } catch {
       // chat not found / blocked bot — skip
+    }
+    // stay far below Telegram's ~30 msg/sec broadcast limit
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  return { sent, total: chatIds.length };
+}
+
+/* ---------- Season start broadcast (text + promo animation) ---------- */
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(here, '..', '..', '..');
+
+/** Animation shown in the season-start broadcast; lives with the mini app
+ *  static assets (built into dist, same file the intro modal plays) */
+function seasonStartAnimationPath(): string | null {
+  const candidates = [
+    path.join(config.staticDir, 'burnomer-giveaway.mp4'),
+    path.join(repoRoot, 'apps', 'mini-app', 'public', 'burnomer-giveaway.mp4'),
+  ];
+  return candidates.find((p) => fs.existsSync(p)) ?? null;
+}
+
+/** Telegram file_id of the uploaded season-start animation — one upload per
+ *  server lifetime, every later broadcast reuses it */
+let seasonStartAnimFileId: string | null = null;
+
+/** Season start: the promo animation (looping MP4) with the announcement as
+ *  caption. Falls back to a text-only broadcast when the file is missing or
+ *  Telegram rejects the upload. */
+export async function broadcastSeasonStart(text: string, attachButton = true): Promise<{ sent: number; total: number }> {
+  if (!bot) throw new Error('Бот недоступен');
+  const keyboard =
+    attachButton && config.webappUrl.startsWith('https://')
+      ? {
+          reply_markup: {
+            inline_keyboard: [[{ text: '🎰 Открыть BurNomer', web_app: { url: config.webappUrl } }]],
+          },
+        }
+      : undefined;
+  const chatIds = (db.prepare('SELECT tg_id FROM users').all() as Array<{ tg_id: number }>).map((r) => r.tg_id);
+  let fileId = seasonStartAnimFileId;
+  let localPath = fileId ? null : seasonStartAnimationPath();
+  if (!fileId && !localPath) return broadcastText(text, attachButton, true);
+  let sent = 0;
+  for (const chatId of chatIds) {
+    try {
+      if (fileId) {
+        await bot.api.sendAnimation(chatId, fileId, { caption: text, parse_mode: 'HTML', ...keyboard });
+      } else {
+        const msg = await bot.api.sendAnimation(chatId, new InputFile(localPath!), {
+          caption: text,
+          parse_mode: 'HTML',
+          ...keyboard,
+        });
+        fileId = msg.animation?.file_id ?? null;
+        if (fileId) seasonStartAnimFileId = fileId;
+        else localPath = null; // Telegram stored it as something unreferenceable — stop re-uploading
+      }
+      sent++;
+    } catch {
+      // chat not found / blocked bot / upload failed — text fallback for this chat
+      try {
+        await bot.api.sendMessage(chatId, text, { parse_mode: 'HTML', ...keyboard });
+      } catch {
+        // skip
+      }
+      if (!fileId) localPath = null; // upload itself failed — don't retry per chat
     }
     // stay far below Telegram's ~30 msg/sec broadcast limit
     await new Promise((resolve) => setTimeout(resolve, 50));

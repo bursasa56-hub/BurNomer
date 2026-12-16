@@ -38,7 +38,7 @@ if (fs.existsSync(config.staticDir)) {
     setHeaders: (res, path) => {
       if (path.endsWith('.html')) {
         res.setHeader('Cache-Control', 'no-cache');
-      } else if (/\.(js|css|wav|png|jpg|svg)$/.test(path)) {
+      } else if (/\.(js|css|wav|png|jpg|svg|mp4)$/.test(path)) {
         res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
       }
     },
@@ -54,7 +54,7 @@ if (fs.existsSync(config.staticDir)) {
     setHeaders: (res, path) => {
       if (path.endsWith('.html')) {
         res.setHeader('Cache-Control', 'no-store');
-      } else if (/\.(js|css|wav|png|jpg|svg)$/.test(path)) {
+      } else if (/\.(js|css|wav|png|jpg|svg|mp4)$/.test(path)) {
         res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
       }
     },

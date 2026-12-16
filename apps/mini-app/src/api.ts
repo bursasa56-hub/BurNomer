@@ -215,7 +215,7 @@ export const api = {
   tutorialStep: (step: number) => request<{ ok: boolean; step: number }>('/api/tutorial/step', 'POST', { step }),
   adminSeasonFindUser: (username: string) =>
     request<SeasonAdminPlayerPreview>(`/api/admin/season/find-user?username=${encodeURIComponent(username)}`),
-  seasonIntroSeen: () => request<{ ok: boolean }>('/api/season/intro-seen', 'POST', {}),
+  seasonIntroSeen: (seasonId: number) => request<{ ok: boolean }>('/api/season/intro-seen', 'POST', { seasonId }),
   captchaIssue: () => request<CaptchaIssueResult>('/api/captcha', 'POST', {}),
   captchaSolve: (token: string, answer: string) =>
     request<CaptchaSolveResult>('/api/captcha/solve', 'POST', { token, answer }),

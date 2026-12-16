@@ -460,7 +460,8 @@ export function registerApi(app: FastifyInstance): void {
 
   app.post('/api/season/intro-seen', async (request) => {
     const user = (request as unknown as { user: UserRow }).user;
-    db.prepare('UPDATE users SET season_intro_seen = 1 WHERE id = ?').run(user.id);
+    const seasonId = Number((request.body as { seasonId?: number } | null)?.seasonId ?? 0);
+    db.prepare('UPDATE users SET season_intro_seen = 1, season_intro_season = ? WHERE id = ?').run(seasonId, user.id);
     return { ok: true };
   });
 

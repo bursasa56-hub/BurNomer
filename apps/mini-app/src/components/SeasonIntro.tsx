@@ -3,8 +3,9 @@ import { useStore } from '../state';
 
 const MEDALS = ['🥇', '🥈', '🥉'];
 
-/** One-time explanation of the raffle mode, shown on the player's first visit
- *  (flag: users.season_intro_seen). Reuses the tutorial card styling */
+/** «What is the raffle» explanation, shown on the first visit to each new
+ *  season (flag: users.season_intro_season = last dismissed season id).
+ *  Reuses the tutorial card styling */
 export function SeasonIntroModal({ open, onClose }: { open: boolean; onClose(): void }) {
   const { state } = useStore();
   if (!open) return null;
@@ -17,7 +18,15 @@ export function SeasonIntroModal({ open, onClose }: { open: boolean; onClose(): 
   return (
     <div className="tutorial-backdrop">
       <div className="tutorial-card card season-intro">
-        <div className="tutorial-emoji">🏆</div>
+        <video
+          className="season-intro-video"
+          src="/app/burnomer-giveaway.mp4"
+          autoPlay
+          loop
+          muted
+          playsInline
+          preload="auto"
+        />
         <div className="tutorial-title">Что такое «Розыгрыш»</div>
         <p className="tutorial-text">
           Отдельный режим на время розыгрыша. У каждого участника свой баланс —{' '}

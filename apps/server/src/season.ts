@@ -20,7 +20,7 @@ import {
 } from '@burnomer/shared';
 import { db, type SeasonGiftRow, type SeasonRow, type SeasonUserRow, type SeasonWinnerDBRow, type UserRow } from './db/index.js';
 import { MAIN_STORE, getSpinsCount, getState, grantItem, type GameStore } from './game.js';
-import { broadcastText, getBot } from './notify.js';
+import { broadcastSeasonStart, broadcastText, getBot } from './notify.js';
 import { notifyOwner, transferSeasonGift } from './seasonGifts.js';
 import { config } from './config.js';
 
@@ -147,7 +147,7 @@ export function seasonStore(seasonId: number): GameStore {
  *  Never cast raw season_users rows */
 const SEASON_USER_SELECT = `SELECT su.user_id AS id, su.balance, su.total_sold, su.last_collect_at, su.last_spin_at,
        su.last_free_spin_at, su.balance_updated_at, su.created_at, u.tg_id, u.username,
-       u.tutorial_done, u.tutorial_step, u.season_intro_seen, u.captcha_solved_at, u.spins_since_captcha,
+       u.tutorial_done, u.tutorial_step, u.season_intro_seen, u.season_intro_season, u.captcha_solved_at, u.spins_since_captcha,
        0 AS daily_streak, NULL AS daily_last_claim
 FROM season_users su JOIN users u ON u.id = su.user_id
 WHERE su.season_id = ? AND su.user_id = ?`;
@@ -274,7 +274,7 @@ export function startSeason(durationDays: number): { ok: true; season: SeasonRow
   const id = tx();
   const season = db.prepare('SELECT * FROM seasons WHERE id = ?').get(id) as SeasonRow;
   const info = seasonInfoOf(season);
-  void broadcastText(
+  void broadcastSeasonStart(
     [
       '🎁 <b>Розыгрыш NFT — старт!</b>',
       '',
@@ -287,7 +287,6 @@ export function startSeason(durationDays: number): { ok: true; season: SeasonRow
       '',
       CLICKER_WARNING,
     ].join('\n'),
-    true,
     true,
   ).catch((e) => console.error('[season] start broadcast failed:', e instanceof Error ? e.message : e));
   return { ok: true, season };

@@ -53,6 +53,9 @@ export interface PublicUser {
   tutorialStep: number;
   /** The one-time «what is the raffle» intro was already shown */
   seasonIntroSeen: boolean;
+  /** Id of the season whose intro was last dismissed — the intro replays
+   *  once per new raffle (0 = never seen) */
+  seasonIntroSeason: number;
 }
 
 export interface GameState {

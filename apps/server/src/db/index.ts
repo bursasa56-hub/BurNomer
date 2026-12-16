@@ -301,6 +301,8 @@ addColumnIfMissing('users', 'tutorial_done INTEGER NOT NULL DEFAULT 0');
 addColumnIfMissing('users', 'tutorial_step INTEGER NOT NULL DEFAULT 0');
 /** The one-time «what is the raffle» intro was already shown to this player */
 addColumnIfMissing('users', 'season_intro_seen INTEGER NOT NULL DEFAULT 0');
+/** Id of the season whose intro was last dismissed — the intro replays on every new raffle */
+addColumnIfMissing('users', 'season_intro_season INTEGER NOT NULL DEFAULT 0');
 /** Last solved anti-autoclicker captcha — the next spin needs one an hour later */
 addColumnIfMissing('users', 'captcha_solved_at INTEGER');
 /** Spins since the last captcha — every 100 (any mode) the next spin is gated */
@@ -345,6 +347,8 @@ export interface UserRow {
   tutorial_done: number;
   tutorial_step: number;
   season_intro_seen: number;
+  /** Season id whose intro was last dismissed (0 = none) */
+  season_intro_season: number;
   captcha_solved_at: number | null;
   spins_since_captcha: number;
   last_seen_at: number | null;

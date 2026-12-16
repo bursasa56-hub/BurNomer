@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { api, authenticate, getApiMode, setApiMode, type ApiMode } from './api';
-import type { GameState } from '@burnomer/shared';
+import type { GameState, SeasonGameState } from '@burnomer/shared';
 
 interface Store {
   state: GameState | null;
@@ -16,7 +16,7 @@ interface Store {
   closeTutorial(): void;
   /** Optimistic local tutorial progress update (server is persisted separately) */
   markTutorialStep(step: number): void;
-  /** One-time «what is the raffle» intro, shown on the first visit to the raffle mode */
+  /** «What is the raffle» intro — replays once per new raffle season */
   seasonIntroOpen: boolean;
   closeSeasonIntro(): void;
   /** The captcha was solved — clears the gate optimistically (server already knows) */
@@ -110,7 +110,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (s && fetchedMode !== 'season' && !s.user.tutorialDone && Date.now() - tutorialDismissedAt > 3000) {
         setTutorialOpen(true);
       }
-      if (s && fetchedMode === 'season' && !s.user.seasonIntroSeen && !seasonIntroDismissed) {
+      const seasonId = (s as SeasonGameState | null)?.season?.id ?? null;
+      // The intro replays once per NEW raffle: shown while the active season
+      // id differs from the one whose intro was last dismissed
+      if (s && fetchedMode === 'season' && seasonId && s.user.seasonIntroSeason !== seasonId && !seasonIntroDismissed) {
         setSeasonIntroOpen(true);
       }
       void refreshSeasonFlag();
@@ -185,8 +188,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         closeSeasonIntro: () => {
           seasonIntroDismissed = true;
           setSeasonIntroOpen(false);
-          setState((prev) => (prev ? { ...prev, user: { ...prev.user, seasonIntroSeen: true } } : prev));
-          void api.seasonIntroSeen().catch(() => {});
+          const seasonId = (state as SeasonGameState | null)?.season?.id ?? 0;
+          setState((prev) =>
+            prev ? { ...prev, user: { ...prev.user, seasonIntroSeen: true, seasonIntroSeason: seasonId } } : prev,
+          );
+          void api.seasonIntroSeen(seasonId).catch(() => {});
         },
         markCaptchaSolved: () => {
           setState((prev) => (prev ? { ...prev, captcha: { required: false } } : prev));
