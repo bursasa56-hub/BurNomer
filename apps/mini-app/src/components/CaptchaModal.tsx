@@ -4,10 +4,87 @@ import { api } from '../api';
 import { useStore } from '../state';
 import { haptic } from '../telegram';
 
-/** Deterministic per-character tilt of the plate letters — visual noise only */
-function tiltFor(text: string, i: number): number {
-  const code = text.charCodeAt(i) || 65;
-  return ((i * 7 + code) % 11) - 5;
+/** Deterministic PRNG seeded by the challenge token — re-renders draw the
+ *  exact same picture (polls must not shuffle the plate under the player) */
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const PLATE_W = 320;
+const PLATE_H = 100;
+
+/** Draws the challenge like classic web captchas: heavily rotated, stacked
+ *  characters + strike-through waves and speckle noise, painted on a canvas
+ *  so the answer text never lies in the DOM */
+function CaptchaPlate({ challenge }: { challenge: CaptchaChallenge }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    const canvas = ref.current;
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = PLATE_W * dpr;
+    canvas.height = PLATE_H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    let seed = 2166136261;
+    for (const ch of challenge.token) {
+      seed ^= ch.charCodeAt(0);
+      seed = Math.imul(seed, 16777619);
+    }
+    const rng = mulberry32(seed >>> 0);
+
+    ctx.clearRect(0, 0, PLATE_W, PLATE_H);
+
+    // stacked characters: strong tilt, shifting baseline, overlapping steps
+    let x = 26 + rng() * 10;
+    for (const ch of challenge.text) {
+      const size = 36 + rng() * 16;
+      ctx.save();
+      ctx.font = `900 ${size}px "Courier New", monospace`;
+      ctx.translate(x, PLATE_H / 2 + (rng() * 24 - 12));
+      ctx.rotate(rng() * 1.1 - 0.55);
+      ctx.fillStyle = rng() > 0.85 ? '#39415a' : '#12141c';
+      const w = ctx.measureText(ch).width;
+      ctx.fillText(ch, -w / 2, size / 3);
+      x += w * (0.6 + rng() * 0.22); // overlaps the previous glyph
+      ctx.restore();
+    }
+
+    // strike-through waves
+    for (let i = 0; i < 3; i++) {
+      const y0 = PLATE_H * (0.2 + rng() * 0.6);
+      ctx.beginPath();
+      ctx.moveTo(-6, y0);
+      ctx.bezierCurveTo(
+        PLATE_W * 0.3,
+        y0 + (rng() * 34 - 17),
+        PLATE_W * 0.65,
+        y0 + (rng() * 34 - 17),
+        PLATE_W + 6,
+        y0 + (rng() * 22 - 11),
+      );
+      ctx.strokeStyle = `rgba(30, 34, 48, ${0.4 + rng() * 0.3})`;
+      ctx.lineWidth = 1.5 + rng() * 2;
+      ctx.stroke();
+    }
+
+    // speckle noise
+    for (let i = 0; i < 70; i++) {
+      ctx.fillStyle = `rgba(30, 34, 48, ${0.12 + rng() * 0.35})`;
+      ctx.fillRect(rng() * PLATE_W, rng() * PLATE_H, 2 + rng() * 3, 1 + rng() * 2);
+    }
+  }, [challenge]);
+
+  return <canvas ref={ref} className="captcha-plate-canvas" aria-hidden />;
 }
 
 /** Blocking anti-autoclicker gate: no close button, nothing behind is tappable
@@ -86,7 +163,7 @@ export function CaptchaModal({ open, onSolved }: { open: boolean; onSolved(): vo
       <div className="captcha-card card">
         <div className="captcha-title">ПОДТВЕРДИ, ЧТО ТЫ ЧЕЛОВЕК</div>
         <p className="captcha-sub">
-          Раз в час генератор просит подтвердить проверку — так мы ловим автокликеры. Просто введи символы с таблички.
+          Раз в час генератор просит подтвердить проверку — так мы ловим автокликеры. Введи символы с таблички.
         </p>
         {issueFailed ? (
           <>
@@ -98,12 +175,8 @@ export function CaptchaModal({ open, onSolved }: { open: boolean; onSolved(): vo
         ) : (
           <>
             {challenge ? (
-              <div className="captcha-plate" aria-hidden>
-                {challenge.text.split('').map((ch, i) => (
-                  <span key={`${challenge.token}-${i}`} style={{ transform: `rotate(${tiltFor(challenge.text, i)}deg)` }}>
-                    {ch}
-                  </span>
-                ))}
+              <div className="captcha-plate">
+                <CaptchaPlate challenge={challenge} />
               </div>
             ) : (
               <div className="captcha-plate captcha-plate-loading">…</div>

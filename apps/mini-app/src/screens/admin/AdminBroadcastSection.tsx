@@ -7,7 +7,7 @@ import type {
 } from '@burnomer/shared';
 import { api } from '../../api';
 import { useStore } from '../../state';
-import { IconClose } from '../../components/Icons';
+import { IconClose, IconPlus } from '../../components/Icons';
 import { haptic } from '../../telegram';
 import { AdminConfirmModal } from './AdminConfirmModal';
 import { compressImage } from '../imageCompress';
@@ -261,25 +261,20 @@ export function AdminBroadcastSection() {
           {media === null ? (
             <>
               <button
-                className="btn btn-keep btn-mini"
+                className="chat-attach-btn"
+                title="Прикрепить фото или видео"
+                aria-label="Прикрепить фото или видео"
                 disabled={uploading}
                 onClick={() => fileRef.current?.click()}
               >
-                📷 ФОТО
-              </button>
-              <button
-                className="btn btn-keep btn-mini"
-                disabled={uploading}
-                onClick={() => fileRef.current?.click()}
-                title="MP4, до 16 МБ"
-              >
-                🎬 ВИДЕО
+                <IconPlus size={18} />
               </button>
               {uploading && (
                 <span className="admin-media-uploading">
                   {uploadingKind === 'video' ? 'Загружаю видео — не закрывай…' : 'Загружаю фото…'}
                 </span>
               )}
+              <span className="admin-media-note">фото (JPG до 3 МБ) или видео (MP4 до 16 МБ) уйдут вместе с постом</span>
             </>
           ) : (
             <span className="admin-media-chip">
@@ -288,9 +283,6 @@ export function AdminBroadcastSection() {
                 <IconClose size={11} />
               </button>
             </span>
-          )}
-          {media !== null && (
-            <span className="admin-media-note">текст станет подписью к медиа — до {PHOTO_LIMIT} символов</span>
           )}
         </div>
 

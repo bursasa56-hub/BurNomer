@@ -329,10 +329,12 @@ export function GeneratorScreen({
               haptic('light');
               if (enabled) {
                 playSound('click', 0.6);
-                // sound switched on mid-spin → the ticks start for the rest of it
+                // sound switched on mid-spin → the ticks start for the rest of it,
+                // reusing the already-decoded buffer of this spin's reel file
                 if (spinning) {
                   const remaining = Math.max(0, (localCooldownEnd ?? 0) - Date.now());
-                  if (remaining > 0) resumeReelSound(remaining, 0.35);
+                  const full = spinReelMs ?? stats?.cooldownMs ?? 10000;
+                  if (remaining > 0) resumeReelSound(remaining, full, 0.35);
                 }
               }
             }}

@@ -32,11 +32,11 @@ export function AdminStatsSection() {
       <div className="stat-grid">
         <div className="card stat-card stat-online">
           <span className="stat-value">{stats?.online ?? '—'}</span>
-          <span className="stat-label">Онлайн · играют сейчас (5 мин)</span>
+          <span className="stat-label">Онлайн сейчас (5 мин)</span>
         </div>
         <div className="card stat-card">
           <span className="stat-value">{stats?.users ?? '—'}</span>
-          <span className="stat-label">Всего игроков (+{stats?.newUsers24h ?? 0} за 24ч)</span>
+          <span className="stat-label">Игроков всего (+{stats?.newUsers24h ?? 0} за 24ч)</span>
         </div>
         <div className="card stat-card">
           <span className="stat-value">{stats?.spins ?? '—'}</span>

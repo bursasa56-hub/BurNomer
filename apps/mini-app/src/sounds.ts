@@ -218,12 +218,17 @@ const REEL_DURATIONS = Object.keys(reelLoaders)
 const reelHtmlAudio = new Map<number, HTMLAudioElement>();
 
 /** Start the reel ticks for the REMAINING part of a running spin (sound was
- *  toggled on mid-spin). Snaps to the closest shorter reel file; any overshoot
- *  is cut by stopReelSound() at the reveal */
-export function resumeReelSound(remainingMs: number, volume = 0.35): void {
+ *  toggled on mid-spin). Prefers the already-decoded buffer of the spin's own
+ *  reel file → the ticks come instantly; any overshoot is cut by
+ *  stopReelSound() at the reveal */
+export function resumeReelSound(remainingMs: number, preferredMs: number, volume = 0.35): void {
   if (!soundEnabled || remainingMs <= 0) return;
-  const target = REEL_DURATIONS.filter((ms) => ms <= remainingMs).at(-1) ?? REEL_DURATIONS[0];
-  if (!target) return;
+  if (reelBuffers.has(preferredMs)) {
+    playReelSound(preferredMs, volume);
+    return;
+  }
+  const ready = REEL_DURATIONS.filter((ms) => reelBuffers.has(ms));
+  const target = ready.filter((ms) => ms <= remainingMs).at(-1) ?? ready[0] ?? preferredMs;
   playReelSound(target, volume);
 }
 
