@@ -824,17 +824,16 @@ export function resetSeasonUser(userId: number): { ok: true } | { ok: false; err
       `UPDATE season_users SET balance = ?, total_sold = 0, last_collect_at = ?, last_spin_at = NULL, balance_updated_at = ?
        WHERE season_id = ? AND user_id = ?`,
     ).run(SEASON_START_BALANCE, now, now, season.id, userId);
-    // The player re-takes the tutorial after any account reset
-    db.prepare('UPDATE users SET tutorial_done = 0, tutorial_step = 0 WHERE id = ?').run(userId);
+    // NOTE: the tutorial flags belong to the main account — a season reset
+    // must not restart the onboarding in the main mode
     db.prepare('UPDATE season_flags SET resolved = 1 WHERE season_id = ? AND user_id = ?').run(season.id, userId);
   });
   tx();
   const u = db.prepare('SELECT tg_id, username FROM users WHERE id = ?').get(userId) as { tg_id: number; username: string | null } | undefined;
   const bot = getBot();
   if (u && bot) {
-    void bot.api
-      .sendMessage(u.tg_id, `⛔ Твой аккаунт в «${esc(season.name)}» обнулён за использование автокликера.`, { parse_mode: 'HTML' })
-      .catch(() => {});
+    // no raffle number/name here — that is admin-only information
+    void bot.api.sendMessage(u.tg_id, '⛔ Твой аккаунт в текущем розыгрыше обнулён за использование автокликера.').catch(() => {});
   }
   return { ok: true };
 }

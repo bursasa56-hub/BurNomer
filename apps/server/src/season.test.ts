@@ -14,6 +14,7 @@ const {
   deleteSeasonHistory,
   getSeasonState,
   nftAnchor,
+  resetSeasonUser,
   seasonHistory,
 } = await import('./season.js');
 
@@ -220,4 +221,64 @@ test('season state carries the account-level tutorial flags and intro mark', asy
   assert.notEqual(season?.id, 999); // …so this new raffle would show the intro again
   // the intro text needs the real starting balance
   assert.equal(season?.startBalance, SEASON_START_BALANCE);
+});
+
+test('resetSeasonUser keeps the tutorial flags — no onboarding restart', () => {
+  const activeId = (db.prepare("SELECT id FROM seasons WHERE status = 'active' ORDER BY id DESC LIMIT 1").get() as { id: number }).id;
+  const victim = userB; // tutorial_done = 1 since the projection test above
+  db.prepare(
+    `INSERT OR IGNORE INTO season_users (season_id, user_id, balance, last_collect_at, balance_updated_at, created_at)
+     VALUES (?, ?, 25000, ?, ?, ?)`,
+  ).run(activeId, victim, now, now, now);
+  const res = resetSeasonUser(victim);
+  assert.equal(res.ok, true);
+
+  // the season account is wiped…
+  const su = db
+    .prepare('SELECT balance FROM season_users WHERE season_id = ? AND user_id = ?')
+    .get(activeId, victim) as { balance: number };
+  assert.equal(su.balance, SEASON_START_BALANCE);
+
+  // …but the onboarding belongs to the main account — untouched
+  const row = db.prepare('SELECT tutorial_done, tutorial_step FROM users WHERE id = ?').get(victim) as {
+    tutorial_done: number;
+    tutorial_step: number;
+  };
+  assert.equal(row.tutorial_done, 1, 'the tutorial must not restart after a season reset');
+  assert.equal(row.tutorial_step, 10);
+});
+
+test('the season-reset DM does not reveal the raffle number', async () => {
+  const { setNotifyBot } = await import('./notify.js');
+  const sent: string[] = [];
+  try {
+    setNotifyBot({
+      api: {
+        sendMessage: async (_chat: unknown, text: string) => {
+          sent.push(text);
+          return {};
+        },
+      },
+    } as never);
+
+    const activeId = (db.prepare("SELECT id FROM seasons WHERE status = 'active' ORDER BY id DESC LIMIT 1").get() as { id: number }).id;
+    const victim = Number(
+      db
+        .prepare('INSERT INTO users (tg_id, username, balance, last_collect_at, created_at) VALUES (?, NULL, 50000, ?, ?)')
+        .run(910, now, now).lastInsertRowid,
+    );
+    db.prepare(
+      `INSERT INTO season_users (season_id, user_id, balance, last_collect_at, balance_updated_at, created_at)
+       VALUES (?, ?, 25000, ?, ?, ?)`,
+    ).run(activeId, victim, now, now, now);
+
+    const res = resetSeasonUser(victim);
+    assert.equal(res.ok, true);
+    assert.equal(sent.length, 1);
+    // the numbering („Розыгрыш N“) is admin-only information
+    assert.ok(!sent[0].includes('Розыгрыш'), 'the DM must not reveal the raffle number');
+    assert.ok(sent[0].includes('обнулён'));
+  } finally {
+    setNotifyBot(null);
+  }
 });
