@@ -233,14 +233,16 @@ export async function broadcastSeasonStart(text: string, attachButton = true): P
 }
 
 /** Post an announcement to the owner's channel (the raffle START is announced
- *  there; the finish is not). Best-effort: failure is logged, not thrown */
+ *  there; the finish is not). Best-effort: failure is logged, not thrown.
+ *  web_app buttons are NOT allowed in channels (BUTTON_TYPE_INVALID) —
+ *  a plain url: button with the mini app link is used instead */
 export async function postToChannel(text: string, attachButton = true): Promise<boolean> {
   if (!bot) return false;
   const keyboard =
     attachButton && config.webappUrl.startsWith('https://')
       ? {
           reply_markup: {
-            inline_keyboard: [[{ text: '🎰 Открыть BurNomer', web_app: { url: config.webappUrl } }]],
+            inline_keyboard: [[{ text: '🎰 Открыть BurNomer', url: config.webappUrl }]],
           },
         }
       : undefined;
