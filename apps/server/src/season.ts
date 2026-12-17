@@ -294,9 +294,12 @@ export function startSeason(durationDays: number): { ok: true; season: SeasonRow
       '',
       CLICKER_WARNING,
     ].join('\n');
+    // The channel post goes FIRST — it is a single fast message. The DM
+    // fan-out (promo animation upload + per-chat delays) can take minutes;
+    // a deploy/restart in the middle of it must not lose the channel post
+    await postToChannel(startText, true);
     const res = await broadcastSeasonStart(startText, true);
     if (res.sent === 0) await broadcastText(startText, true, true);
-    await postToChannel(startText, true);
   })().catch((e) => console.error('[season] start broadcast failed:', e instanceof Error ? e.message : e));
   return { ok: true, season };
 }

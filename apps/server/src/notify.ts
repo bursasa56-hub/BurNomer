@@ -247,6 +247,7 @@ export async function postToChannel(text: string, attachButton = true): Promise<
   try {
     const chat: string = `@${CHANNEL_USERNAME}`;
     await bot.api.sendMessage(chat, text, { parse_mode: 'HTML', ...keyboard });
+    console.log(`[notify] channel post sent to @${CHANNEL_USERNAME}`);
     return true;
   } catch (e) {
     console.error('[notify] channel post failed:', e instanceof Error ? e.message : e);
