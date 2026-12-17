@@ -548,9 +548,6 @@ export function PlatesScreen() {
                 />
                 <div className="inventory-card-foot">
                   <span className="inventory-quality">Качество ×{p.quality.toFixed(2)}</span>
-                  <span className={p.equipped ? 'status-slot' : 'status-inv'}>
-                    {p.equipped ? 'В слоте' : 'Инвентарь'}
-                  </span>
                 </div>
                 <div className="inventory-card-date">{new Date(p.createdAt).toLocaleDateString('ru-RU')}</div>
               </div>

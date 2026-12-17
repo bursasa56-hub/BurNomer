@@ -10,7 +10,6 @@ import {
   type MarketFilters,
   type MarketSort,
   type Rarity,
-  type SeasonGiftAddInput,
   type ShopItemId,
 } from '@burnomer/shared';
 import {
@@ -42,12 +41,9 @@ import {
 } from './game.js';
 import {
   adminSeasonState,
-  addSeasonGift,
   clearSeasonHistory,
-  deleteSeasonGift,
   deleteSeasonHistory,
   dismissFlag,
-  fetchOwnerGifts,
   findSeasonPlayer,
   finishSeason,
   getActiveSeason,
@@ -55,11 +51,8 @@ import {
   getSeasonSpinsCount,
   getSeasonState,
   getSeasonUser,
-  listSeasonGifts,
   listSuspicious,
-  markSeasonGiftSent,
   resetSeasonUser,
-  retrySeasonGift,
   seasonHistory,
   seasonLeaderboard,
   seasonPublicInfo,
@@ -767,41 +760,12 @@ export function registerApi(app: FastifyInstance): void {
   });
 
   app.get('/api/admin/season/state', async () => adminSeasonState());
-  app.get('/api/admin/season/gifts', async () => ({ gifts: listSeasonGifts() }));
-
-  app.post('/api/admin/season/gifts', async (request, reply) => {
-    const body = request.body as SeasonGiftAddInput | null;
-    const result = addSeasonGift(body ?? { giftId: '', name: '' });
-    if (!result.ok) return reply.code(400).send({ error: result.error });
-    return result.gift;
-  });
-
-  app.delete('/api/admin/season/gifts/:id', async (request, reply) => {
-    const id = Number((request.params as { id: string }).id);
-    const result = deleteSeasonGift(id);
-    if (!result.ok) return reply.code(400).send({ error: result.error });
-    return result;
-  });
 
   app.post('/api/admin/season/prizes', async (request, reply) => {
     const body = request.body as { t1?: number | null; t2?: number | null; t3?: number | null } | null;
     const result = setSeasonPrizes(body?.t1 ?? null, body?.t2 ?? null, body?.t3 ?? null);
     if (!result.ok) return reply.code(400).send({ error: result.error });
     return adminSeasonState();
-  });
-
-  app.post('/api/admin/season/gifts/:id/retry', async (request, reply) => {
-    const id = Number((request.params as { id: string }).id);
-    const result = await retrySeasonGift(id);
-    if (!result.ok) return reply.code(400).send({ error: result.error });
-    return result.gift;
-  });
-
-  app.post('/api/admin/season/gifts/:id/mark-sent', async (request, reply) => {
-    const id = Number((request.params as { id: string }).id);
-    const result = markSeasonGiftSent(id);
-    if (!result.ok) return reply.code(400).send({ error: result.error });
-    return result.gift;
   });
 
   app.get('/api/admin/season/suspicious', async () => {
@@ -836,14 +800,6 @@ export function registerApi(app: FastifyInstance): void {
     const body = request.body as { confirm?: boolean } | null;
     if (body?.confirm !== true) return reply.code(400).send({ error: 'Требуется подтверждение' });
     return clearSeasonHistory();
-  });
-
-  app.get('/api/admin/season/my-gifts', async (_request, reply) => {
-    try {
-      return { gifts: await fetchOwnerGifts() };
-    } catch (e) {
-      return reply.code(503).send({ error: e instanceof Error ? e.message : 'Бот недоступен' });
-    }
   });
 
   app.get('/api/admin/season/find-user', async (request, reply) => {

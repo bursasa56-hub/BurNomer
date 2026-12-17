@@ -16,15 +16,12 @@ import type {
   MarketFilters,
   MarketListing,
   OwnedItem,
-  OwnerGiftInfo,
   PromoCodeInfo,
   PromoRedeemResult,
   PublicPlayerProfile,
   SeasonAdminPlayerPreview,
   SeasonAdminState,
   SeasonGameState,
-  SeasonGiftAddInput,
-  SeasonGiftInfo,
   SeasonHistoryEntry,
   SeasonPublicInfo,
   SeasonSuspiciousAccount,
@@ -189,16 +186,8 @@ export const api = {
   adminSeasonStart: (durationDays: number) =>
     request<SeasonAdminState>('/api/admin/season/start', 'POST', { durationDays }),
   adminSeasonFinish: () => request<SeasonAdminState>('/api/admin/season/finish', 'POST', { confirm: true }),
-  adminSeasonAddGift: (input: SeasonGiftAddInput) =>
-    request<SeasonGiftInfo>('/api/admin/season/gifts', 'POST', input),
-  adminSeasonDeleteGift: (id: number) =>
-    request<{ ok: boolean }>(`/api/admin/season/gifts/${id}`, 'DELETE'),
   adminSeasonSetPrizes: (t1: number | null, t2: number | null, t3: number | null) =>
     request<SeasonAdminState>('/api/admin/season/prizes', 'POST', { t1, t2, t3 }),
-  adminSeasonRetryGift: (id: number) =>
-    request<SeasonGiftInfo>(`/api/admin/season/gifts/${id}/retry`, 'POST'),
-  adminSeasonMarkGiftSent: (id: number) =>
-    request<SeasonGiftInfo>(`/api/admin/season/gifts/${id}/mark-sent`, 'POST'),
   adminSeasonSuspicious: () =>
     request<{ accounts: SeasonSuspiciousAccount[] }>('/api/admin/season/suspicious'),
   adminSeasonResetUser: (userId: number) =>
@@ -209,7 +198,6 @@ export const api = {
   adminSeasonDeleteHistory: (seasonId: number) =>
     request<{ removed: number }>('/api/admin/season/history/delete', 'POST', { seasonId }),
   adminSeasonClearHistory: () => request<{ removed: number }>('/api/admin/season/history/clear', 'POST', { confirm: true }),
-  adminSeasonMyGifts: () => request<{ gifts: OwnerGiftInfo[] }>('/api/admin/season/my-gifts'),
   tutorialDone: () => request<{ ok: boolean }>('/api/tutorial/done', 'POST', {}),
   tutorialReplay: () => request<{ ok: boolean }>('/api/tutorial/replay', 'POST', {}),
   tutorialStep: (step: number) => request<{ ok: boolean; step: number }>('/api/tutorial/step', 'POST', { step }),

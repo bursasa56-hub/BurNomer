@@ -361,7 +361,7 @@ export function spin(
   count: number,
   store: GameStore = MAIN_STORE,
 ): { ok: true; result: SpinResult } | { ok: false; error: string; captchaRequired?: boolean } {
-  // Anti-autoclicker gate: once an hour the spin waits for the captcha
+  // Anti-autoclicker gate: strictly every 100 spins the spin waits for the captcha
   if (isCaptchaRequired(user)) {
     return { ok: false, captchaRequired: true, error: 'Сначала пройди проверку, что ты человек' };
   }
@@ -605,7 +605,7 @@ export function getLeaderboard(): LeaderboardEntry[] {
        FROM users u LEFT JOIN plates p ON p.user_id = u.id
        GROUP BY u.id
        ORDER BY u.balance DESC
-       LIMIT 20`,
+       LIMIT 100`,
     )
     .all() as Array<{ id: number; username: string | null; balance: number; collectionValue: number }>;
   return rows.map((r, i) => ({

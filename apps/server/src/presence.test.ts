@@ -28,7 +28,7 @@ function lastSeenOf(userId: number): number | null {
 
 test('touchLastSeen marks a player online; rewrites are throttled to one per 30 s', () => {
   const user = newUser();
-  // 10 minutes ago — outside the 5-minute online window of the later tests
+  // 10 minutes ago — outside the 30-second online window of the later tests
   const t0 = now - 600_000;
 
   touchLastSeen(user.id, t0);
@@ -56,6 +56,6 @@ test('countOnline counts only the players active within the window', () => {
 
 test('adminStats reports the online count', () => {
   const stats = adminStats();
-  // players touched at `now` a moment ago are within the 5-minute window
+  // players touched at `now` a moment ago are within the 30-second window
   assert.equal(stats.online, 2);
 });

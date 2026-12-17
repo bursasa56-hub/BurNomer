@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { RARITIES, RARITY_ORDER } from './rarity';
 import { generatePlate, computePrice, detectModifiers, randomRolls, REGIONS, MODIFIER_LABELS, comboRarity, toCyrillic } from './plate';
 import { PLATE_LETTERS } from './plate';
+import { blatDecodeText, blatSeries, showBlatDecode } from './series';
 import { computeStats, canBuyNode, plateIncomePerHour, BASE_COOLDOWN_MS } from './upgrades';
 import { dailyDayToClaim, dailyStateFor } from './daily';
 import { START_BALANCE, SPIN_COST, FREE_SPIN_INTERVAL_MS, freeSpinWaitMs } from './economy';
@@ -71,16 +72,25 @@ test('combo rarity follows the pattern ladder', () => {
   assert.equal(comboRarity('B101OB'), 'rare');
   assert.equal(comboRarity('P010PB'), 'rare');
   assert.equal(comboRarity('A123BA'), 'rare');
-  // ALL digits identical or ALL letters identical → epic
+  // ALL letters identical (no digit pattern) → epic
   assert.equal(comboRarity('B241BB'), 'epic');
   assert.equal(comboRarity('B841BB'), 'epic');
-  assert.equal(comboRarity('K777KM'), 'epic');
-  // Identical digits + pair of letters, or the reverse → mythic
-  assert.equal(comboRarity('M777KK'), 'mythic');
+  // ALL letters identical + a pair of digits → mythic
   assert.equal(comboRarity('K747KK'), 'mythic');
   // Identical letters AND identical digits → legendary
   assert.equal(comboRarity('A111AA'), 'legendary');
-  assert.equal(comboRarity('K777KK'), 'legendary');
+  assert.equal(comboRarity('K888KK'), 'legendary');
+  // ЛЮБЫЕ три одинаковые цифры — легендарные (не только 777)
+  assert.equal(comboRarity('K777KM'), 'legendary');
+  assert.equal(comboRarity('M777KK'), 'legendary');
+  assert.equal(comboRarity('A777BX'), 'legendary');
+  assert.equal(comboRarity('E555KX'), 'legendary');
+  assert.equal(comboRarity('T222KY'), 'legendary');
+  assert.equal(comboRarity('K333AB'), 'legendary');
+  // Блатная спецсерия — легендарная на любых цифрах
+  assert.equal(comboRarity('E123KX'), 'legendary'); // ЕКХ
+  assert.equal(comboRarity('A567MP'), 'legendary'); // АМР
+  assert.equal(comboRarity('X747XX'), 'legendary'); // ХХХ перекрывает мифик
   // Lookalike twins (О↔0, В↔8) → secret
   assert.equal(comboRarity('O000OO'), 'secret');
   assert.equal(comboRarity('B888BB'), 'secret');
@@ -137,24 +147,65 @@ test('legendary and secret are pattern-based', () => {
   assert.equal(secretB.chars, 'B888BB');
   assert.equal(secretB.rarity, 'secret');
 
-  // Rolled legendary without the pattern downgrades to mythic
+  // Rolled legendary is legitimate for: identical letters+digits, ANY three
+  // identical digits, and «блатные» спецсерии — everything else downgrades
   let checked = 0;
+  let sevens = 0;
   for (let seed = 0; seed < 30000 && checked < 300; seed++) {
     const p = generatePlate(0, randomRolls(mulberry32(seed)));
     const sameLetters = p.chars[0] === p.chars[4] && p.chars[4] === p.chars[5];
     const sameDigits = p.chars[1] === p.chars[2] && p.chars[2] === p.chars[3];
+    const threeSevens = p.chars[1] === '7' && p.chars[2] === '7' && p.chars[3] === '7';
+    const series = blatSeries(p.chars) !== null;
     if (sameLetters && sameDigits) {
       checked++;
       assert.ok(
         p.rarity === 'legendary' || p.rarity === 'secret',
         `${p.chars} pattern got ${p.rarity}`,
       );
+    } else if (sameDigits || series) {
+      if (threeSevens) sevens++;
+      assert.equal(p.rarity, 'legendary', `${p.chars} must be legendary`);
     } else {
       assert.notEqual(p.rarity, 'legendary', `${p.chars} rolled legendary without pattern`);
       assert.notEqual(p.rarity, 'secret', `${p.chars} rolled secret without lookalike`);
     }
   }
   assert.ok(checked > 0, 'expected at least one pattern plate in 30000 rolls');
+  assert.ok(sevens > 0, 'expected at least one 777 plate in 30000 rolls');
+});
+
+test('blat series and identical-digits decodes', () => {
+  // Known series decode with folk meaning + org
+  const ekx = blatDecodeText('E777KX', '77');
+  assert.ok(ekx?.includes('ЕКХ'), 'cyrillic series title');
+  assert.ok(ekx?.includes('Еду Как Хочу'));
+  assert.ok(ekx?.includes('ФСО'));
+  // Moscow-bound series warn on a foreign region
+  const ekx95 = blatDecodeText('E777KX', '95');
+  assert.ok(ekx95?.includes('для московских кодов'), 'region nuance note');
+  const ekx77 = blatDecodeText('E777KX', '77');
+  assert.ok(!ekx77?.includes('для московских кодов'));
+
+  // Series decode fires on ANY digits
+  const ekx123 = blatDecodeText('E123KX', '77');
+  assert.ok(ekx123?.includes('Еду Как Хочу'));
+
+  // Three identical digits without a known series — per-letter decode
+  const a777bx = blatDecodeText('A777BX', '23');
+  assert.ok(a777bx?.includes('Авторитет'));
+  assert.ok(a777bx?.includes('Хочу'));
+  assert.ok(a777bx?.includes('777'));
+
+  // No decode for an ordinary plate
+  assert.equal(blatDecodeText('T287KY', '77'), null);
+  assert.equal(blatDecodeText('A123BX', '23'), null);
+
+  // Show rule: identical digits always, series on mythic+
+  assert.equal(showBlatDecode('A777BX', 'legendary'), true);
+  assert.equal(showBlatDecode('E123KX', 'legendary'), true, 'series plate is legendary → decode shown');
+  assert.equal(showBlatDecode('T287KY', 'common'), false);
+  assert.equal(showBlatDecode('X555XX', 'mythic'), true);
 });
 
 test('computeStats aggregates purchases', () => {

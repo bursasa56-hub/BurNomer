@@ -100,7 +100,7 @@ export function SeasonCurrentSection({ setSection }: { setSection(s: AdminSectio
           confirmLabel="ПРОДОЛЖИТЬ"
           onConfirm={() => setFinishStep(2)}
           onCancel={() => setFinishStep(0)}
-          lines={[`Розыгрыш «${s.name}» завершится досрочно. Призы будут переданы топ-3 автоматически.`]}
+          lines={[`Розыгрыш «${s.name}» завершится досрочно. Победителям и всем игрокам придёт сообщение: призы ты выдаёшь вручную в течение часа.`]}
         />
       )}
 
@@ -113,7 +113,7 @@ export function SeasonCurrentSection({ setSection }: { setSection(s: AdminSectio
           onCancel={() => setFinishStep(0)}
           lines={[
             <b>Действие необратимо.</b>,
-            'Розыгрыш завершится, призы уйдут топ-3 автоматически, всем игрокам придёт объявление.',
+            'Розыгрыш завершится, победителям придёт сообщение о выигрыше. Не забудь выдать призы в течение часа.',
           ]}
         />
       )}

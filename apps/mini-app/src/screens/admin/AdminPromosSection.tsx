@@ -6,6 +6,7 @@ import {
   type AdminPromoCreateInput,
   type PromoCodeInfo,
   type PromoKind,
+  type ShopItem,
   type ShopItemId,
 } from '@burnomer/shared';
 import { api } from '../../api';
@@ -14,6 +15,14 @@ import { IconClose, IconCopy } from '../../components/Icons';
 import { haptic } from '../../telegram';
 import { AdminConfirmModal } from './AdminConfirmModal';
 import { errorText } from './ui';
+
+/** All shop items — including promo-only ones (гарантированная легендарка) */
+const ALL_ITEMS: ShopItem[] = Object.values(SHOP_ITEMS);
+const catalogIds = new Set(SHOP_CATALOG.map((i) => i.id));
+
+function itemOptionLabel(item: ShopItem): string {
+  return catalogIds.has(item.id) ? `${item.name} · ${item.priceStars}⭐` : `${item.name} · только промо`;
+}
 
 function promoTitle(p: PromoCodeInfo): string {
   if (p.kind === 'money') return `Деньги · ${formatMoney(p.amount)}`;
@@ -151,9 +160,9 @@ export function AdminPromosSection() {
             <div className="detail-row">
               <span>Предмет</span>
               <select className="promo-select" value={itemId} onChange={(e) => setItemId(e.target.value as ShopItemId)}>
-                {SHOP_CATALOG.map((item) => (
+                {ALL_ITEMS.map((item) => (
                   <option key={item.id} value={item.id}>
-                    {item.name} · {item.priceStars}⭐
+                    {itemOptionLabel(item)}
                   </option>
                 ))}
               </select>

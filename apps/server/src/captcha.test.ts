@@ -6,7 +6,6 @@ import type { UserRow } from './db/index.js';
 process.env.DB_PATH = ':memory:';
 
 const { db } = await import('./db/index.js');
-const { CAPTCHA_INTERVAL_MS } = await import('@burnomer/shared');
 const {
   checkStuckCaptcha,
   dismissCaptchaFlag,
@@ -39,7 +38,7 @@ function setSolved(user: UserRow, solvedAt: number | null): void {
   user.captcha_solved_at = solvedAt;
 }
 
-test('captcha is required once an hour, and only after the tutorial', () => {
+test('captcha is required strictly every 100 spins, and only after the tutorial', () => {
   const fresh = newUser(0);
   assert.equal(isCaptchaRequired(fresh), false, 'the tutorial must never fight the captcha');
 
@@ -49,8 +48,12 @@ test('captcha is required once an hour, and only after the tutorial', () => {
   setSolved(user, now);
   assert.equal(isCaptchaRequired(user), false);
 
-  setSolved(user, now - CAPTCHA_INTERVAL_MS - MIN);
-  assert.equal(isCaptchaRequired(user), true, 'an hour has passed');
+  // time alone never triggers the captcha anymore — only the spin counter does
+  setSolved(user, now - 25 * 3_600_000);
+  assert.equal(isCaptchaRequired(user), false, 'hours passing do not re-arm the gate');
+
+  user.spins_since_captcha = 100;
+  assert.equal(isCaptchaRequired(user), true, '100 spins since the last captcha → gate');
 });
 
 test('issue returns a challenge; a re-issue returns the same one (the stuck window is preserved)', () => {
@@ -88,7 +91,7 @@ test('solve: a wrong answer hands out a different text within the same window', 
   assert.equal(still.token, failed.token);
 });
 
-test('solve: the correct answer in any case clears the challenge and unlocks the hour', () => {
+test('solve: the correct answer in any case clears the challenge and unlocks the spins', () => {
   const user = newUser(1);
   const issued = issueCaptcha(user);
   assert.equal(issued.required, true);
@@ -146,14 +149,14 @@ test('spin refuses while the captcha is due and passes after solving', () => {
 
 test('forceCaptcha makes the very next spin require the captcha', () => {
   const user = newUser(1);
-  setSolved(user, now); // an hour has not passed yet
+  setSolved(user, now); // the spin counter is fresh
   assert.equal(isCaptchaRequired(user), false);
 
   assert.equal(forceCaptcha(999_999).ok, false, 'unknown player');
   assert.deepEqual(forceCaptcha(user.id), { ok: true });
 
   const fresh = db.prepare('SELECT * FROM users WHERE id = ?').get(user.id) as UserRow;
-  assert.equal(fresh.captcha_solved_at, null, 'the hour resets');
+  assert.equal(fresh.captcha_solved_at, null, 'the counter resets');
   assert.equal(isCaptchaRequired(fresh), true);
 
   // an outstanding challenge is wiped, so a fresh window starts clean
@@ -165,7 +168,7 @@ test('forceCaptcha makes the very next spin require the captcha', () => {
 
 test('every 100 spins (any mode) require a captcha; solving resets the counter', async () => {
   const user = newUser(1);
-  setSolved(user, now); // the hour is fresh — only the spin counter gates here
+  setSolved(user, now); // the counter is fresh — only the spin counter gates here
   db.prepare('UPDATE users SET spins_since_captcha = 99 WHERE id = ?').run(user.id);
   user.spins_since_captcha = 99;
 
@@ -182,7 +185,7 @@ test('every 100 spins (any mode) require a captcha; solving resets the counter',
     assert.match(gated.error, /проверку/);
   }
 
-  // solving the captcha clears both the hour and the spin counter
+  // solving the captcha clears the counter — the next gate is 100 spins away
   const issued = issueCaptcha(user);
   assert.equal(issued.required, true);
   if (!issued.required) return;
@@ -198,7 +201,7 @@ test('every 100 spins (any mode) require a captcha; solving resets the counter',
 test('the spin counter is shared across modes', async () => {
   const { seasonStore } = await import('./season.js');
   const user = newUser(1);
-  setSolved(user, now); // the hour is fresh — only the spin counter gates here
+  setSolved(user, now); // the counter is fresh — only the spin counter gates here
   const seasonId = Number(
     db
       .prepare(`INSERT INTO seasons (name, status, duration_days, starts_at, ends_at, created_at) VALUES (?, 'active', 7, ?, ?, ?)`)

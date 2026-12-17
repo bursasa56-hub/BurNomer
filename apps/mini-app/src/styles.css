@@ -3990,3 +3990,35 @@ body.tutorial-lock .tabbar { z-index: 96 !important; }
 /* Admin stats: live online counter */
 .stat-card.stat-online { border-color: rgba(34, 197, 94, 0.5); background: var(--green-tint); }
 .stat-card.stat-online .stat-value { color: var(--green-bright); }
+
+/* ---------- Season ended screen ---------- */
+
+.season-ended .season-return-btn {
+  width: 100%;
+  margin-top: 20px;
+}
+
+.season-ended-note {
+  margin-top: 14px;
+  padding: 11px 14px;
+  border-radius: var(--r-sm);
+  border: 1px dashed color-mix(in srgb, var(--gold) 45%, var(--border));
+  color: var(--gold);
+  font-weight: 700;
+  font-size: 13px;
+  text-align: center;
+}
+
+/* ---------- Blat series decode (777 / known series) ---------- */
+
+.series-decode {
+  margin: 8px 10px 0;
+  padding: 8px 10px;
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--gold) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--gold) 30%, var(--border));
+  color: color-mix(in srgb, var(--gold) 85%, #fff);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.45;
+}

@@ -298,10 +298,11 @@ function Shell() {
             </div>
           </div>
         ) : seasonEnded ? (
-          <div className="screen">
+          <div className="screen season-ended">
             <div className="screen-title">РОЗЫГРЫШ ЗАВЕРШЁН</div>
             <SeasonSummary />
-            <button className="btn" onClick={() => void setMode('main')}>
+            <div className="season-ended-note">🎁 Призы будут выданы админом в течение часа</div>
+            <button className="btn btn-primary season-return-btn" onClick={() => void setMode('main')}>
               Вернуться в обычный режим
             </button>
           </div>

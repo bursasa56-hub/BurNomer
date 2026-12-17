@@ -100,8 +100,16 @@ export function PlateView({ chars, region, rarity, reel, reelDuration = 2600, re
   const reelChars = hasReel ? reel!.chars : undefined;
   const reelRegion = hasReel ? reel!.region : undefined;
 
-  const [display, setDisplay] = useState<string[]>(() => (reelChars ?? chars).split(''));
-  const [displayRegion, setDisplayRegion] = useState<string>(reelRegion ?? region);
+  // While the reel is active the target is never shown before it lands:
+  // the drums start on random symbols and a random region, otherwise the
+  // first frames would flash the real plate and «the spin shows one region
+  // but the result is another»
+  const [display, setDisplay] = useState<string[]>(() =>
+    reelChars ? CELL_KINDS.map((k) => randomChar(k)) : (chars || '').split(''),
+  );
+  const [displayRegion, setDisplayRegion] = useState<string>(
+    reelRegion ? String(100 + Math.floor(Math.random() * 900)) : region,
+  );
   const [cellSpinning, setCellSpinning] = useState<boolean[]>(() =>
     reelChars ? CELL_KINDS.map(() => true) : CELL_KINDS.map(() => false),
   );

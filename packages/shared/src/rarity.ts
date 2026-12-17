@@ -44,8 +44,8 @@ export const RARITIES: Record<Rarity, RarityInfo> = {
   epic: {
     id: 'epic',
     name: 'Эпический',
-    oneIn: 74,
-    weight: 1 / 74,
+    oneIn: 200,
+    weight: 1 / 200,
     basePrice: 27000,
     color: '#c084fc',
     glowColor: 'rgba(192, 132, 252, 0.7)',
@@ -53,8 +53,8 @@ export const RARITIES: Record<Rarity, RarityInfo> = {
   mythic: {
     id: 'mythic',
     name: 'Мифический',
-    oneIn: 379,
-    weight: 1 / 379,
+    oneIn: 533,
+    weight: 1 / 533,
     basePrice: 100000,
     color: '#f87171',
     glowColor: 'rgba(248, 113, 113, 0.7)',
@@ -62,7 +62,8 @@ export const RARITIES: Record<Rarity, RarityInfo> = {
   legendary: {
     id: 'legendary',
     name: 'Легендарный',
-    oneIn: 17280,
+    // три одинаковые цифры + блатные серии: примерно 1 к 54 комбинаций
+    oneIn: 54,
     weight: 0,
     basePrice: 340000,
     color: '#fbbf24',

@@ -3,6 +3,8 @@ import {
   RARITIES,
   SPIN_COST,
   activeBuffs,
+  detectModifiers,
+  describeModifiers,
   formatMoney,
   freeSpinWaitMs,
   guaranteeRarityOf,
@@ -100,8 +102,14 @@ export function GeneratorScreen({
     if (cooldownMs) void preloadReelSound(cooldownMs);
   }, [cooldownMs]);
 
+  // Cooldown counts down against the clock it came from: a locally initiated
+  // spin uses the device clock, a fresh page load (server timestamp) uses the
+  // server clock — otherwise a skewed device clock stretches the wait
   const cooldownEnd = localCooldownEnd ?? (state?.lastSpinAt ?? 0) + (stats?.cooldownMs ?? 0);
-  const cooldownRemaining = Math.max(0, cooldownEnd - now);
+  const cooldownRemaining =
+    localCooldownEnd !== null
+      ? Math.max(0, localCooldownEnd - now)
+      : Math.max(0, cooldownEnd - serverNow);
   const freeSpin = !!guarantee && multi === 1;
   // Broke-safety-net: balance can't cover a single spin → free spin each 10 min
   const broke = (user?.balance ?? 0) < SPIN_COST;
@@ -236,6 +244,47 @@ export function GeneratorScreen({
     }, (spinReelMs ?? stats?.cooldownMs ?? 10000) + 6000);
     return () => clearTimeout(t);
   }, [spinning, spinReelMs, stats?.cooldownMs]);
+
+  // An interrupted spin (the app was closed mid-reel) RESUMES on return:
+  // while the server cooldown of the last spin is still running, the plates
+  // it already produced spin again and land exactly when the cooldown ends
+  useEffect(() => {
+    if (!state || !stats || spinning || results.length > 0) return;
+    const last = state.lastSpinAt;
+    if (!last) return;
+    const remainingMs = last + stats.cooldownMs - (Date.now() + clockOffset);
+    if (remainingMs <= 0) return;
+    // plates of that spin: inserted in one transaction, createdAt = lastSpinAt
+    const spun = state.inventory.filter((p) => Math.abs(p.createdAt - last) <= 1000).reverse();
+    if (spun.length === 0) return;
+    spinInFlight.current = true;
+    keyRef.current += 1;
+    setResults(
+      spun.map((p, i) => ({
+        key: keyRef.current * 10 + i,
+        plate: {
+          chars: p.chars,
+          region: p.region,
+          rarity: p.rarity as GeneratedPlate['rarity'],
+          quality: p.quality,
+          price: p.price,
+          modifiers: detectModifiers(p.chars, p.quality),
+          modifiersDetail: describeModifiers(detectModifiers(p.chars, p.quality), p.quality),
+        },
+        plateId: p.id,
+        sold: false,
+      })),
+    );
+    // hide them in the inventory grid until the resumed reels finish
+    addPendingPlates(spun.map((p) => p.id));
+    revealPendingRef.current = true;
+    setSpinReelMs(remainingMs);
+    setLocalCooldownEnd(Date.now() + remainingMs);
+    setSpinning(true);
+    playReelSound(remainingMs);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state, stats, spinning, results.length, clockOffset]);
+
 
   const sell = async (card: ResultCard) => {
     if (card.plateId === null) return;
@@ -401,7 +450,13 @@ export function GeneratorScreen({
                 : inventoryFull
                   ? 'ИНВЕНТАРЬ ПОЛОН'
                   : freeSpin
-                    ? `КРУТИТЬ · БЕСПЛАТНО · ${guaranteeRarityOf(guarantee!.itemId) === 'epic' ? 'ЭПИК' : 'МИФИК'}`
+                    ? `КРУТИТЬ · БЕСПЛАТНО · ${
+                        guaranteeRarityOf(guarantee!.itemId) === 'epic'
+                          ? 'ЭПИК'
+                          : guaranteeRarityOf(guarantee!.itemId) === 'mythic'
+                            ? 'МИФИК'
+                            : 'ЛЕГЕНДА'
+                      }`
                     : broke && brokeWaitMs > 0
                       ? `БЕСПЛАТНАЯ КРУТКА ЧЕРЕЗ ${Math.floor(brokeWaitMs / 60_000)}:${String(Math.floor((brokeWaitMs % 60_000) / 1000)).padStart(2, '0')}`
                       : brokeFree

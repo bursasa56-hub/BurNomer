@@ -2,7 +2,6 @@ import { useEffect, useState, type ReactNode } from 'react';
 import {
   IconAlert,
   IconArrowRight,
-  IconBox,
   IconChart,
   IconChat,
   IconClock,
@@ -25,7 +24,6 @@ import { SeasonCurrentSection } from './SeasonCurrentSection';
 import { SeasonHistorySection } from './SeasonHistorySection';
 import { SeasonResetSection } from './SeasonResetSection';
 import { SeasonSuspiciousSection } from './SeasonSuspiciousSection';
-import { SeasonWarehouseSection } from './SeasonWarehouseSection';
 
 export type AdminTab = 'main' | 'season';
 
@@ -37,7 +35,6 @@ export type AdminSection =
   | 'support'
   | 'season-current'
   | 'season-create'
-  | 'season-warehouse'
   | 'season-suspicious'
   | 'season-reset'
   | 'season-history';
@@ -61,7 +58,6 @@ const MAIN_SECTIONS: SectionDef[] = [
 const SEASON_SECTIONS: SectionDef[] = [
   { id: 'season-current', title: 'Текущий розыгрыш', sub: 'Статус, участники, призы, завершение', icon: (s) => <IconTrophy size={s} />, color: 'gold' },
   { id: 'season-create', title: 'Создать розыгрыш', sub: 'Длительность, призы топ-3, запуск', icon: (s) => <IconPlus size={s} />, color: 'green' },
-  { id: 'season-warehouse', title: 'Склад NFT', sub: 'Подарки бота и пополнение склада', icon: (s) => <IconBox size={s} />, color: 'blue' },
   { id: 'season-suspicious', title: 'Подозрительные', sub: 'Автокликеры: профиль, обнуление, откат', icon: (s) => <IconAlert size={s} />, color: 'gold' },
   { id: 'season-reset', title: 'Сброс в розыгрыше', sub: 'Обнулить игроку режим розыгрыша', icon: (s) => <IconLock size={s} />, color: 'blue' },
   { id: 'season-history', title: 'История розыгрышей', sub: 'Топы прошлых розыгрышей', icon: (s) => <IconClock size={s} />, color: 'green' },
@@ -114,8 +110,6 @@ export function AdminScreen({ section, setSection }: AdminScreenProps) {
         return <SeasonCurrentSection setSection={setSection} />;
       case 'season-create':
         return <SeasonCreateSection setSection={setSection} />;
-      case 'season-warehouse':
-        return <SeasonWarehouseSection />;
       case 'season-suspicious':
         return <SeasonSuspiciousSection />;
       case 'season-reset':

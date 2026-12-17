@@ -48,6 +48,7 @@ test('shop catalog: prices, durations and categories match the spec', () => {
   const ids = Object.keys(SHOP_ITEMS) as ShopItemId[];
   assert.deepEqual([...ids].sort(), [
     'guarantee_epic',
+    'guarantee_legendary',
     'guarantee_mythic',
     'luck_x10',
     'luck_x2',
@@ -90,8 +91,10 @@ test('shop catalog: prices, durations and categories match the spec', () => {
   assert.equal(SHOP_ITEMS.guarantee_epic.durationMs, null);
   assert.equal(SHOP_ITEMS.guarantee_epic.category, 'guarantee');
 
-  // Catalog is the ordered display list over the same items
-  assert.equal(SHOP_CATALOG.length, ids.length);
+  // Catalog is the ordered display list over the same items — promo-only
+  // items (гарантированная легендарка) are never sold for stars
+  assert.equal(SHOP_CATALOG.length, ids.length - 1);
+  assert.ok(!SHOP_CATALOG.some((item) => item.id === 'guarantee_legendary'));
   for (const item of SHOP_CATALOG) assert.equal(SHOP_ITEMS[item.id], item);
 });
 
@@ -218,6 +221,7 @@ test('canActivate: checks ownership, category locks and expiry', () => {
 test('guarantee rarity mapping', () => {
   assert.equal(guaranteeRarityOf('guarantee_epic'), 'epic');
   assert.equal(guaranteeRarityOf('guarantee_mythic'), 'mythic');
+  assert.equal(guaranteeRarityOf('guarantee_legendary'), 'legendary');
   assert.equal(guaranteeRarityOf('luck_x2'), null);
 });
 
@@ -229,6 +233,9 @@ test('generateGuaranteedPlate always lands on the requested rarity', () => {
 
     const mythic = generateGuaranteedPlate('mythic', 0, mulberry32(seed * 7919));
     assert.equal(mythic.rarity, 'mythic', `seed ${seed}: ${mythic.chars} got ${mythic.rarity}`);
+
+    const legendary = generateGuaranteedPlate('legendary', 0, mulberry32(seed * 104729));
+    assert.equal(legendary.rarity, 'legendary', `seed ${seed}: ${legendary.chars} got ${legendary.rarity}`);
   }
 });
 

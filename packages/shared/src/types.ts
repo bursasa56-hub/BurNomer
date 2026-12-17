@@ -131,7 +131,7 @@ export interface PromoRedeemResult {
 /** Bot-wide statistics for the admin panel */
 export interface AdminStats {
   users: number;
-  /** Players with API activity in the last 5 minutes */
+  /** Players with API activity in the last 30 seconds */
   online: number;
   newUsers24h: number;
   spins: number;
@@ -306,16 +306,15 @@ export interface SeasonSuspiciousAccount {
   live: boolean;
 }
 
-/** A unique gift owned by the bot owner (deposit source for the warehouse) */
+/** A unique NFT gift from the admin's own Telegram inventory — the prize pool
+ *  for raffles (prizes are handed out manually, no bot deposit) */
 export interface OwnerGiftInfo {
-  /** Unique name — t.me/nft/<name> link + warehouse id */
+  /** Unique name — t.me/nft/<name> link + prize-pool id */
   name: string;
   /** Collection name, e.g. "Plush Pepe" */
   baseName: string;
   model: string;
   backdrop: string;
-  /** Already deposited (bot owns it / it is on the warehouse) */
-  onBot: boolean;
 }
 
 /** Player lookup for the season-account reset (season stats only) */
@@ -326,12 +325,6 @@ export interface SeasonAdminPlayerPreview {
   seasonSpins: number;
   seasonPlates: number;
   participates: boolean;
-}
-
-export interface SeasonGiftAddInput {
-  giftId: string;
-  name: string;
-  details?: string;
 }
 
 // ---------- Support chat ----------

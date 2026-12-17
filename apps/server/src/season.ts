@@ -6,7 +6,6 @@ import {
   type OwnerGiftInfo,
   type SeasonAdminPlayerPreview,
   type SeasonAdminState,
-  type SeasonGiftAddInput,
   type SeasonGiftInfo,
   type SeasonGameState,
   type SeasonHistoryEntry,
@@ -21,7 +20,6 @@ import {
 import { db, type SeasonGiftRow, type SeasonRow, type SeasonUserRow, type SeasonWinnerDBRow, type UserRow } from './db/index.js';
 import { MAIN_STORE, getSpinsCount, getState, grantItem, type GameStore } from './game.js';
 import { broadcastSeasonStart, broadcastText, getBot } from './notify.js';
-import { notifyOwner, transferSeasonGift } from './seasonGifts.js';
 import { config } from './config.js';
 
 export const SEASON_START_BALANCE = 25_000;
@@ -178,7 +176,7 @@ export function seasonLeaderboard(seasonId: number): SeasonLeaderboardEntry[] {
        WHERE su.season_id = ?`,
     )
     .all(seasonId) as Array<{ userId: number; username: string | null; balance: number; balanceUpdatedAt: number }>;
-  const sorted = rows.sort(seasonTopCompare).slice(0, 20);
+  const sorted = rows.sort(seasonTopCompare).slice(0, 100);
   const prizeName = (place: number): string | null => seasonPrizes(seasonId).find((p) => p.tier === place)?.giftName ?? null;
   return sorted.map((r, i) => ({
     rank: i + 1,
@@ -279,8 +277,10 @@ export function startSeason(durationDays: number): { ok: true; season: SeasonRow
   const id = tx();
   const season = db.prepare('SELECT * FROM seasons WHERE id = ?').get(id) as SeasonRow;
   const info = seasonInfoOf(season);
-  void broadcastSeasonStart(
-    [
+  // The bot always announces the raffle start. If the promo animation could
+  // not be delivered to anyone, a plain text broadcast goes out instead
+  void (async () => {
+    const startText = [
       '🎁 <b>Розыгрыш NFT — старт!</b>',
       '',
       `У всех участников — ${formatMoney(SEASON_START_BALANCE)} и чистый лист: рынка и ежедневных бонусов нет.`,
@@ -291,9 +291,10 @@ export function startSeason(durationDays: number): { ok: true; season: SeasonRow
       `⏳ ${daysLeftText(info.endsAt)}`,
       '',
       CLICKER_WARNING,
-    ].join('\n'),
-    true,
-  ).catch((e) => console.error('[season] start broadcast failed:', e instanceof Error ? e.message : e));
+    ].join('\n');
+    const res = await broadcastSeasonStart(startText, true);
+    if (res.sent === 0) await broadcastText(startText, true, true);
+  })().catch((e) => console.error('[season] start broadcast failed:', e instanceof Error ? e.message : e));
   return { ok: true, season };
 }
 
@@ -400,7 +401,8 @@ export async function finishSeason(seasonId: number): Promise<{ ok: true } | { o
     insertWinner.run(seasonId, i + 1, top[i]!.userId, top[i]!.tg_id, top[i]!.username, top[i]!.balance, top[i]!.balanceUpdatedAt);
   }
 
-  // Hand out assigned gifts to places 1-3
+  // Prizes are handed out MANUALLY by the admin — the raffle only announces
+  // the winners and promises delivery within an hour
   const medals = ['🥇', '🥈', '🥉'] as const;
   const results: string[] = [];
   for (let place = 1; place <= 3; place++) {
@@ -411,23 +413,18 @@ export async function finishSeason(seasonId: number): Promise<{ ok: true } | { o
       .prepare(`SELECT * FROM season_gifts WHERE season_id = ? AND tier = ? AND status = 'assigned'`)
       .get(seasonId, place) as SeasonGiftRow | undefined;
     if (!gift) { results.push(`${medals[place - 1]} ${name} — заработал ${formatMoney(winner.balance)} · приз не предусмотрен`); continue; }
-    const sent = await transferSeasonGift(gift, winner.tg_id, winner.userId);
-    if (sent.ok) {
-      db.prepare(`UPDATE season_gifts SET status = 'sent', sent_to_user_id = ?, sent_at = ? WHERE id = ?`).run(winner.userId, Date.now(), gift.id);
-      db.prepare(`UPDATE season_winners SET gift_id = ?, gift_sent_at = ? WHERE season_id = ? AND place = ?`).run(gift.gift_id, Date.now(), seasonId, place);
-      results.push(`${medals[place - 1]} ${name} — заработал ${formatMoney(winner.balance)} · приз ${nftAnchor(gift.name)} ✅`);
-      await dmUser(winner.tg_id, [
-        `🏆 Поздравляем — ты забрал ${place}-е место в «${esc(season.name)}»!`,
-        `Заработано: ${formatMoney(winner.balance)}`,
-        `Твой приз ${nftAnchor(gift.name)} уже у тебя 🎁`,
-        '',
-        CLICKER_WARNING,
-      ].join('\n'));
-    } else {
-      db.prepare(`UPDATE season_gifts SET status = 'failed', fail_reason = ? WHERE id = ?`).run(sent.reason, gift.id);
-      results.push(`${medals[place - 1]} ${name} — заработал ${formatMoney(winner.balance)} · приз ${nftAnchor(gift.name)} не передан ⚠️`);
-      void notifyOwner(`⚠️ Не удалось передать подарок «${gift.name}» (${name}): ${sent.reason}. Открой админку розыгрыша → склад → «Повторить».`);
-    }
+    // Close the prize record out: the admin hands the NFT over personally
+    db.prepare(`UPDATE season_gifts SET status = 'sent', sent_to_user_id = ?, sent_at = ? WHERE id = ?`).run(winner.userId, Date.now(), gift.id);
+    db.prepare(`UPDATE season_winners SET gift_id = ? WHERE season_id = ? AND place = ?`).run(gift.gift_id, seasonId, place);
+    results.push(`${medals[place - 1]} ${name} — заработал ${formatMoney(winner.balance)} · приз ${nftAnchor(gift.name)}`);
+    await dmUser(winner.tg_id, [
+      `🏆 Поздравляем — ты выиграл ${place}-е место в «${esc(season.name)}»!`,
+      `Заработано: ${formatMoney(winner.balance)}`,
+      `Твой приз — ${nftAnchor(gift.name)}.`,
+      'Админ выдаст его вручную в течение часа ⏳',
+      '',
+      CLICKER_WARNING,
+    ].join('\n'));
   }
 
   await broadcastText(
@@ -437,6 +434,7 @@ export async function finishSeason(seasonId: number): Promise<{ ok: true } | { o
       'Победители:',
       ...results,
       '',
+      '🎁 Призы будут выданы админом в течение часа.',
       'Следующий розыгрыш скоро — не пропусти.',
       '',
       CLICKER_WARNING,
@@ -543,17 +541,14 @@ export function listSeasonGifts(): SeasonGiftInfo[] {
   return (db.prepare('SELECT * FROM season_gifts ORDER BY id DESC').all() as SeasonGiftRow[]).map(giftInfo);
 }
 
-// ---------- telegram gifts sync ----------
+// ---------- prize pool: the admin's own Telegram gifts ----------
 
-/** The bot owner's unique gifts — deposit sources for the warehouse.
- *  onBot flags gifts already present in the warehouse */
+/** The bot owner's unique gifts — the prize pool. Prizes are handed out
+ *  manually, so nothing has to be transferred to the bot first */
 export async function fetchOwnerGifts(): Promise<OwnerGiftInfo[]> {
   const bot = getBot();
   if (!bot) throw new Error('Бот недоступен');
   const res = await bot.api.getUserGifts(config.adminTgId, { limit: 100 });
-  const known = new Set(
-    (db.prepare('SELECT gift_id FROM season_gifts').all() as Array<{ gift_id: string }>).map((r) => r.gift_id),
-  );
   const out: OwnerGiftInfo[] = [];
   for (const og of res.gifts) {
     if (og.type !== 'unique') continue;
@@ -563,28 +558,28 @@ export async function fetchOwnerGifts(): Promise<OwnerGiftInfo[]> {
       baseName: g.base_name,
       model: g.model.name,
       backdrop: g.backdrop.name,
-      onBot: known.has(g.name),
     });
   }
   return out;
 }
 
-/** Mirror the bot's own unique gifts into the warehouse (best-effort).
+/** Mirror the admin's own unique gifts into the prize pool (best-effort).
  *  Existing rows — in any status — are never touched */
-export async function syncBotGifts(): Promise<number> {
-  const bot = getBot();
-  const botId = (bot as { botInfo?: { id: number } } | null)?.botInfo?.id;
-  if (!bot || !botId) return 0;
-  const res = await bot.api.getUserGifts(botId, { limit: 100 });
+export async function syncOwnerGifts(): Promise<number> {
+  let gifts: OwnerGiftInfo[];
+  try {
+    gifts = await fetchOwnerGifts();
+  } catch (e) {
+    console.error('[season] owner gifts sync failed:', e instanceof Error ? e.message : e);
+    return 0;
+  }
   let added = 0;
-  for (const og of res.gifts) {
-    if (og.type !== 'unique') continue;
-    const g = og.gift;
+  for (const g of gifts) {
     const exists = db.prepare('SELECT 1 FROM season_gifts WHERE gift_id = ?').get(g.name);
     if (exists) continue;
     db.prepare(
       `INSERT INTO season_gifts (gift_id, name, details, status, created_at) VALUES (?, ?, ?, 'in_warehouse', ?)`,
-    ).run(g.name, g.base_name, `${g.model.name} · ${g.backdrop.name}`, Date.now());
+    ).run(g.name, g.baseName, `${g.model} · ${g.backdrop}`, Date.now());
     added++;
   }
   return added;
@@ -618,28 +613,6 @@ export function findSeasonPlayer(rawUsername: string): SeasonAdminPlayerPreview 
     seasonPlates: plates,
     participates: su !== undefined,
   };
-}
-
-export function addSeasonGift(input: SeasonGiftAddInput): { ok: true; gift: SeasonGiftInfo } | { ok: false; error: string } {
-  const giftId = input.giftId.trim();
-  const name = input.name.trim();
-  if (!giftId) return { ok: false, error: 'Укажи идентификатор подарка (gift_id)' };
-  if (!name) return { ok: false, error: 'Укажи название подарка' };
-  const exists = db.prepare('SELECT 1 FROM season_gifts WHERE gift_id = ?').get(giftId);
-  if (exists) return { ok: false, error: 'Подарок с таким gift_id уже на складе' };
-  db.prepare(
-    `INSERT INTO season_gifts (gift_id, name, details, status, created_at) VALUES (?, ?, ?, 'in_warehouse', ?)`,
-  ).run(giftId, name, input.details?.trim() || null, Date.now());
-  const row = db.prepare('SELECT * FROM season_gifts WHERE gift_id = ?').get(giftId) as SeasonGiftRow;
-  return { ok: true, gift: giftInfo(row) };
-}
-
-export function deleteSeasonGift(id: number): { ok: true } | { ok: false; error: string } {
-  const gift = db.prepare('SELECT * FROM season_gifts WHERE id = ?').get(id) as SeasonGiftRow | undefined;
-  if (!gift) return { ok: false, error: 'Подарок не найден' };
-  if (gift.status !== 'in_warehouse') return { ok: false, error: 'Подарок уже назначен/выдан' };
-  db.prepare('DELETE FROM season_gifts WHERE id = ?').run(id);
-  return { ok: true };
 }
 
 export function setSeasonPrizes(
@@ -680,52 +653,9 @@ export function setSeasonPrizes(
   }
 }
 
-export async function retrySeasonGift(id: number): Promise<{ ok: true; gift: SeasonGiftInfo } | { ok: false; error: string }> {
-  const gift = db.prepare('SELECT * FROM season_gifts WHERE id = ?').get(id) as SeasonGiftRow | undefined;
-  if (!gift) return { ok: false, error: 'Подарок не найден' };
-  if (gift.status !== 'failed') return { ok: false, error: 'Подарок не в статусе «ошибка»' };
-  if (!gift.season_id || !gift.tier) return { ok: false, error: 'Подарок не привязан к месту' };
-  const winner = db
-    .prepare('SELECT w.user_id, u.tg_id, u.username FROM season_winners w JOIN users u ON u.id = w.user_id WHERE w.season_id = ? AND w.place = ?')
-    .get(gift.season_id, gift.tier) as { user_id: number; tg_id: number; username: string | null } | undefined;
-  if (!winner) return { ok: false, error: 'Победитель не найден' };
-  const sent = await transferSeasonGift(gift, winner.tg_id, winner.user_id);
-  if (sent.ok) {
-    db.prepare(`UPDATE season_gifts SET status = 'sent', sent_to_user_id = ?, sent_at = ?, fail_reason = NULL WHERE id = ?`).run(winner.user_id, Date.now(), id);
-    db.prepare('UPDATE season_winners SET gift_id = ?, gift_sent_at = ? WHERE season_id = ? AND place = ?').run(gift.gift_id, Date.now(), gift.season_id, gift.tier);
-  } else {
-    db.prepare('UPDATE season_gifts SET fail_reason = ? WHERE id = ?').run(sent.reason, id);
-    return { ok: false, error: sent.reason };
-  }
-  const row = db.prepare('SELECT * FROM season_gifts WHERE id = ?').get(id) as SeasonGiftRow;
-  return { ok: true, gift: giftInfo(row) };
-}
-
-/** Manual fallback: the owner transferred the gift by hand in Telegram */
-export function markSeasonGiftSent(id: number): { ok: true; gift: SeasonGiftInfo } | { ok: false; error: string } {
-  const gift = db.prepare('SELECT * FROM season_gifts WHERE id = ?').get(id) as SeasonGiftRow | undefined;
-  if (!gift) return { ok: false, error: 'Подарок не найден' };
-  if (gift.status === 'sent') return { ok: false, error: 'Уже отмечен как выданный' };
-  let userId: number | null = null;
-  if (gift.season_id && gift.tier) {
-    const w = db.prepare('SELECT user_id FROM season_winners WHERE season_id = ? AND place = ?').get(gift.season_id, gift.tier) as { user_id: number } | undefined;
-    userId = w?.user_id ?? null;
-  }
-  db.prepare(`UPDATE season_gifts SET status = 'sent', sent_to_user_id = ?, sent_at = ?, fail_reason = NULL WHERE id = ?`).run(userId, Date.now(), id);
-  if (gift.season_id && gift.tier) {
-    db.prepare('UPDATE season_winners SET gift_id = ?, gift_sent_at = ? WHERE season_id = ? AND place = ?').run(gift.gift_id, Date.now(), gift.season_id, gift.tier);
-  }
-  const row = db.prepare('SELECT * FROM season_gifts WHERE id = ?').get(id) as SeasonGiftRow;
-  return { ok: true, gift: giftInfo(row) };
-}
-
 export async function adminSeasonState(): Promise<SeasonAdminState> {
-  // Mirror the bot's inventory into the warehouse before answering
-  try {
-    await syncBotGifts();
-  } catch (e) {
-    console.error('[season] warehouse sync failed:', e instanceof Error ? e.message : e);
-  }
+  // Mirror the admin's own Telegram gifts into the prize pool before answering
+  await syncOwnerGifts();
   const active = getActiveSeason();
   const season = active ?? getLatestSeason();
   const gifts = listSeasonGifts();

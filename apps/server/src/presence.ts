@@ -1,6 +1,6 @@
 /** Player presence for the admin «online» counter: every authenticated API
  *  request touches last_seen_at (throttled), online = activity within the
- *  last 5 minutes */
+ *  last 30 seconds */
 import { db } from './db/index.js';
 
 const TOUCH_THROTTLE_MS = 30_000;
@@ -13,8 +13,10 @@ export function touchLastSeen(userId: number, now: number = Date.now()): void {
   db.prepare('UPDATE users SET last_seen_at = ? WHERE id = ?').run(now, userId);
 }
 
-/** Players with activity within the last `windowMs` */
-export function countOnline(windowMs = 300_000, now: number = Date.now()): number {
+/** Players with activity within the last `windowMs`.
+ *  The default window matches the touch throttle: a player making requests
+ *  at least every 30 s stays continuously online */
+export function countOnline(windowMs = TOUCH_THROTTLE_MS, now: number = Date.now()): number {
   return (
     db
       .prepare('SELECT COUNT(*) AS c FROM users WHERE last_seen_at IS NOT NULL AND last_seen_at > ?')

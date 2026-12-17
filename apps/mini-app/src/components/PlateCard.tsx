@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { RARITIES, formatMoney, type PlateModifiersDetail, type Rarity } from '@burnomer/shared';
+import { RARITIES, formatMoney, blatDecodeText, showBlatDecode, type PlateModifiersDetail, type Rarity } from '@burnomer/shared';
 import { PlateView } from './Plate';
 
 interface PlateCardProps {
@@ -41,6 +41,8 @@ export const PlateCard = memo(
   const rarity = plate.rarity as Rarity;
   const meta = RARITIES[rarity] ?? RARITIES.common;
   const showMeta = revealed || !reel;
+  // «Блатные» номера: цифры 777 или известная спецсерия — показываем расшифровку букв
+  const decodeText = showMeta && showBlatDecode(plate.chars, rarity) ? blatDecodeText(plate.chars, plate.region) : null;
 
   return (
     <div
@@ -77,6 +79,8 @@ export const PlateCard = memo(
           onReelDone={onReelDone}
         />
       </div>
+
+      {decodeText && <div className="series-decode">{decodeText}</div>}
 
       {showMeta && (
         <div className="result-info">

@@ -16,7 +16,8 @@ export type ShopItemId =
   | 'money_10'
   | 'money_15'
   | 'guarantee_epic'
-  | 'guarantee_mythic';
+  | 'guarantee_mythic'
+  | 'guarantee_legendary';
 
 export interface ShopItem {
   id: ShopItemId;
@@ -145,6 +146,17 @@ export const SHOP_ITEMS: Record<ShopItemId, ShopItem> = {
     value: 1,
     durationMs: null,
   },
+  // Только для промокодов: в звезды не продаётся (нет в SHOP_CATALOG)
+  guarantee_legendary: {
+    id: 'guarantee_legendary',
+    category: 'guarantee',
+    name: 'Гарантированная легендарка',
+    description: 'Следующая крутка бесплатна и даст легендарный номер',
+    icon: '🎯',
+    priceStars: 500,
+    value: 1,
+    durationMs: null,
+  },
 };
 
 /** Display order for the shop screen */
@@ -259,45 +271,56 @@ export function canActivate(
   return { ok: true };
 }
 
-/** 'epic' / 'mythic' for guarantee items, null for everything else */
-export function guaranteeRarityOf(itemId: ShopItemId): Extract<Rarity, 'epic' | 'mythic'> | null {
+/** 'epic' / 'mythic' / 'legendary' for guarantee items, null for everything else */
+export function guaranteeRarityOf(itemId: ShopItemId): Extract<Rarity, 'epic' | 'mythic' | 'legendary'> | null {
   if (itemId === 'guarantee_epic') return 'epic';
   if (itemId === 'guarantee_mythic') return 'mythic';
+  if (itemId === 'guarantee_legendary') return 'legendary';
   return null;
 }
 
 const MAX_GUARANTEE_TRIES = 200_000;
 
-/** Fallback construction used only if rejection sampling misses (practically never) */
-function buildGuaranteedPlate(kind: 'epic' | 'mythic', luck: number, rng: RollSource): GeneratedPlate {
+/** Fallback construction used only if rejection sampling misses (practically
+ *  never). Each builder pins the pattern of its rarity under the CURRENT
+ *  combo ladder */
+function buildGuaranteedPlate(kind: 'epic' | 'mythic' | 'legendary', rng: RollSource): GeneratedPlate {
   const LETTERS = 'ABEKMHOPCTYX';
   const pick = () => LETTERS[Math.floor(rng.next() * LETTERS.length) % LETTERS.length]!;
   const shift = (ch: string) => LETTERS[(LETTERS.indexOf(ch) + 1) % LETTERS.length]!;
   const digit = Math.floor(rng.next() * 10);
-  const l1 = pick();
-  const l2 = pick();
-  if (kind === 'epic') {
-    // three identical digits, letters not all same and no letter pair → epic
-    const l3 = shift(l2);
-    return generatePlate(luck, {
-      rarityRoll: 0, letter1: LETTERS.indexOf(l1) / 12 + 0.001, digit1: digit / 10 + 0.01,
-      digit2: digit / 10 + 0.01, digit3: digit / 10 + 0.01,
-      letter2: LETTERS.indexOf(l2) / 12 + 0.001, letter3: LETTERS.indexOf(l3) / 12 + 0.001,
-      region: rng.next(), quality: rng.next(),
+  const rolls = (l1: number, d1: number, d2: number, d3: number, l2: number, l3: number): GeneratedPlate =>
+    generatePlate(0, {
+      rarityRoll: 0,
+      letter1: l1 / 12 + 0.001,
+      digit1: d1 / 10 + 0.01,
+      digit2: d2 / 10 + 0.01,
+      digit3: d3 / 10 + 0.01,
+      letter2: l2 / 12 + 0.001,
+      letter3: l3 / 12 + 0.001,
+      region: rng.next(),
+      quality: rng.next(),
     });
+  const li = (ch: string) => LETTERS.indexOf(ch);
+  if (kind === 'legendary') {
+    // три одинаковые цифры, буквы не все одинаковые → legendary
+    const l1 = pick();
+    return rolls(li(l1), digit, digit, digit, li(l1), li(shift(l1)));
   }
-  // three identical digits + letter pair, first letter different → mythic
-  return generatePlate(luck, {
-    rarityRoll: 0, letter1: LETTERS.indexOf(shift(l1)) / 12 + 0.001, digit1: digit / 10 + 0.01,
-    digit2: digit / 10 + 0.01, digit3: digit / 10 + 0.01,
-    letter2: LETTERS.indexOf(l1) / 12 + 0.001, letter3: LETTERS.indexOf(l1) / 12 + 0.001,
-    region: rng.next(), quality: rng.next(),
-  });
+  const l = pick();
+  if (kind === 'epic') {
+    // все буквы одинаковые, цифры различные (без пар и троек) → epic
+    const d2 = (digit + 1) % 10;
+    const d3 = (digit + 2) % 10;
+    return rolls(li(l), digit, d2, d3, li(l), li(l));
+  }
+  // все буквы одинаковые + пара цифр → mythic
+  return rolls(li(l), digit, digit, (digit + 1) % 10, li(l), li(l));
 }
 
 /** Roll until the combination pattern matches the guaranteed rarity */
 export function generateGuaranteedPlate(
-  kind: 'epic' | 'mythic',
+  kind: 'epic' | 'mythic' | 'legendary',
   luck: number,
   rng: RollSource,
 ): GeneratedPlate {
@@ -305,5 +328,5 @@ export function generateGuaranteedPlate(
     const plate = generatePlate(luck, randomRolls(rng));
     if (plate.rarity === kind) return plate;
   }
-  return buildGuaranteedPlate(kind, luck, rng);
+  return buildGuaranteedPlate(kind, rng);
 }

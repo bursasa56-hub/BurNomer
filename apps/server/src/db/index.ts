@@ -303,7 +303,7 @@ addColumnIfMissing('users', 'tutorial_step INTEGER NOT NULL DEFAULT 0');
 addColumnIfMissing('users', 'season_intro_seen INTEGER NOT NULL DEFAULT 0');
 /** Id of the season whose intro was last dismissed — the intro replays on every new raffle */
 addColumnIfMissing('users', 'season_intro_season INTEGER NOT NULL DEFAULT 0');
-/** Last solved anti-autoclicker captcha — the next spin needs one an hour later */
+/** Last solved anti-autoclicker captcha — the counter gates again after 100 spins */
 addColumnIfMissing('users', 'captcha_solved_at INTEGER');
 /** Spins since the last captcha — every 100 (any mode) the next spin is gated */
 addColumnIfMissing('users', 'spins_since_captcha INTEGER NOT NULL DEFAULT 0');

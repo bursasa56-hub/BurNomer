@@ -10,3 +10,4 @@ export * from './season';
 export * from './social';
 export * from './tasks';
 export * from './captcha';
+export * from './series';

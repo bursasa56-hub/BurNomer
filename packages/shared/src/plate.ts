@@ -129,6 +129,116 @@ export interface PlateModifiers {
   old: boolean;
 }
 
+/** «Блатная» серия: народная расшифровка + ведомство + исторические регионы */
+export interface BlatSeriesInfo {
+  /** Народная (блатная) расшифровка букв */
+  decode: string;
+  /** Кем исторически использовалась серия */
+  org: string;
+  /** Регионы, за которыми серия закреплена исторически (московские коды) */
+  regions?: string[];
+}
+
+/** Известные спецсерии — ВСЕГДА легендарные, на любых цифрах.
+ *  Буквы хранятся латиницей, как и весь номер */
+export const BLAT_SERIES: Record<string, BlatSeriesInfo> = {
+  AMP: {
+    decode: 'Автомобили Мэра и Правительства',
+    org: 'самая блатная спецсерия: первые лица государства, Госдума, ФСО, ФСБ, МВД, Прокуратура, СК; на 77 — ЦА МВД',
+    regions: ['77', '97', '99', '177', '197', '199', '797', '777'],
+  },
+  EKX: {
+    decode: 'Еду Как Хочу',
+    org: 'ФСО России',
+    regions: ['77', '97', '99', '177', '197', '199', '797', '777'],
+  },
+  XXX: {
+    decode: 'Три Икса — расшифровке не подлежит',
+    org: 'гараж ФСБ России',
+    regions: ['77', '99'],
+  },
+  MMM: {
+    decode: 'Машины Московских Ментов',
+    org: 'служебные авто МВД г. Москвы',
+    regions: ['77', '99', '97', '177', '197', '199'],
+  },
+  AMO: {
+    decode: 'Автомобили Мэрии и Органов власти',
+    org: 'администрация, министерства, государственные учреждения',
+    regions: ['77', '99', '97', '177', '197', '199'],
+  },
+  AOO: {
+    decode: 'Гараж Управделами Президента',
+    org: 'Управление делами Президента',
+    regions: ['77', '99'],
+  },
+  BOO: {
+    decode: 'Гараж Управделами Президента',
+    org: 'Управление делами Президента',
+    regions: ['77', '99'],
+  },
+  MOO: {
+    decode: 'Гараж Управделами Президента',
+    org: 'Управление делами Президента',
+    regions: ['77', '99'],
+  },
+  COO: {
+    decode: 'Гараж Управделами Президента',
+    org: 'Управление делами Президента',
+    regions: ['77', '99'],
+  },
+  AKP: {
+    decode: 'Автомобиль Криминального Розыска',
+    org: 'служебные машины МВД',
+    regions: ['77', '177'],
+  },
+  BKP: {
+    decode: 'Батальон Криминального Розыска',
+    org: 'служебные машины МВД',
+    regions: ['77', '177'],
+  },
+  CKP: {
+    decode: 'Следственный Комитет России',
+    org: 'служебные машины СК России',
+    regions: ['197', '199'],
+  },
+  CCC: {
+    decode: 'Секретная Служба Связи',
+    org: 'Центр спецсвязи, Фельдъегерская служба, ФНС, таможня, ГУИН и ГОХРАНа',
+    regions: ['77', '97', '99'],
+  },
+  EPE: {
+    decode: 'Единая Россия Едет',
+    org: 'номенклатурная серия членов партии «Единая Россия»',
+    regions: ['77', '177'],
+  },
+  OOO: {
+    decode: 'Охрана Особого Назначения',
+    org: 'гараж ФСБ — легендарные «три Ольги»',
+    regions: ['77', '99'],
+  },
+  MMP: {
+    decode: 'Машины Ментов и Федералов',
+    org: 'баланс органов МВД и ФСБ',
+    regions: ['77', '99'],
+  },
+  BMP: {
+    decode: 'Блатные Машины России',
+    org: 'баланс органов МВД и ФСБ',
+    regions: ['77', '99'],
+  },
+  PMP: {
+    decode: 'Придворный Министерский Руль',
+    org: 'серия Министерства юстиции — доступнее ММР и ВМР',
+    regions: ['77', '99'],
+  },
+  AMM: {
+    decode: 'Автомобиль Московской Милиции',
+    org: 'аппарат МВД и СК по Московской области',
+    regions: ['50', '90', '150', '190', '750'],
+  },
+};
+
 export interface PlateModifiersDetail {
   id: keyof PlateModifiers | 'quality';
   label: string;
@@ -219,10 +329,11 @@ export interface GenerateRolls {
  * - common: no pattern at all
  * - uncommon: repeated digits or letters (pair)
  * - rare: digits or letters mirrored (В101ОВ, А123ВА)
- * - epic: ALL digits identical or ALL letters identical (В241ВВ, К777КМ)
- * - mythic: identical digits + a pair of letters (М777КК), or the reverse
- *   (all letters + a pair of digits: К747КК)
- * - legendary: identical letters AND identical digits (А111АА)
+ * - epic: ALL letters identical (В241ВВ)
+ * - mythic: ALL letters identical + a pair of digits (К747КК)
+ * - legendary: identical letters AND identical digits (А111АА), or ANY plate
+ *   with three identical digits — «три семёрки» и прочие (К777ВМ, Е555КХ),
+ *   or any «блатная» спецсерия (АМР, ЕКХ, ХХХ…) на любых цифрах
  * - secret: legendary with letters that look like their digits (О000ОО, В888ВВ)
  */
 export function comboRarity(chars: string): Rarity {
@@ -246,8 +357,12 @@ export function comboRarity(chars: string): Rarity {
     return 'secret';
   }
   if (lettersAllSame && threeDigits) return 'legendary';
-  if ((threeDigits && doubleLetters) || (lettersAllSame && twoDigits)) return 'mythic';
-  if (threeDigits || lettersAllSame) return 'epic';
+  // Любые три одинаковые цифры — легендарный номер
+  if (threeDigits) return 'legendary';
+  // Блатная спецсерия — легендарная на любых цифрах
+  if (BLAT_SERIES[L1 + L2 + L3]) return 'legendary';
+  if (lettersAllSame && twoDigits) return 'mythic';
+  if (lettersAllSame) return 'epic';
   if (letterMirror || digitPalindrome) return 'rare';
   if (doubleLetters || twoDigits) return 'uncommon';
   return 'common';

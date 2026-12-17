@@ -3,7 +3,7 @@ import { InputFile, InlineKeyboard } from 'grammy';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { RARITIES, toCyrillic, type BroadcastMediaKind, type Rarity } from '@burnomer/shared';
+import { RARITIES, toCyrillic, blatDecodeText, type BroadcastMediaKind, type Rarity } from '@burnomer/shared';
 import { db } from './db/index.js';
 import { config } from './config.js';
 
@@ -65,6 +65,8 @@ function platePatternText(chars: string): string {
 function formatRarePlateAnnouncement(username: string | null, tgId: number, plate: RarePlateInfo, modeLabel: string): string {
   const rarity = plate.rarity as Rarity;
   const adjective = RARITY_ADJECTIVE[rarity] ?? RARITIES[rarity]?.name.toLowerCase() ?? rarity;
+  // «Блатные» номера (777 или известная спецсерия) публикуются с расшифровкой букв
+  const decode = blatDecodeText(plate.chars, plate.region);
   return [
     `<b>BurNomer · редкая находка</b>`,
     ``,
@@ -73,6 +75,7 @@ function formatRarePlateAnnouncement(username: string | null, tgId: number, plat
     `Россия · ${toCyrillic(plate.chars)} ${plate.region}`,
     ``,
     platePatternText(plate.chars),
+    ...(decode ? ['', decode] : []),
     ``,
     `Режим: ${modeLabel}`,
   ].join('\n');

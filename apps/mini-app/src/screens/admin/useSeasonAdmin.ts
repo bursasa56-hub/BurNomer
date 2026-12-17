@@ -4,7 +4,7 @@ import { api } from '../../api';
 import { useStore } from '../../state';
 import { errorText } from './ui';
 
-/** Season admin state (season, participants, warehouse, prizes) plus the
+/** Season admin state (season, participants, prize pool, prizes) plus the
  *  reload-after-action helper shared by the season sections */
 export function useSeasonAdmin() {
   const { setError } = useStore();

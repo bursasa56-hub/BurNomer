@@ -1,8 +1,7 @@
-/** Anti-autoclicker captcha: once an hour the next spin requires typing the
- *  text from a plate. Issued and verified server-side only — a bot cannot
- *  skip the gate by calling the spin API directly */
-
-export const CAPTCHA_INTERVAL_MS = 3_600_000;
+/** Anti-autoclicker captcha: strictly every 100 spins (in one sitting, without
+ *  leaving the game) the next spin requires typing the text from a plate.
+ *  Issued and verified server-side only — a bot cannot skip the gate by
+ *  calling the spin API directly */
 
 /** After this many spins (any mode) the next spin needs the captcha again */
 export const CAPTCHA_EVERY_SPINS = 100;

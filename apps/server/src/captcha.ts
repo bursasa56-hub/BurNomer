@@ -1,13 +1,12 @@
-/** Anti-autoclicker captcha. Once an hour the next spin requires typing the
- *  text from a plate. The challenge lives server-side; a failed attempt
- *  hands out a different text within the same window. A player hanging on
- *  the window for 5+ minutes is flagged for the admin «Подозрительные» list
- *  (no DMs — the owner checks the section themselves) */
+/** Anti-autoclicker captcha. Strictly every 100 spins (any mode, without
+ *  leaving the game) the next spin requires typing the text from a plate.
+ *  The challenge lives server-side; a failed attempt hands out a different
+ *  text within the same window. A player hanging on the window for 5+ minutes
+ *  is flagged for the admin «Подозрительные» list (no DMs — the owner checks
+ *  the section themselves) */
 import { randomBytes } from 'node:crypto';
 import {
   CAPTCHA_EVERY_SPINS,
-  CAPTCHA_INTERVAL_MS,
-  CAPTCHA_LENGTH,
   CAPTCHA_STUCK_MS,
   generateCaptchaText,
   normalizeCaptchaAnswer,
@@ -27,9 +26,9 @@ interface ChallengeRow {
 export function isCaptchaRequired(user: UserRow): boolean {
   // a player who has not finished the tutorial never meets the captcha
   if (user.tutorial_done !== 1) return false;
-  // never solved, an hour passed, or 100 spins (any mode) since the last captcha
+  // never solved (first captcha / admin forced one)…
   if (user.captcha_solved_at === null) return true;
-  if (Date.now() - user.captcha_solved_at >= CAPTCHA_INTERVAL_MS) return true;
+  // …or strictly 100 spins (any mode) since the last captcha
   return user.spins_since_captcha >= CAPTCHA_EVERY_SPINS;
 }
 
@@ -70,7 +69,7 @@ export function solveCaptcha(user: UserRow, token: string, answer: string): { ok
   }
   db.prepare('DELETE FROM captcha_challenges WHERE user_id = ?').run(user.id);
   const now = Date.now();
-  // solving clears both gates: the hour starts over, the spin counter resets
+  // solving resets the spin counter — the next captcha is 100 spins away
   db.prepare('UPDATE users SET captcha_solved_at = ?, spins_since_captcha = 0 WHERE id = ?').run(now, user.id);
   // keep the caller's row in sync (spin() does the same with the balance)
   user.captcha_solved_at = now;
@@ -117,8 +116,8 @@ export function dismissCaptchaFlag(id: number): { ok: true } | { ok: false; erro
 }
 
 /** Admin action: the player's very next spin needs the captcha (one spin),
- *  even if their hourly window has not passed yet. After solving it the
- *  regular hourly cycle restarts from the moment of solving */
+ *  even if the 100-spin counter has not reached the limit yet. After solving
+ *  it the regular cycle restarts: 100 more spins before the next gate */
 export function forceCaptcha(userId: number): { ok: true } | { ok: false; error: string } {
   const exists = db.prepare('SELECT 1 FROM users WHERE id = ?').get(userId);
   if (!exists) return { ok: false, error: 'Игрок не найден' };

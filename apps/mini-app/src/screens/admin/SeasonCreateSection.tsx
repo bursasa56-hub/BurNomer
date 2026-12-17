@@ -12,8 +12,9 @@ const DURATIONS = [
   { days: 14, label: '14 дней' },
 ];
 
-/** Prepare the next raffle: duration + prizes for the top-3 (from the NFT
- *  warehouse) + launch. While a raffle is running the prize picks apply to it */
+/** Prepare the next raffle: duration + prizes for the top-3 (picked from the
+ *  admin's own Telegram NFT gifts) + launch. While a raffle is running the
+ *  prize picks apply to it. Prizes are handed out manually after the finish */
 export function SeasonCreateSection({ setSection }: { setSection(s: AdminSection): void }) {
   const { admin, act } = useSeasonAdmin();
   const { refresh } = useStore();
@@ -76,7 +77,7 @@ export function SeasonCreateSection({ setSection }: { setSection(s: AdminSection
       </div>
 
       <div className="card">
-        <div className="shop-section-title">ПРИЗЫ ТОП-3 (ИЗ СКЛАДА)</div>
+        <div className="shop-section-title">ПРИЗЫ ТОП-3 (ТВОИ NFT)</div>
         {[1, 2, 3].map((tier) => {
           const selected = prizes[tier - 1];
           const options = admin.gifts.filter((g) => g.status === 'in_warehouse' || g.id === selected);
@@ -98,13 +99,10 @@ export function SeasonCreateSection({ setSection }: { setSection(s: AdminSection
           );
         })}
         <div className="season-hint">
-          {active
-            ? 'Розыгрыш уже идёт — изменения призов применятся к нему'
-            : 'Призы закрепятся за следующим розыгрышем при запуске'}
+          Выбирай NFT из своего инвентаря Telegram. После итогов победителям придёт сообщение —
+          ты выдаёшь призы вручную в течение часа.
+          {active && ' Розыгрыш уже идёт — изменения призов применятся к нему.'}
         </div>
-        <button className="btn" onClick={() => setSection('season-warehouse')}>
-          СКЛАД NFT
-        </button>
       </div>
 
       {active ? (

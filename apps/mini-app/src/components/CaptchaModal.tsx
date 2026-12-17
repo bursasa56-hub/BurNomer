@@ -106,7 +106,7 @@ export function CaptchaModal({ open, onSolved }: { open: boolean; onSolved(): vo
     api
       .captchaIssue()
       .then((res) => {
-        // the hour passed somewhere between the gate check and now
+        // the 100-spin counter filled up somewhere between the gate check and now
         if (!res.required || !res.token || !res.text) {
           onSolvedRef.current();
           return;
@@ -163,7 +163,7 @@ export function CaptchaModal({ open, onSolved }: { open: boolean; onSolved(): vo
       <div className="captcha-card card">
         <div className="captcha-title">ПОДТВЕРДИ, ЧТО ТЫ ЧЕЛОВЕК</div>
         <p className="captcha-sub">
-          Раз в час или каждые 100 круток генератор просит подтвердить проверку — так мы ловим автокликеры. Просто введи
+          Каждые 100 круток генератор просит подтвердить, что ты человек — так мы ловим автокликеры. Просто введи
           символы с таблички.
         </p>
         {issueFailed ? (
