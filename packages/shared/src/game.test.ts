@@ -51,6 +51,20 @@ test('computePrice multiplies modifiers', () => {
   assert.equal(computePrice('common', none, 0.5, 1), 750);
 });
 
+test('legendary price is clamped into the 700k–1M corridor', () => {
+  const triple = { doubleLetters: false, twoDigits: false, threeDigits: true, palindrome: false, straight: false, old: false };
+  const triplePair = { ...triple, doubleLetters: true };
+  // raw price far above the corridor → capped at 1 000 000
+  assert.equal(computePrice('legendary', triplePair, 1, 2), 1_000_000);
+  assert.equal(computePrice('legendary', triple, 1, 2), 1_000_000);
+  // raw price below the corridor → raised to 700 000
+  assert.equal(computePrice('legendary', triple, 0.5, 1), 700_000);
+  // typical rolls land inside the corridor untouched
+  const mid = computePrice('legendary', triple, 0.85, 1);
+  assert.ok(mid >= 700_000 && mid <= 1_000_000, `mid price ${mid}`);
+  assert.equal(computePrice('mythic', triplePair, 1, 2), 100_000 * 3 * 1.5 * 2, 'mythic is not clamped');
+});
+
 test('generatePlate is deterministic given rolls', () => {
   const rolls = randomRolls(mulberry32(3));
   const a = generatePlate(0, rolls);

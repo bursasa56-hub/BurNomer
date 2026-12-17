@@ -285,6 +285,10 @@ export function detectModifiers(chars: string, quality: number): PlateModifiers 
   return { doubleLetters, twoDigits, threeDigits, palindrome, straight, old };
 }
 
+/** Диапазон цены легендарного номера — «от 700 тысяч до миллиона» */
+export const LEGENDARY_PRICE_MIN = 700_000;
+export const LEGENDARY_PRICE_MAX = 1_000_000;
+
 export function computePrice(rarity: Rarity, mods: PlateModifiers, quality: number, regionMult: number): number {
   const base = RARITIES[rarity].basePrice;
   let mult = 1;
@@ -293,7 +297,13 @@ export function computePrice(rarity: Rarity, mods: PlateModifiers, quality: numb
   }
   mult *= quality;
   mult *= regionMult;
-  return Math.round(base * mult);
+  const price = Math.round(base * mult);
+  // Легендарки всегда стоят в коридоре 700k–1M: модификаторы и регион
+  // задают место внутри коридора, но за его пределы не выходят
+  if (rarity === 'legendary') {
+    return Math.min(LEGENDARY_PRICE_MAX, Math.max(LEGENDARY_PRICE_MIN, price));
+  }
+  return price;
 }
 
 export function describeModifiers(mods: PlateModifiers, quality: number): PlateModifiersDetail[] {
