@@ -329,11 +329,12 @@ export interface GenerateRolls {
  * - common: no pattern at all
  * - uncommon: repeated digits or letters (pair)
  * - rare: digits or letters mirrored (В101ОВ, А123ВА)
- * - epic: ALL letters identical (В241ВВ)
- * - mythic: ALL letters identical + a pair of digits (К747КК)
- * - legendary: identical letters AND identical digits (А111АА), or ANY plate
- *   with three identical digits — «три семёрки» и прочие (К777ВМ, Е555КХ),
- *   or any «блатная» спецсерия (АМР, ЕКХ, ХХХ…) на любых цифрах
+ * - epic: ALL digits identical or ALL letters identical (В241ВВ, К555КМ)
+ * - mythic: identical digits + a pair of letters (М444КК), or the reverse
+ *   (all letters + a pair of digits: К747КК)
+ * - legendary: identical letters AND identical digits (А111АА), or three
+ *   identical digits + a «блатная» спецсерия (Е555КХ, А777МР). Три
+ *   одинаковые цифры — обязательны
  * - secret: legendary with letters that look like their digits (О000ОО, В888ВВ)
  */
 export function comboRarity(chars: string): Rarity {
@@ -357,12 +358,10 @@ export function comboRarity(chars: string): Rarity {
     return 'secret';
   }
   if (lettersAllSame && threeDigits) return 'legendary';
-  // Любые три одинаковые цифры — легендарный номер
-  if (threeDigits) return 'legendary';
-  // Блатная спецсерия — легендарная на любых цифрах
-  if (BLAT_SERIES[L1 + L2 + L3]) return 'legendary';
-  if (lettersAllSame && twoDigits) return 'mythic';
-  if (lettersAllSame) return 'epic';
+  // три одинаковые цифры + блатная спецсерия → легендарный
+  if (threeDigits && BLAT_SERIES[L1 + L2 + L3]) return 'legendary';
+  if ((threeDigits && doubleLetters) || (lettersAllSame && twoDigits)) return 'mythic';
+  if (threeDigits || lettersAllSame) return 'epic';
   if (letterMirror || digitPalindrome) return 'rare';
   if (doubleLetters || twoDigits) return 'uncommon';
   return 'common';

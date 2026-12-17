@@ -35,12 +35,14 @@ const SHOP_SECTIONS: Array<{ title: string; ids: ShopItemId[] }> = [
 
 export function BuffChip({ itemId, expiresAt, now }: { itemId: ShopItemId; expiresAt: number | null; now: number }) {
   const item = SHOP_ITEMS[itemId];
+  const guaranteeLabel = item.id === 'guarantee_epic' ? 'ЭПИК' : item.id === 'guarantee_mythic' ? 'МИФИК' : 'ЛЕГЕНДА';
+  const guaranteeClass = item.id === 'guarantee_epic' ? '' : item.id === 'guarantee_mythic' ? 'buff-chip-mythic' : 'buff-chip-legendary';
   return (
-    <div className={`buff-chip buff-chip-${item.category} ${item.id === 'guarantee_mythic' ? 'buff-chip-mythic' : ''}`}>
+    <div className={`buff-chip buff-chip-${item.category} ${item.category === 'guarantee' ? guaranteeClass : ''}`}>
       <span className="buff-chip-icon">{itemBigIcon(item, 14)}</span>
       <span className="buff-chip-label">
         {item.category === 'guarantee' ? (
-          <>ГАРАНТ · {item.id === 'guarantee_epic' ? 'ЭПИК' : 'МИФИК'}</>
+          <>ГАРАНТ · {guaranteeLabel}</>
         ) : (
           <>
             {item.category === 'luck' ? `УДАЧА ×${item.value}` : item.category === 'speed' ? 'БЫСТРО' : `ДЕНЬГИ ×${item.value}`}

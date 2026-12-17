@@ -1,5 +1,5 @@
 import type { PlayerStats } from './upgrades';
-import { generatePlate, randomRolls, type GeneratedPlate, type RollSource } from './plate';
+import { BLAT_SERIES, generatePlate, randomRolls, type GeneratedPlate, type RollSource } from './plate';
 import { RARITY_ORDER, type Rarity } from './rarity';
 
 /** Categories of paid buffs. Within one category only a single buff can run */
@@ -286,8 +286,8 @@ const MAX_GUARANTEE_TRIES = 200_000;
  *  combo ladder */
 function buildGuaranteedPlate(kind: 'epic' | 'mythic' | 'legendary', rng: RollSource): GeneratedPlate {
   const LETTERS = 'ABEKMHOPCTYX';
+  const SERIES = Object.keys(BLAT_SERIES);
   const pick = () => LETTERS[Math.floor(rng.next() * LETTERS.length) % LETTERS.length]!;
-  const shift = (ch: string) => LETTERS[(LETTERS.indexOf(ch) + 1) % LETTERS.length]!;
   const digit = Math.floor(rng.next() * 10);
   const rolls = (l1: number, d1: number, d2: number, d3: number, l2: number, l3: number): GeneratedPlate =>
     generatePlate(0, {
@@ -303,9 +303,9 @@ function buildGuaranteedPlate(kind: 'epic' | 'mythic' | 'legendary', rng: RollSo
     });
   const li = (ch: string) => LETTERS.indexOf(ch);
   if (kind === 'legendary') {
-    // три одинаковые цифры, буквы не все одинаковые → legendary
-    const l1 = pick();
-    return rolls(li(l1), digit, digit, digit, li(l1), li(shift(l1)));
+    // три одинаковые цифры + блатная серия → legendary
+    const series = SERIES[Math.floor(rng.next() * SERIES.length) % SERIES.length]!;
+    return rolls(li(series[0]!), digit, digit, digit, li(series[1]!), li(series[2]!));
   }
   const l = pick();
   if (kind === 'epic') {

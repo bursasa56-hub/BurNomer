@@ -72,25 +72,24 @@ test('combo rarity follows the pattern ladder', () => {
   assert.equal(comboRarity('B101OB'), 'rare');
   assert.equal(comboRarity('P010PB'), 'rare');
   assert.equal(comboRarity('A123BA'), 'rare');
-  // ALL letters identical (no digit pattern) → epic
+  // ALL digits identical or ALL letters identical → epic
   assert.equal(comboRarity('B241BB'), 'epic');
   assert.equal(comboRarity('B841BB'), 'epic');
-  // ALL letters identical + a pair of digits → mythic
+  assert.equal(comboRarity('K555KM'), 'epic');
+  assert.equal(comboRarity('K777KM'), 'epic', 'три семёрки без серии и пары букв — эпик');
+  // Identical digits + pair of letters, or the reverse → mythic
+  assert.equal(comboRarity('M444KK'), 'mythic');
   assert.equal(comboRarity('K747KK'), 'mythic');
+  assert.equal(comboRarity('X747XX'), 'mythic', 'серия без трёх одинаковых цифр легендаркой не считается');
   // Identical letters AND identical digits → legendary
   assert.equal(comboRarity('A111AA'), 'legendary');
   assert.equal(comboRarity('K888KK'), 'legendary');
-  // ЛЮБЫЕ три одинаковые цифры — легендарные (не только 777)
-  assert.equal(comboRarity('K777KM'), 'legendary');
-  assert.equal(comboRarity('M777KK'), 'legendary');
-  assert.equal(comboRarity('A777BX'), 'legendary');
+  // Три одинаковые цифры + блатная спецсерия → legendary
   assert.equal(comboRarity('E555KX'), 'legendary');
-  assert.equal(comboRarity('T222KY'), 'legendary');
-  assert.equal(comboRarity('K333AB'), 'legendary');
-  // Блатная спецсерия — легендарная на любых цифрах
-  assert.equal(comboRarity('E123KX'), 'legendary'); // ЕКХ
-  assert.equal(comboRarity('A567MP'), 'legendary'); // АМР
-  assert.equal(comboRarity('X747XX'), 'legendary'); // ХХХ перекрывает мифик
+  assert.equal(comboRarity('E777KX'), 'legendary');
+  assert.equal(comboRarity('A777MP'), 'legendary');
+  assert.equal(comboRarity('X777XX'), 'legendary', 'ХХХ + три семёрки');
+  assert.equal(comboRarity('M333MM'), 'legendary', 'МММ + три одинаковые');
   // Lookalike twins (О↔0, В↔8) → secret
   assert.equal(comboRarity('O000OO'), 'secret');
   assert.equal(comboRarity('B888BB'), 'secret');
@@ -147,8 +146,8 @@ test('legendary and secret are pattern-based', () => {
   assert.equal(secretB.chars, 'B888BB');
   assert.equal(secretB.rarity, 'secret');
 
-  // Rolled legendary is legitimate for: identical letters+digits, ANY three
-  // identical digits, and «блатные» спецсерии — everything else downgrades
+  // Rolled legendary is legitimate for: identical letters+digits, or three
+  // identical digits + a «блатная» серия — everything else downgrades
   let checked = 0;
   let sevens = 0;
   for (let seed = 0; seed < 30000 && checked < 300; seed++) {
@@ -157,14 +156,14 @@ test('legendary and secret are pattern-based', () => {
     const sameDigits = p.chars[1] === p.chars[2] && p.chars[2] === p.chars[3];
     const threeSevens = p.chars[1] === '7' && p.chars[2] === '7' && p.chars[3] === '7';
     const series = blatSeries(p.chars) !== null;
+    if (threeSevens) sevens++;
     if (sameLetters && sameDigits) {
       checked++;
       assert.ok(
         p.rarity === 'legendary' || p.rarity === 'secret',
         `${p.chars} pattern got ${p.rarity}`,
       );
-    } else if (sameDigits || series) {
-      if (threeSevens) sevens++;
+    } else if (sameDigits && series) {
       assert.equal(p.rarity, 'legendary', `${p.chars} must be legendary`);
     } else {
       assert.notEqual(p.rarity, 'legendary', `${p.chars} rolled legendary without pattern`);
@@ -187,10 +186,6 @@ test('blat series and identical-digits decodes', () => {
   const ekx77 = blatDecodeText('E777KX', '77');
   assert.ok(!ekx77?.includes('для московских кодов'));
 
-  // Series decode fires on ANY digits
-  const ekx123 = blatDecodeText('E123KX', '77');
-  assert.ok(ekx123?.includes('Еду Как Хочу'));
-
   // Three identical digits without a known series — per-letter decode
   const a777bx = blatDecodeText('A777BX', '23');
   assert.ok(a777bx?.includes('Авторитет'));
@@ -201,10 +196,12 @@ test('blat series and identical-digits decodes', () => {
   assert.equal(blatDecodeText('T287KY', '77'), null);
   assert.equal(blatDecodeText('A123BX', '23'), null);
 
-  // Show rule: identical digits always, series on mythic+
-  assert.equal(showBlatDecode('A777BX', 'legendary'), true);
-  assert.equal(showBlatDecode('E123KX', 'legendary'), true, 'series plate is legendary → decode shown');
-  assert.equal(showBlatDecode('T287KY', 'common'), false);
+  // Show rule: three identical digits (unless all letters are the same) or a
+  // known series on mythic+
+  assert.equal(showBlatDecode('A777BX', 'epic'), true, '777 без серии — построчная расшифровка');
+  assert.equal(showBlatDecode('A111AA', 'legendary'), false, 'А111АА не нуждается в построчной расшифровке');
+  assert.equal(showBlatDecode('E123KX', 'common'), false, 'серия без трёх одинаковых цифр — не показываем');
+  assert.equal(showBlatDecode('E555KX', 'legendary'), true, 'серия + три одинаковые — легендарка с расшифровкой');
   assert.equal(showBlatDecode('X555XX', 'mythic'), true);
 });
 

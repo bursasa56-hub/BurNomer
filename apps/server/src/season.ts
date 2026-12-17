@@ -19,7 +19,7 @@ import {
 } from '@burnomer/shared';
 import { db, type SeasonGiftRow, type SeasonRow, type SeasonUserRow, type SeasonWinnerDBRow, type UserRow } from './db/index.js';
 import { MAIN_STORE, getSpinsCount, getState, grantItem, type GameStore } from './game.js';
-import { broadcastSeasonStart, broadcastText, getBot } from './notify.js';
+import { broadcastSeasonStart, broadcastText, getBot, postToChannel } from './notify.js';
 import { config } from './config.js';
 
 export const SEASON_START_BALANCE = 25_000;
@@ -277,8 +277,10 @@ export function startSeason(durationDays: number): { ok: true; season: SeasonRow
   const id = tx();
   const season = db.prepare('SELECT * FROM seasons WHERE id = ?').get(id) as SeasonRow;
   const info = seasonInfoOf(season);
-  // The bot always announces the raffle start. If the promo animation could
-  // not be delivered to anyone, a plain text broadcast goes out instead
+  // The bot always announces the raffle start: DM to every player (promo
+  // animation) AND a post in the channel. The finish is never posted to the
+  // channel. If the promo animation could not be delivered to anyone, a
+  // plain text broadcast goes out instead
   void (async () => {
     const startText = [
       '🎁 <b>Розыгрыш NFT — старт!</b>',
@@ -294,6 +296,7 @@ export function startSeason(durationDays: number): { ok: true; season: SeasonRow
     ].join('\n');
     const res = await broadcastSeasonStart(startText, true);
     if (res.sent === 0) await broadcastText(startText, true, true);
+    await postToChannel(startText, true);
   })().catch((e) => console.error('[season] start broadcast failed:', e instanceof Error ? e.message : e));
   return { ok: true, season };
 }
@@ -577,11 +580,16 @@ export async function syncOwnerGifts(): Promise<number> {
   for (const g of gifts) {
     const exists = db.prepare('SELECT 1 FROM season_gifts WHERE gift_id = ?').get(g.name);
     if (exists) continue;
+    // name = the UNIQUE gift name — t.me/nft/<name> links in announcements
+    // are built from it (baseName with spaces would break the link)
     db.prepare(
       `INSERT INTO season_gifts (gift_id, name, details, status, created_at) VALUES (?, ?, ?, 'in_warehouse', ?)`,
-    ).run(g.name, g.baseName, `${g.model} · ${g.backdrop}`, Date.now());
+    ).run(g.name, g.name, `${g.baseName} · ${g.model} · ${g.backdrop}`, Date.now());
     added++;
   }
+  // one-time repair of rows created earlier with the collection name —
+  // their t.me/nft links were broken (collection name is kept in details)
+  db.prepare(`UPDATE season_gifts SET name = gift_id WHERE status IN ('in_warehouse', 'assigned') AND name != gift_id`).run();
   return added;
 }
 

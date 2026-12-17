@@ -4022,3 +4022,9 @@ body.tutorial-lock .tabbar { z-index: 96 !important; }
   font-weight: 600;
   line-height: 1.45;
 }
+
+.buff-chip-legendary {
+  color: #fbbf24;
+  background: rgba(251, 191, 36, 0.1);
+  border-color: rgba(251, 191, 36, 0.45);
+}

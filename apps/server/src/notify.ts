@@ -3,7 +3,7 @@ import { InputFile, InlineKeyboard } from 'grammy';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { RARITIES, toCyrillic, blatDecodeText, type BroadcastMediaKind, type Rarity } from '@burnomer/shared';
+import { RARITIES, toCyrillic, blatDecodeText, blatSeries, CHANNEL_USERNAME, type BroadcastMediaKind, type Rarity } from '@burnomer/shared';
 import { db } from './db/index.js';
 import { config } from './config.js';
 
@@ -65,8 +65,8 @@ function platePatternText(chars: string): string {
 function formatRarePlateAnnouncement(username: string | null, tgId: number, plate: RarePlateInfo, modeLabel: string): string {
   const rarity = plate.rarity as Rarity;
   const adjective = RARITY_ADJECTIVE[rarity] ?? RARITIES[rarity]?.name.toLowerCase() ?? rarity;
-  // «Блатные» номера (777 или известная спецсерия) публикуются с расшифровкой букв
-  const decode = blatDecodeText(plate.chars, plate.region);
+  // «Блатные» номера (серия + три одинаковые цифры) публикуются с расшифровкой букв
+  const decode = blatSeries(plate.chars) ? blatDecodeText(plate.chars, plate.region) : null;
   return [
     `<b>BurNomer · редкая находка</b>`,
     ``,
@@ -230,4 +230,26 @@ export async function broadcastSeasonStart(text: string, attachButton = true): P
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
   return { sent, total: chatIds.length };
+}
+
+/** Post an announcement to the owner's channel (the raffle START is announced
+ *  there; the finish is not). Best-effort: failure is logged, not thrown */
+export async function postToChannel(text: string, attachButton = true): Promise<boolean> {
+  if (!bot) return false;
+  const keyboard =
+    attachButton && config.webappUrl.startsWith('https://')
+      ? {
+          reply_markup: {
+            inline_keyboard: [[{ text: '🎰 Открыть BurNomer', web_app: { url: config.webappUrl } }]],
+          },
+        }
+      : undefined;
+  try {
+    const chat: string = `@${CHANNEL_USERNAME}`;
+    await bot.api.sendMessage(chat, text, { parse_mode: 'HTML', ...keyboard });
+    return true;
+  } catch (e) {
+    console.error('[notify] channel post failed:', e instanceof Error ? e.message : e);
+    return false;
+  }
 }

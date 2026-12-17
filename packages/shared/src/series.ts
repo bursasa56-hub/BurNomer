@@ -56,8 +56,12 @@ export function blatDecodeText(chars: string, region: string): string | null {
   return null;
 }
 
-/** Показывать ли расшифровку: три одинаковые цифры — всегда, серии —
- *  на мифик и выше (по факту серии всегда легендарные) */
+/** Показывать ли расшифровку: спецсерия на мифик и выше (по факту
+ *  легендарные), а также три одинаковые цифры без серии — блатная
+ *  расшифровка по буквам (К777ВМ и т.п.). Для А111АА-подобных
+ *  (буквы все одинаковые) построчная расшифровка не нужна */
 export function showBlatDecode(chars: string, rarity: string): boolean {
-  return blatDigits(chars) || (blatSeries(chars) !== null && ['mythic', 'legendary', 'secret'].includes(rarity));
+  const lettersAllSame = chars[0] === chars[4] && chars[4] === chars[5];
+  if (blatDigits(chars) && !lettersAllSame) return true;
+  return blatSeries(chars) !== null && ['mythic', 'legendary', 'secret'].includes(rarity);
 }
