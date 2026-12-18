@@ -162,6 +162,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         error,
         tutorialOpen,
         openTutorial: () => {
+          // обучение — только для основного режима: в розыгрыше его нет
+          // (только подсказка SeasonIntro), повторный проход тоже запрещён
+          if (getApiMode() === 'season') return;
           // explicit replay from the profile menu: reset the step (server
           // + local) so the whole tutorial goes from the beginning
           void api

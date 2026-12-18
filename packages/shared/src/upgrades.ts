@@ -38,6 +38,8 @@ export const BASE_COOLDOWN_MS = 10_000;
 export const SPEED_STEP_MS = 750;
 /** Cooldown floor at the final speed level */
 export const MIN_COOLDOWN_MS = 2_500;
+/** Множитель стоимости прокачки — развитие должно быть медленным */
+export const UPGRADE_COST_MULT = 2;
 export const START_SLOTS = 2;
 export const MAX_SLOTS = 6;
 export const MAX_MULTI_SPIN = 4;
@@ -59,7 +61,7 @@ function buildNodes(): UpgradeNode[] {
       title: 'Быстрее 0.75 с',
       subtitle: 'Крутка быстрее',
       icon: '⚡',
-      cost: Math.round(8000 * Math.pow(1.55, i - 1)),
+      cost: Math.round(8000 * Math.pow(1.55, i - 1) * UPGRADE_COST_MULT),
       requires: prev,
       effect: { type: 'cooldown', value: SPEED_STEP_MS },
     });
@@ -81,7 +83,7 @@ function buildNodes(): UpgradeNode[] {
       title: '+1 крутка за раз',
       subtitle: `${count} номера за раз`,
       icon: '🎲',
-      cost,
+      cost: cost * UPGRADE_COST_MULT,
       requires: prev,
       effect: { type: 'multiSpin', value: count },
     });
@@ -98,7 +100,7 @@ function buildNodes(): UpgradeNode[] {
       title: 'Удача +0.3',
       subtitle: 'Качество номеров ↑',
       icon: '🍀',
-      cost: Math.round(15000 * Math.pow(1.9, i - 1)),
+      cost: Math.round(15000 * Math.pow(1.9, i - 1) * UPGRADE_COST_MULT),
       requires: prev,
       effect: { type: 'luck', value: 0.3 },
     });
@@ -116,7 +118,7 @@ function buildNodes(): UpgradeNode[] {
       title: '+1 слот',
       subtitle: `Слотов: ${START_SLOTS + i}`,
       icon: '🔢',
-      cost: slotCosts[i - 1]!,
+      cost: slotCosts[i - 1]! * UPGRADE_COST_MULT,
       requires: prev,
       effect: { type: 'slot', value: 1 },
     });

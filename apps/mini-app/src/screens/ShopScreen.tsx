@@ -87,15 +87,29 @@ function WheelCard() {
   const [spinning, setSpinning] = useState(false);
   const [prize, setPrize] = useState<ShopItemId | null>(null);
   const busyRef = useRef(false);
+  const wheelRef = useRef<HTMLDivElement>(null);
+  /** Приз текущей прокрутки — раскрывается по окончании анимации */
+  const revealRef = useRef<(() => void) | null>(null);
+  const safetyRef = useRef<number | null>(null);
+
+  // приз — строго по ОКОНЧАНИИ анимации: колесо никогда не обрывается
+  useEffect(() => {
+    const el = wheelRef.current;
+    if (!el) return;
+    const onEnd = (e: TransitionEvent) => {
+      if (e.propertyName !== 'transform') return;
+      if (busyRef.current && revealRef.current) revealRef.current();
+    };
+    el.addEventListener('transitionend', onEnd);
+    return () => el.removeEventListener('transitionend', onEnd);
+  }, []);
 
   const freeSpins = state?.user.wheelSpins ?? 0;
   const price = mode === 'season' ? WHEEL_SEASON_PRICE_STARS : WHEEL_PRICE_STARS;
-  // каждый сектор обведён чёрным: тонкие чёрные пробелы между цветами
   const gradient = WHEEL_ITEMS.map((w, i) => {
     const from = i * WHEEL_SEG;
     const to = (i + 1) * WHEEL_SEG;
-    const color = WHEEL_COLORS[i % WHEEL_COLORS.length];
-    return `${color} ${from}deg ${to - 1.2}deg, #000 ${to - 1.2}deg ${to}deg`;
+    return `${WHEEL_COLORS[i % WHEEL_COLORS.length]} ${from}deg ${to}deg`;
   }).join(', ');
 
   // Idle: the wheel rotates slowly and continuously (rAF, ~4°/s). It stops
@@ -143,15 +157,21 @@ function WheelCard() {
         const target = (360 - center) % 360;
         return r + 360 * 15 + ((target - current + 360) % 360);
       });
-      setTimeout(() => {
+      // приз показывается по ОКОНЧАНИИ анимации (transitionend выше).
+      // Таймер 13.5 с — только страховка на случай зависшего WebView
+      revealRef.current = () => {
+        busyRef.current = false;
         stopWheelSpinSound();
         playSound('reveal', 0.85);
         haptic('success');
         setPrize(res.itemId);
         setSpinning(false);
-        busyRef.current = false;
         void refresh();
-      }, 8300);
+      };
+      if (safetyRef.current) window.clearTimeout(safetyRef.current);
+      safetyRef.current = window.setTimeout(() => {
+        if (busyRef.current && revealRef.current) revealRef.current();
+      }, 13500);
     } catch (e) {
       stopWheelSpinSound();
       setSpinning(false);
@@ -169,6 +189,7 @@ function WheelCard() {
       <div className="wheel-wrap">
         <div className="wheel-pointer" aria-hidden />
         <div
+          ref={wheelRef}
           className="wheel"
           style={{
             background: `conic-gradient(${gradient})`,
@@ -176,6 +197,10 @@ function WheelCard() {
             transition: spinning ? 'transform 12s cubic-bezier(0.1, 0.75, 0.12, 1)' : 'none',
           }}
         >
+          {/* чёрные линии между секторами — одной толщины по всему радиусу */}
+          {WHEEL_ITEMS.map((w, i) => (
+            <span key={`div-${w.itemId}`} className="wheel-divider" style={{ transform: `rotate(${i * WHEEL_SEG}deg)` }} aria-hidden />
+          ))}
           {WHEEL_ITEMS.map((w, i) => {
             const angle = (i + 0.5) * WHEEL_SEG;
             const item = SHOP_ITEMS[w.itemId];

@@ -154,9 +154,23 @@ export function prefetchSounds(): void {
   for (const name of NAMES) {
     void fetch(URLS[name])
       .then((r) => r.arrayBuffer())
-      .then((b) => rawBuffers.set(name, b))
+      .then((b) => {
+        rawBuffers.set(name, b);
+        // длинная трещотка колеса декодируется сразу при старте приложения —
+        // она должна начинаться мгновенно, без задержки на decodeAudioData
+        if (name === 'wheelSpin') {
+          try {
+            const c = getCtx();
+            void c.decodeAudioData(b.slice(0)).then((buf) => buffers.set(name, buf)).catch(() => {});
+          } catch {
+            // ignore
+          }
+        }
+      })
       .catch(() => {});
   }
+  // HTML-элемент колеса тоже прогреваем заранее (fallback-путь и iOS)
+  getHtmlAudio('wheelSpin');
 }
 
 let iosUnlocked = false;

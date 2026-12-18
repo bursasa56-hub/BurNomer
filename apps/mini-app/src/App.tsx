@@ -334,8 +334,9 @@ function Shell() {
         )}
       </main>
       {error && <div className="toast">{error}</div>}
+      {/* Обучение — только в основном режиме; в розыгрыше только подсказка */}
       <Tutorial
-        open={tutorialOpen}
+        open={tutorialOpen && mode !== 'season'}
         onClose={closeTutorial}
         navigate={tutorialNavigate}
         screen={tutorialScreen}

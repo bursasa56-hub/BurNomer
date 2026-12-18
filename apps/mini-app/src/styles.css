@@ -4214,3 +4214,40 @@ body.tutorial-lock .tabbar { z-index: 96 !important; }
   color: var(--text-faint);
   text-align: center;
 }
+
+/* ---------- Кнопки продажи: длинная цена с ×2 не разрывает карточку ---------- */
+
+.result-card .card-actions {
+  width: 100%;
+  overflow: hidden;
+}
+
+.result-card .card-actions .btn {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  padding: 0 8px;
+}
+
+.result-card .card-actions .btn .mult-badge {
+  flex: none;
+}
+
+.wheel-divider {
+  position: absolute;
+  left: 50%;
+  bottom: 50%;
+  width: 2.5px;
+  height: 50%;
+  margin-left: -1.25px;
+  background: #000;
+  transform-origin: bottom center;
+  z-index: 1;
+}
+
+.wheel-icon {
+  z-index: 2;
+}

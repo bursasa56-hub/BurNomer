@@ -242,7 +242,7 @@ function wheelSpin() {
   const out = new Float32Array(n);
   let t = 0;
   let gap = 1 / 26;
-  while (t < dur - 0.2) {
+  while (t < 11.4) {
     const i = Math.round(t * SR);
     const clickLen = Math.round(0.008 * SR);
     for (let j = 0; j < clickLen; j++) {
@@ -254,7 +254,7 @@ function wheelSpin() {
     gap *= 1.03;
     t += gap;
   }
-  const land = Math.round(12.2 * SR);
+  const land = Math.round(11.7 * SR);
   const landLen = Math.round(0.14 * SR);
   for (let j = 0; j < landLen; j++) {
     const k = land + j;
