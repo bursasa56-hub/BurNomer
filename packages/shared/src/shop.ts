@@ -3,7 +3,7 @@ import { BLAT_SERIES, generatePlate, randomRolls, type GeneratedPlate, type Roll
 import { RARITY_ORDER, type Rarity } from './rarity';
 
 /** Categories of paid buffs. Within one category only a single buff can run */
-export type BuffCategory = 'luck' | 'speed' | 'money' | 'guarantee';
+export type BuffCategory = 'luck' | 'speed' | 'money' | 'guarantee' | 'wheel';
 
 export type ShopItemId =
   | 'luck_x2'
@@ -17,7 +17,8 @@ export type ShopItemId =
   | 'money_15'
   | 'guarantee_epic'
   | 'guarantee_mythic'
-  | 'guarantee_legendary';
+  | 'guarantee_legendary'
+  | 'wheel_spin';
 
 export interface ShopItem {
   id: ShopItemId;
@@ -154,6 +155,18 @@ export const SHOP_ITEMS: Record<ShopItemId, ShopItem> = {
     description: 'Следующая крутка бесплатна и даст легендарный номер',
     icon: '🎯',
     priceStars: 500,
+    value: 1,
+    durationMs: null,
+  },
+  // Только для промокодов: в звезды не продаётся (нет в SHOP_CATALOG).
+  // Активация в инвентаре даёт бесплатную прокрутку колеса фортуны
+  wheel_spin: {
+    id: 'wheel_spin',
+    category: 'wheel',
+    name: 'Прокрутка колеса',
+    description: 'Бесплатная прокрутка колеса фортуны — активируй и крути в магазине',
+    icon: '🎰',
+    priceStars: 100,
     value: 1,
     durationMs: null,
   },

@@ -12,7 +12,7 @@ import {
 import { api } from '../api';
 import { useStore } from '../state';
 import { haptic, openInvoice } from '../telegram';
-import { playSound } from '../sounds';
+import { playSound, playWheelSpinSound, stopWheelSpinSound } from '../sounds';
 import { IconStar, IconPotion, IconSpeed, IconCoins, IconTargetArrow } from '../components/Icons';
 
 function formatRemaining(ms: number): string {
@@ -116,36 +116,41 @@ function WheelCard() {
     busyRef.current = true;
     setSpinning(true);
     setPrize(null);
+    // трещотка стартует СРАЗУ при нажатии — ноль задержки
+    playWheelSpinSound(0.55);
     try {
       const res = await api.wheelSpin();
       if (res.url) {
         const status = await openInvoice(res.url);
         if (status !== 'paid') {
+          stopWheelSpinSound();
           setSpinning(false);
           busyRef.current = false;
           return;
         }
       }
-      // оплата прошла (или бесплатная прокрутка / dev-режим) — докручиваем
-      // от ТЕКУЩЕГО угла (idle-вращение известно точно) до сектора приза
+      // оплата прошла (или бесплатная прокрутка / dev-режим) — азартный
+      // долгий дожим: 8 секунд, 10 оборотов, медленный хвост в конце.
+      // Стартуем от ТЕКУЩЕГО угла (idle-вращение известно точно)
       const idx = WHEEL_ITEMS.findIndex((w) => w.itemId === res.itemId);
       const center = (idx + 0.5) * WHEEL_SEG;
       haptic('medium');
-      playSound('wheelSpin', 0.55);
       setRotation((r) => {
         const current = ((r % 360) + 360) % 360;
         const target = (360 - center) % 360;
-        return r + 360 * 5 + ((target - current + 360) % 360);
+        return r + 360 * 10 + ((target - current + 360) % 360);
       });
       setTimeout(() => {
+        stopWheelSpinSound();
         playSound('reveal', 0.85);
         haptic('success');
         setPrize(res.itemId);
         setSpinning(false);
         busyRef.current = false;
         void refresh();
-      }, 4400);
+      }, 8300);
     } catch (e) {
+      stopWheelSpinSound();
       setSpinning(false);
       busyRef.current = false;
       setError(e instanceof Error ? e.message : 'Ошибка прокрутки');
@@ -165,7 +170,7 @@ function WheelCard() {
           style={{
             background: `conic-gradient(${gradient})`,
             transform: `rotate(${rotation}deg)`,
-            transition: spinning ? 'transform 4.2s cubic-bezier(0.12, 0.8, 0.16, 1)' : 'none',
+            transition: spinning ? 'transform 8s cubic-bezier(0.1, 0.75, 0.12, 1)' : 'none',
           }}
         >
           {WHEEL_ITEMS.map((w, i) => {
@@ -177,7 +182,7 @@ function WheelCard() {
               </span>
             );
           })}
-          <span className="wheel-hub">🎰</span>
+          <span className="wheel-hub" aria-hidden />
         </div>
       </div>
       {prizeName && <div className="wheel-prize">Выпало: <b>{prizeName}</b> — активируй в «Мои баффы»</div>}

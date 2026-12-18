@@ -62,6 +62,7 @@ test('shop catalog: prices, durations and categories match the spec', () => {
     'speed_10',
     'speed_15',
     'speed_5',
+    'wheel_spin',
   ]);
 
   // Luck potions: ×2/×5/×10 for 15 minutes
@@ -95,9 +96,10 @@ test('shop catalog: prices, durations and categories match the spec', () => {
   assert.equal(SHOP_ITEMS.guarantee_epic.category, 'guarantee');
 
   // Catalog is the ordered display list over the same items — promo-only
-  // items (гарантированная легендарка) are never sold for stars
-  assert.equal(SHOP_CATALOG.length, ids.length - 1);
+  // items (гарантированная легендарка, прокрутка колеса) are never sold for stars
+  assert.equal(SHOP_CATALOG.length, ids.length - 2);
   assert.ok(!SHOP_CATALOG.some((item) => item.id === 'guarantee_legendary'));
+  assert.ok(!SHOP_CATALOG.some((item) => item.id === 'wheel_spin'));
   for (const item of SHOP_CATALOG) assert.equal(SHOP_ITEMS[item.id], item);
 });
 

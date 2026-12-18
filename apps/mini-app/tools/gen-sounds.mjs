@@ -237,7 +237,7 @@ console.log('all sounds generated to', OUT);
 
 // Колесо фортуны: трещотка, замедляющаяся к остановке (ease-out), ~4.6 s
 function wheelSpin() {
-  const dur = 4.6;
+  const dur = 8.5;
   const n = Math.round(dur * SR);
   const out = new Float32Array(n);
   let t = 0;
@@ -251,10 +251,10 @@ function wheelSpin() {
       const e = Math.exp(-j / (0.0025 * SR));
       out[k] += (Math.random() * 2 - 1) * 0.5 * e + Math.sin((j / SR) * 1400) * 0.3 * e;
     }
-    gap *= 1.045;
+    gap *= 1.03;
     t += gap;
   }
-  const land = Math.round(4.25 * SR);
+  const land = Math.round(8.2 * SR);
   const landLen = Math.round(0.14 * SR);
   for (let j = 0; j < landLen; j++) {
     const k = land + j;

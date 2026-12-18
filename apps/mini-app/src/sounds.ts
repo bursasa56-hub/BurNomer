@@ -367,3 +367,74 @@ export function stopReelSound(): void {
     // ignore
   }
 }
+
+// --- Колесо фортуны: длинная трещотка с немедленным стартом и остановкой ---
+
+let playingWheelSrc: AudioBufferSourceNode | null = null;
+let playingWheelHtml: HTMLAudioElement | null = null;
+let wheelHtmlAudio: HTMLAudioElement | null = null;
+
+function getWheelHtmlAudio(): HTMLAudioElement {
+  if (!wheelHtmlAudio) {
+    wheelHtmlAudio = new Audio(wheelSpinUrl);
+    wheelHtmlAudio.preload = 'auto';
+  }
+  return wheelHtmlAudio;
+}
+
+/** Старт трещотки колеса. Вызывается СРАЗУ при нажатии кнопки (до запроса
+ *  API и счёта) — задержки между нажатием и звуком нет */
+export function playWheelSpinSound(volume = 0.5): void {
+  if (!soundEnabled) return;
+  try {
+    unlockSounds();
+    if (IS_IOS) {
+      const a = getWheelHtmlAudio();
+      a.muted = false;
+      a.currentTime = 0;
+      void a.play().then(() => {
+        playingWheelHtml = a;
+      }).catch(() => {});
+      return;
+    }
+    const buf = buffers.get('wheelSpin');
+    if (buf && ctx && ctx.state === 'running') {
+      stopWheelSpinSound();
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      const g = ctx.createGain();
+      g.gain.value = Math.max(0, Math.min(1, volume));
+      src.connect(g).connect(ctx.destination);
+      src.start();
+      playingWheelSrc = src;
+      return;
+    }
+    const a = getWheelHtmlAudio();
+    a.muted = false;
+    a.currentTime = 0;
+    void a.play().then(() => {
+      playingWheelHtml = a;
+    }).catch(() => {});
+  } catch {
+    // ignore
+  }
+}
+
+/** Остановить трещотку (отмена счёта, приз выпал, ошибка) */
+export function stopWheelSpinSound(): void {
+  try {
+    playingWheelSrc?.stop();
+  } catch {
+    // ignore
+  }
+  playingWheelSrc = null;
+  try {
+    if (playingWheelHtml) {
+      playingWheelHtml.pause();
+      playingWheelHtml.currentTime = 0;
+      playingWheelHtml = null;
+    }
+  } catch {
+    // ignore
+  }
+}

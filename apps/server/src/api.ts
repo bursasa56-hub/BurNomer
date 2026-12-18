@@ -23,6 +23,7 @@ import {
 } from './auth.js';
 import {
   activateItem,
+  activateWheelSpin,
   buyUpgrade,
   claimDaily,
   collect,
@@ -367,6 +368,12 @@ export function registerApi(app: FastifyInstance): void {
   app.post('/api/items/:itemId/activate', async (request, reply) => {
     const user = (request as unknown as { user: UserRow }).user;
     const itemId = (request.params as { itemId: string }).itemId as ShopItemId;
+    // «Прокрутка колеса» — не бафф: активация пополняет счётчик прокруток
+    if (itemId === 'wheel_spin') {
+      const wheel = activateWheelSpin(user);
+      if (!wheel.ok) return reply.code(400).send({ error: wheel.error });
+      return { buffs: getActiveBuffs(user.id), items: wheel.items };
+    }
     const result = activateItem(user, itemId);
     if (!result.ok) return reply.code(400).send({ error: result.error });
     return result;
@@ -692,6 +699,12 @@ export function registerApi(app: FastifyInstance): void {
     const su = getSeasonUser(user, season);
     if (!su) return reply.code(400).send({ error: 'Розыгрыш не активен' });
     const itemId = (request.params as { itemId: string }).itemId as ShopItemId;
+    // «Прокрутка колеса» — не бафф: активация пополняет счётчик прокруток
+    if (itemId === 'wheel_spin') {
+      const wheel = activateWheelSpin(su, seasonStore(season.id));
+      if (!wheel.ok) return reply.code(400).send({ error: wheel.error });
+      return { buffs: getActiveBuffs(su.id, seasonStore(season.id)), items: wheel.items };
+    }
     const result = activateItem(su, itemId, seasonStore(season.id));
     if (!result.ok) return reply.code(400).send({ error: result.error });
     return result;

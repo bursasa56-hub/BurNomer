@@ -125,11 +125,13 @@ export function redeemPromo(
       message = `Промокод активирован: +${formatMoney(promo.amount)}`;
     } else if (promo.kind === 'wheel') {
       const spins = Math.max(1, Math.min(100, promo.amount));
-      db.prepare('UPDATE users SET wheel_spins = wheel_spins + ? WHERE id = ?').run(spins, user.id);
+      // выдаём предметом-активацией: появляется в «Мои баффы» инвентаря,
+      // активация каждой штуки даёт бесплатную прокрутку колеса
+      grantItem(user.id, 'wheel_spin', spins);
       message =
         spins === 1
-          ? 'Промокод активирован: бесплатная прокрутка колеса фортуны! Крути в магазине 🎰'
-          : `Промокод активирован: ${spins} бесплатных прокруток колеса фортуны! Крути в магазине 🎰`;
+          ? 'Промокод активирован: «Прокрутка колеса» — активируй в инвентаре и крути в магазине 🎰'
+          : `Промокод активирован: «Прокрутка колеса» ×${spins} — активируй в инвентаре и крути в магазине 🎰`;
     } else {
       const item = SHOP_ITEMS[promo.item_id as keyof typeof SHOP_ITEMS];
       if (!item) return { ok: false, error: 'Предмет промокода больше не существует' };

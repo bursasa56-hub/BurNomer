@@ -219,6 +219,30 @@ export function activateItem(
   return { ok: true, buffs: getActiveBuffs(user.id, store), items: getOwnedItems(user.id, store) };
 }
 
+/** Активация предмета «Прокрутка колеса»: не создаёт бафф, а пополняет
+ *  счётчик бесплатных прокруток колеса (account-level, работает в обоих
+ *  режимах). Возвращает обновлённый инвентарь магазина */
+export function activateWheelSpin(
+  user: UserRow,
+  store: GameStore = MAIN_STORE,
+): { ok: true; items: OwnedItem[]; wheelSpins: number } | { ok: false; error: string } {
+  const tx = db.transaction(() => {
+    const used = db
+      .prepare(`UPDATE ${store.t.item} SET qty = qty - 1 WHERE user_id = ?${store.scope} AND item_id = 'wheel_spin' AND qty > 0`)
+      .run(user.id, ...store.scopeParams);
+    if (used.changes === 0) throw new Error('Нет прокруток колеса в инвентаре');
+    db.prepare(`DELETE FROM ${store.t.item} WHERE user_id = ?${store.scope} AND item_id = 'wheel_spin' AND qty <= 0`).run(user.id, ...store.scopeParams);
+    db.prepare('UPDATE users SET wheel_spins = wheel_spins + 1 WHERE id = ?').run(user.id);
+    user.wheel_spins = (user.wheel_spins ?? 0) + 1;
+  });
+  try {
+    tx();
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : 'Ошибка активации' };
+  }
+  return { ok: true, items: getOwnedItems(user.id, store), wheelSpins: user.wheel_spins ?? 0 };
+}
+
 export function toPublicPlate(row: PlateRow): PublicPlate {
   return {
     id: row.id,
