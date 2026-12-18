@@ -233,6 +233,20 @@ function buzz(freq, dur, vol = 1) {
   }
 }
 
+
+// Щелчок колеса: тот самый из первой версии звука крутки (шум + блип 1400 Гц)
+function wheelTick() {
+  const dur = 0.05;
+  const n = Math.round(dur * SR);
+  const out = new Float32Array(n);
+  for (let j = 0; j < n; j++) {
+    const e = Math.exp(-j / (0.0025 * SR));
+    out[j] += (Math.random() * 2 - 1) * 0.5 * e + Math.sin((j / SR) * 1400) * 0.3 * e;
+  }
+  return out;
+}
+writeWav('wheel-tick.wav', gain(wheelTick(), 0.8));
+
 console.log('all sounds generated to', OUT);
 
 // Колесо фортуны: трещотка, замедляющаяся к остановке (ease-out), ~4.6 s

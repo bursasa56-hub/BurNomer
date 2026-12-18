@@ -190,7 +190,7 @@ function WheelCard() {
         if (slice !== lastSlice) {
           lastSlice = slice;
           if (now - lastTick >= 45) {
-            playSound('click', 0.5);
+            playSound('wheelTick', 0.6);
             lastTick = now;
           }
         }

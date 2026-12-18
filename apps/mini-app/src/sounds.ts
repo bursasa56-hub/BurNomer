@@ -18,9 +18,10 @@ import sellUrl from './assets/sounds/sell.wav';
 import buyUrl from './assets/sounds/buy.wav';
 import errorUrl from './assets/sounds/error.wav';
 import wheelSpinUrl from './assets/sounds/wheel-spin.wav';
+import wheelTickUrl from './assets/sounds/wheel-tick.wav';
 import silenceUrl from './assets/sounds/silence.wav';
 
-export type SoundName = 'click' | 'spinStart' | 'reveal' | 'rare' | 'legendary' | 'sell' | 'buy' | 'error' | 'wheelSpin';
+export type SoundName = 'click' | 'spinStart' | 'reveal' | 'rare' | 'legendary' | 'sell' | 'buy' | 'error' | 'wheelSpin' | 'wheelTick';
 
 const URLS: Record<SoundName, string> = {
   click: clickUrl,
@@ -32,6 +33,7 @@ const URLS: Record<SoundName, string> = {
   buy: buyUrl,
   error: errorUrl,
   wheelSpin: wheelSpinUrl,
+  wheelTick: wheelTickUrl,
 };
 
 const NAMES = Object.keys(URLS) as SoundName[];
