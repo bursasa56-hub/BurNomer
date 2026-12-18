@@ -126,10 +126,12 @@ function WheelCard() {
 
   const freeSpins = state?.user.wheelSpins ?? 0;
   const price = mode === 'season' ? WHEEL_SEASON_PRICE_STARS : WHEEL_PRICE_STARS;
+  // обводка каждого сектора: тонкий чёрный пробел между цветами (как в
+  // первый раз) — ровно между секторами, не залезает на ободку и ступицу
   const gradient = WHEEL_ITEMS.map((w, i) => {
     const from = i * WHEEL_SEG;
     const to = (i + 1) * WHEEL_SEG;
-    return `${WHEEL_COLORS[i % WHEEL_COLORS.length]} ${from}deg ${to}deg`;
+    return `${WHEEL_COLORS[i % WHEEL_COLORS.length]} ${from}deg ${to - 1}deg, #000 ${to - 1}deg ${to}deg`;
   }).join(', ');
 
   // Idle: the wheel rotates slowly and continuously (rAF, ~4°/s). It stops
@@ -236,12 +238,6 @@ function WheelCard() {
             transition: spinning ? 'transform 12s cubic-bezier(0.1, 0.75, 0.12, 1)' : 'none',
           }}
         >
-          {/* чёрные линии между секторами — от ободка до ступицы, одной толщины */}
-          {WHEEL_ITEMS.map((w, i) => (
-            <span key={`div-${w.itemId}`} className="wheel-divider-wrap" style={{ transform: `rotate(${i * WHEEL_SEG}deg)` }} aria-hidden>
-              <span className="wheel-divider" />
-            </span>
-          ))}
           {WHEEL_ITEMS.map((w, i) => {
             const angle = (i + 0.5) * WHEEL_SEG;
             const item = SHOP_ITEMS[w.itemId];
