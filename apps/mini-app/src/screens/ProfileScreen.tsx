@@ -24,7 +24,7 @@ import {
   IconTrophy,
 } from '../components/Icons';
 
-export type ProfileSection = 'overview' | 'rewards' | 'upgrades' | 'history' | 'top' | 'promo' | 'support' | 'admin';
+export type ProfileSection = 'overview' | 'stats' | 'rewards' | 'upgrades' | 'history' | 'top' | 'promo' | 'support' | 'admin';
 
 interface ProfileScreenProps {
   section: ProfileSection;
@@ -34,9 +34,58 @@ interface ProfileScreenProps {
   setAdminSection(s: AdminSection | null): void;
 }
 
+/** Statistics — opens from the profile hero card tap. History is fetched
+ *  lazily here so the overview stays light (fast even on weak phones) */
+function ProfileStats() {
+  const { state, pendingPlateIds } = useStore();
+  const [history, setHistory] = useState<HistoryItem[] | null>(null);
+
+  useEffect(() => {
+    api
+      .history()
+      .then((r) => setHistory(r.items))
+      .catch(() => setHistory([]));
+  }, []);
+
+  if (!state) return null;
+  const user = state.user;
+  // plates whose spin animation is still running are hidden until reveal —
+  // same rule as the inventory screen
+  const plates: PublicPlate[] = [...state.inventory, ...state.equipped].filter((p) => !pendingPlateIds.has(p.id));
+  const best = plates.reduce<PublicPlate | null>((b, p) => (!b || p.price > b.price ? p : b), null);
+  const spent = history?.reduce((s, i) => s + i.spent, 0) ?? 0;
+  const collectionValue = plates.reduce((s, p) => s + p.price, 0);
+  // Прибыль = продано + текущая стоимость коллекции − потрачено на крутки
+  const profit = history === null ? null : user.totalSold + collectionValue - spent;
+
+  return (
+    <div className="stat-grid">
+      <div className="card stat-card">
+        <span className="stat-value">{user.spins}</span>
+        <span className="stat-label">Генераций</span>
+      </div>
+      <div className="card stat-card">
+        <span className="stat-value">{plates.length}</span>
+        <span className="stat-label">Номеров сохранено</span>
+      </div>
+      <div className="card stat-card">
+        <span className="stat-value">{best ? formatMoney(best.price) : '—'}</span>
+        <span className="stat-label">{best ? `Лучший номер · ${best.chars} ${best.region}` : 'Лучший номер'}</span>
+      </div>
+      <div className={`card stat-card ${profit === null ? '' : profit >= 0 ? 'stat-good' : 'stat-bad'}`}>
+        <span className="stat-value">{profit === null ? '—' : formatMoney(profit)}</span>
+        <span className="stat-label">Общая прибыль</span>
+      </div>
+      <div className="card stat-card">
+        <span className="stat-value">{formatMoney(user.totalSold)}</span>
+        <span className="stat-label">Продано всего</span>
+      </div>
+    </div>
+  );
+}
+
 export function ProfileScreen({ section, setSection, adminSection, setAdminSection }: ProfileScreenProps) {
   const { state, mode, openTutorial, seasonActive } = useStore();
-  const [history, setHistory] = useState<HistoryItem[] | null>(null);
   const [viewPlayerId, setViewPlayerId] = useState<number | null>(null);
 
   // Leaving the top section always returns to the leaderboard on re-entry
@@ -46,14 +95,6 @@ export function ProfileScreen({ section, setSection, adminSection, setAdminSecti
 
   // Telegram BackButton inside a player profile → back to the leaderboard
   useInnerBack(section === 'top' && viewPlayerId !== null, () => setViewPlayerId(null));
-
-  useEffect(() => {
-    if (history) return;
-    api
-      .history()
-      .then((r) => setHistory(r.items))
-      .catch(() => setHistory([]));
-  }, [history]);
 
   if (!state) return null;
 
@@ -72,6 +113,7 @@ export function ProfileScreen({ section, setSection, adminSection, setAdminSecti
           <IconArrowLeft size={16} />
           {inAdminTool ? 'В админку' : 'В профиль'}
         </button>
+        {section === 'stats' && <ProfileStats />}
         {section === 'rewards' && mode !== 'season' && <RewardsScreen />}
         {section === 'upgrades' && <UpgradesScreen />}
         {section === 'history' && <HistoryScreen />}
@@ -89,12 +131,6 @@ export function ProfileScreen({ section, setSection, adminSection, setAdminSecti
   }
 
   const user = state.user;
-  const plates: PublicPlate[] = [...state.inventory, ...state.equipped];
-  const best = plates.reduce<PublicPlate | null>((b, p) => (!b || p.price > b.price ? p : b), null);
-  const spent = history?.reduce((s, i) => s + i.spent, 0) ?? 0;
-  const collectionValue = plates.reduce((s, p) => s + p.price, 0);
-  // Прибыль = продано + текущая стоимость коллекции − потрачено на крутки
-  const profit = history === null ? null : user.totalSold + collectionValue - spent;
   const levelProgress = user.spins % 50;
 
   const name = user.username ?? 'Игрок';
@@ -102,7 +138,7 @@ export function ProfileScreen({ section, setSection, adminSection, setAdminSecti
 
   return (
     <div className="screen profile-screen">
-      <div className="card profile-hero">
+      <button className="card profile-hero profile-hero-tap" onClick={() => setSection('stats')}>
         <div className="avatar avatar-lg">
           {initial}
           <img
@@ -127,26 +163,8 @@ export function ProfileScreen({ section, setSection, adminSection, setAdminSecti
           <span className="profile-balance-label">Баланс</span>
           <b>{formatMoney(user.balance)}</b>
         </div>
-      </div>
-
-      <div className="stat-grid">
-        <div className="card stat-card">
-          <span className="stat-value">{user.spins}</span>
-          <span className="stat-label">Генераций</span>
-        </div>
-        <div className="card stat-card">
-          <span className="stat-value">{plates.length}</span>
-          <span className="stat-label">Номеров сохранено</span>
-        </div>
-        <div className="card stat-card">
-          <span className="stat-value">{best ? formatMoney(best.price) : '—'}</span>
-          <span className="stat-label">{best ? `Лучший номер · ${best.chars} ${best.region}` : 'Лучший номер'}</span>
-        </div>
-        <div className={`card stat-card ${profit === null ? '' : profit >= 0 ? 'stat-good' : 'stat-bad'}`}>
-          <span className="stat-value">{profit === null ? '—' : formatMoney(profit)}</span>
-          <span className="stat-label">Общая прибыль</span>
-        </div>
-      </div>
+        <IconArrowRight size={16} className="menu-arrow profile-hero-arrow" />
+      </button>
 
       <div className="menu-list">
         {mode !== 'season' && (

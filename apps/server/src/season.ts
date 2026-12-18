@@ -581,14 +581,23 @@ export async function syncOwnerGifts(): Promise<number> {
   }
   let added = 0;
   for (const g of gifts) {
-    const exists = db.prepare('SELECT 1 FROM season_gifts WHERE gift_id = ?').get(g.name);
-    if (exists) continue;
-    // name = the UNIQUE gift name — t.me/nft/<name> links in announcements
-    // are built from it (baseName with spaces would break the link)
-    db.prepare(
-      `INSERT INTO season_gifts (gift_id, name, details, status, created_at) VALUES (?, ?, ?, 'in_warehouse', ?)`,
-    ).run(g.name, g.name, `${g.baseName} · ${g.model} · ${g.backdrop}`, Date.now());
-    added++;
+    const existing = db.prepare('SELECT status FROM season_gifts WHERE gift_id = ?').get(g.name) as
+      | { status: string }
+      | undefined;
+    if (!existing) {
+      // name = the UNIQUE gift name — t.me/nft/<name> links in announcements
+      // are built from it (baseName with spaces would break the link)
+      db.prepare(
+        `INSERT INTO season_gifts (gift_id, name, details, status, created_at) VALUES (?, ?, ?, 'in_warehouse', ?)`,
+      ).run(g.name, g.name, `${g.baseName} · ${g.model} · ${g.backdrop}`, Date.now());
+      added++;
+    } else if (existing.status === 'sent') {
+      // Prizes are handed out manually: the NFT is still on the admin's
+      // account, so it is selectable as a prize again
+      db.prepare(
+        `UPDATE season_gifts SET status = 'in_warehouse', season_id = NULL, tier = NULL, sent_to_user_id = NULL, sent_at = NULL WHERE gift_id = ?`,
+      ).run(g.name);
+    }
   }
   // one-time repair of rows created earlier with the collection name —
   // their t.me/nft links were broken (collection name is kept in details)

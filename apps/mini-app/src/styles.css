@@ -4028,3 +4028,69 @@ body.tutorial-lock .tabbar { z-index: 96 !important; }
   background: rgba(251, 191, 36, 0.1);
   border-color: rgba(251, 191, 36, 0.45);
 }
+
+/* ---------- Season header: compact single row, nothing overflows ---------- */
+
+.app-header-season {
+  gap: 8px;
+}
+
+.app-header-season .avatar {
+  width: 34px;
+  height: 34px;
+}
+
+.app-header-season .header-right {
+  min-width: 0;
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+}
+
+.app-header-season .balance-pill {
+  padding: 6px 10px;
+  gap: 4px;
+}
+
+.app-header-season .balance-pill b {
+  font-size: 13px;
+}
+
+.app-header-season .balance-pill .pending {
+  display: none;
+}
+
+.app-header-season .mode-switch {
+  padding: 2px;
+  gap: 2px;
+}
+
+.app-header-season .mode-switch button {
+  padding: 5px 9px;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+/* ---------- Profile hero card: tappable, opens the stats ---------- */
+
+.profile-hero-tap {
+  width: 100%;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+  border: 1px solid var(--border);
+  cursor: pointer;
+  position: relative;
+  padding-right: 30px;
+}
+
+.profile-hero-tap:active {
+  transform: scale(0.995);
+}
+
+.profile-hero-arrow {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-faint);
+}
