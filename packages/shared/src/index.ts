@@ -11,3 +11,6 @@ export * from './social';
 export * from './tasks';
 export * from './captcha';
 export * from './series';
+export * from './pass';
+export * from './quests';
+export * from './discounts';

@@ -1,0 +1,23 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { DAILY_QUESTS, WEEKLY_QUESTS, questPeriodKey } from './quests';
+
+test('quest pools: 12 daily x300, 5 weekly x1000, unique ids', () => {
+  assert.equal(DAILY_QUESTS.length, 12);
+  assert.equal(WEEKLY_QUESTS.length, 5);
+  assert.ok(DAILY_QUESTS.every((q) => q.xp === 300));
+  assert.ok(WEEKLY_QUESTS.every((q) => q.xp === 1000));
+  const ids = new Set([...DAILY_QUESTS, ...WEEKLY_QUESTS].map((q) => q.id));
+  assert.equal(ids.size, 17);
+});
+
+test('daily period key rolls over at midnight (local)', () => {
+  assert.equal(questPeriodKey('daily', new Date(2026, 11, 18, 23, 59)), 'd:2026-12-18');
+  assert.equal(questPeriodKey('daily', new Date(2026, 11, 19, 0, 0)), 'd:2026-12-19');
+});
+
+test('weekly period key: Monday start, ISO week', () => {
+  assert.equal(questPeriodKey('weekly', new Date(2026, 11, 16, 12, 0)), 'w:2026-W51');
+  assert.equal(questPeriodKey('weekly', new Date(2026, 11, 20, 23, 59)), 'w:2026-W51');
+  assert.equal(questPeriodKey('weekly', new Date(2026, 11, 21, 0, 0)), 'w:2026-W52');
+});
