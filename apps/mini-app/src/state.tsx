@@ -100,6 +100,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const s = await api.state();
       setState(s);
       setStateAt(Date.now());
+      if (s?.questToast) setError(s.questToast);
       // Device clock skew protection: align client countdowns to server time
       if (s) setClockOffset(s.serverNow - fetchedAt);
       // Mode at the moment this fetch RESOLVED — read from the api module:
@@ -184,7 +185,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         },
         markTutorialStep: (step: number) => {
           setState((prev) =>
-            prev ? { ...prev, user: { ...prev.user, tutorialStep: step, tutorialDone: step >= 10 } } : prev,
+            prev ? { ...prev, user: { ...prev.user, tutorialStep: step, tutorialDone: step >= 18 } } : prev,
           );
         },
         seasonIntroOpen,

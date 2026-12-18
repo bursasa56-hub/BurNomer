@@ -224,6 +224,10 @@ function Shell() {
       setTab('profile');
       setProfileSection('overview');
     },
+    toPass: () => {
+      setTab('profile');
+      setProfileSection('pass');
+    },
     toOverview: () => {
       setTab('generator');
       setProfileSection('overview');
@@ -237,9 +241,11 @@ function Shell() {
         ? 'plates'
         : tab === 'profile' && profileSection === 'upgrades'
           ? 'upgrades'
-          : tab === 'profile' && profileSection === 'overview'
-            ? 'profile'
-            : 'other';
+          : tab === 'profile' && profileSection === 'pass'
+            ? 'pass'
+            : tab === 'profile' && profileSection === 'overview'
+              ? 'profile'
+              : 'other';
   const tabs = TABS.filter((t) => mode !== 'season' || t.id !== 'market');
   const seasonStatus = (state as SeasonGameState | null)?.season?.status ?? null;
   // No state in season mode = the season is over (server answers state:null)
@@ -266,7 +272,14 @@ function Shell() {
   useEffect(() => {
     if (mode !== 'season') return;
     if (tab === 'market') setTab('generator');
-    setProfileSection((s) => (s === 'rewards' || s === 'promo' ? 'overview' : s));
+    setProfileSection((s) => (s === 'rewards' || s === 'promo' || s === 'pass' ? 'overview' : s));
+  }, [mode]);
+
+  // Playtime heartbeat: main mode only, one ping per minute
+  useEffect(() => {
+    if (mode === 'season') return;
+    const t = setInterval(() => void api.playtime().catch(() => {}), 60_000);
+    return () => clearInterval(t);
   }, [mode]);
 
   useEffect(() => {

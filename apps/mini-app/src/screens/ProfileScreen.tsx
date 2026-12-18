@@ -24,7 +24,7 @@ import {
   IconTrophy,
 } from '../components/Icons';
 
-export type ProfileSection = 'overview' | 'stats' | 'rewards' | 'upgrades' | 'history' | 'top' | 'promo' | 'support' | 'admin';
+export type ProfileSection = 'overview' | 'stats' | 'pass' | 'rewards' | 'upgrades' | 'history' | 'top' | 'promo' | 'support' | 'admin';
 
 interface ProfileScreenProps {
   section: ProfileSection;
@@ -114,6 +114,7 @@ export function ProfileScreen({ section, setSection, adminSection, setAdminSecti
           {inAdminTool ? 'В админку' : 'В профиль'}
         </button>
         {section === 'stats' && <ProfileStats />}
+        {section === 'pass' && mode !== 'season' && <div className="empty-note">Пасс загружается…</div>}
         {section === 'rewards' && mode !== 'season' && <RewardsScreen />}
         {section === 'upgrades' && <UpgradesScreen />}
         {section === 'history' && <HistoryScreen />}

@@ -8,11 +8,12 @@ export interface TutorialNavigate {
   toPlates(): void;
   toUpgrades(): void;
   toProfile(): void;
+  toPass(): void;
   toOverview(): void;
 }
 
 /** Which screen the player is currently on (driven from Shell) */
-export type TutorialScreen = 'generator' | 'plates' | 'profile' | 'upgrades' | 'other';
+export type TutorialScreen = 'generator' | 'plates' | 'profile' | 'upgrades' | 'pass' | 'other';
 
 interface TutorialProps {
   open: boolean;

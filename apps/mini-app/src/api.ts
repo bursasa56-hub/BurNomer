@@ -2,6 +2,8 @@ import { getInitData } from './telegram';
 import type {
   ActiveBuff,
   AdminBroadcastResult,
+  AdminDiscountInfo,
+  AdminPassState,
   AdminPlayerPreview,
   AdminPromoCreateInput,
   AdminResetResult,
@@ -16,6 +18,8 @@ import type {
   MarketFilters,
   MarketListing,
   OwnedItem,
+  PassScreenData,
+  PassTrack,
   PromoCodeInfo,
   PromoRedeemResult,
   PublicPlayerProfile,
@@ -227,4 +231,27 @@ export const api = {
   adminCaptchaFlags: () => request<{ flags: CaptchaFlagInfo[] }>('/api/admin/captcha/flags'),
   adminCaptchaForce: (userId: number) => request<{ ok: boolean }>('/api/admin/captcha/force', 'POST', { userId }),
   adminCaptchaDismissFlag: (id: number) => request<{ ok: boolean }>(`/api/admin/captcha/flags/${id}/dismiss`, 'POST', {}),
+  // Battle pass / discounts / playtime: main mode only, never routed via pfx
+  passScreen: () => request<PassScreenData>('/api/pass'),
+  passClaim: (level: number, track: PassTrack) =>
+    request<{ ok: boolean }>('/api/pass/claim', 'POST', { level, track }),
+  passPremiumInvoice: () => request<{ url: string; price: number }>('/api/pass/premium-invoice', 'POST', {}),
+  passPremiumDev: () => request<{ ok: boolean }>('/api/pass/premium-dev', 'POST', {}),
+  playtime: () => request<{ ok: boolean }>('/api/presence/playtime', 'POST', {}),
+  adminPass: () => request<AdminPassState>('/api/admin/pass'),
+  adminSavePassDraft: (input: { name?: string; startsAt?: number; endsAt?: number; premiumPriceStars?: number }) =>
+    request<AdminPassState>('/api/admin/pass', 'POST', input),
+  adminSetPassReward: (
+    passId: number,
+    level: number,
+    track: PassTrack,
+    kind: 'money' | 'item' | null,
+    value: string | null,
+  ) => request<AdminPassState>(`/api/admin/pass/${passId}/reward`, 'POST', { level, track, kind, value }),
+  adminLaunchPass: () => request<AdminPassState>('/api/admin/pass/launch', 'POST', { confirm: true }),
+  adminDiscounts: () => request<{ discounts: AdminDiscountInfo[] }>('/api/admin/discounts'),
+  adminUpsertDiscount: (target: string, percent: number, endsAt: number | null) =>
+    request<{ discounts: AdminDiscountInfo[] }>('/api/admin/discounts', 'POST', { target, percent, endsAt }),
+  adminDeleteDiscount: (id: number) =>
+    request<{ discounts: AdminDiscountInfo[] }>(`/api/admin/discounts/${id}`, 'DELETE'),
 };
