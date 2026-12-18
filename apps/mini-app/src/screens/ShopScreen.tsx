@@ -90,9 +90,13 @@ function WheelCard() {
 
   const freeSpins = state?.user.wheelSpins ?? 0;
   const price = mode === 'season' ? WHEEL_SEASON_PRICE_STARS : WHEEL_PRICE_STARS;
-  const gradient = WHEEL_ITEMS.map(
-    (w, i) => `${WHEEL_COLORS[i % WHEEL_COLORS.length]} ${i * WHEEL_SEG}deg ${(i + 1) * WHEEL_SEG}deg`,
-  ).join(', ');
+  // каждый сектор обведён чёрным: тонкие чёрные пробелы между цветами
+  const gradient = WHEEL_ITEMS.map((w, i) => {
+    const from = i * WHEEL_SEG;
+    const to = (i + 1) * WHEEL_SEG;
+    const color = WHEEL_COLORS[i % WHEEL_COLORS.length];
+    return `${color} ${from}deg ${to - 1.2}deg, #000 ${to - 1.2}deg ${to}deg`;
+  }).join(', ');
 
   // Idle: the wheel rotates slowly and continuously (rAF, ~4°/s). It stops
   // while a spin runs and after landing — so the prize stays under the
@@ -116,8 +120,6 @@ function WheelCard() {
     busyRef.current = true;
     setSpinning(true);
     setPrize(null);
-    // трещотка стартует СРАЗУ при нажатии — ноль задержки
-    playWheelSpinSound(0.55);
     try {
       const res = await api.wheelSpin();
       if (res.url) {
@@ -129,16 +131,17 @@ function WheelCard() {
           return;
         }
       }
-      // оплата прошла (или бесплатная прокрутка / dev-режим) — азартный
-      // долгий дожим: 8 секунд, 10 оборотов, медленный хвост в конце.
+      // оплата прошла (или бесплатная прокрутка / dev-режим) — звук и
+      // азартный дожим: 12 секунд, 15 оборотов, медленный хвост в конце.
       // Стартуем от ТЕКУЩЕГО угла (idle-вращение известно точно)
       const idx = WHEEL_ITEMS.findIndex((w) => w.itemId === res.itemId);
       const center = (idx + 0.5) * WHEEL_SEG;
       haptic('medium');
+      playWheelSpinSound(0.55);
       setRotation((r) => {
         const current = ((r % 360) + 360) % 360;
         const target = (360 - center) % 360;
-        return r + 360 * 10 + ((target - current + 360) % 360);
+        return r + 360 * 15 + ((target - current + 360) % 360);
       });
       setTimeout(() => {
         stopWheelSpinSound();
@@ -170,7 +173,7 @@ function WheelCard() {
           style={{
             background: `conic-gradient(${gradient})`,
             transform: `rotate(${rotation}deg)`,
-            transition: spinning ? 'transform 8s cubic-bezier(0.1, 0.75, 0.12, 1)' : 'none',
+            transition: spinning ? 'transform 12s cubic-bezier(0.1, 0.75, 0.12, 1)' : 'none',
           }}
         >
           {WHEEL_ITEMS.map((w, i) => {

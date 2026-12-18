@@ -188,7 +188,7 @@ function buzz(freq, dur, vol = 1) {
 // as the spin. Lower sample rate keeps 11 files small. ---
 {
   const SR_REEL = 11025;
-  const cooldowns = [];
+  const cooldowns = [1000]; // 1 s — быстрый бафф скорости
   for (let ms = 10000; ms >= 2500; ms -= 750) cooldowns.push(ms);
   const tickEvery = 0.055; // seconds between ticks (same density as before)
 
@@ -237,7 +237,7 @@ console.log('all sounds generated to', OUT);
 
 // Колесо фортуны: трещотка, замедляющаяся к остановке (ease-out), ~4.6 s
 function wheelSpin() {
-  const dur = 8.5;
+  const dur = 12.5;
   const n = Math.round(dur * SR);
   const out = new Float32Array(n);
   let t = 0;
@@ -254,7 +254,7 @@ function wheelSpin() {
     gap *= 1.03;
     t += gap;
   }
-  const land = Math.round(8.2 * SR);
+  const land = Math.round(12.2 * SR);
   const landLen = Math.round(0.14 * SR);
   for (let j = 0; j < landLen; j++) {
     const k = land + j;
