@@ -6,6 +6,7 @@ import type { UserRow } from './db/index.js';
 process.env.DB_PATH = ':memory:';
 
 const { db } = await import('./db/index.js');
+const { touchLastSeen } = await import('./presence.js');
 const {
   checkStuckCaptcha,
   dismissCaptchaFlag,
@@ -107,14 +108,21 @@ test('solve: the correct answer in any case clears the challenge and unlocks the
   assert.equal(isCaptchaRequired(user), false);
 });
 
-test('a player stuck on the captcha window for 5+ minutes is flagged once', () => {
+test('a player ONLINE on the captcha window for 5+ minutes is flagged once; offline is not', () => {
   const user = newUser(1);
   const issued = issueCaptcha(user);
   assert.equal(issued.required, true);
   if (!issued.required) return;
 
-  // nobody touched the window for 6 minutes
+  // nobody touched the window for 6 minutes — and the player is OFFLINE:
+  // last_seen long ago → NOT flagged
   db.prepare('UPDATE captcha_challenges SET issued_at = ? WHERE user_id = ?').run(Date.now() - 6 * MIN, user.id);
+  db.prepare('UPDATE users SET last_seen_at = ? WHERE id = ?').run(Date.now() - 10 * MIN, user.id);
+  checkStuckCaptcha();
+  assert.equal(listCaptchaFlags().length, 0, 'an offline player must not be flagged');
+
+  // the player comes online (recent API activity) → the same stale window is flagged
+  touchLastSeen(user.id);
   checkStuckCaptcha();
 
   const flags = listCaptchaFlags();

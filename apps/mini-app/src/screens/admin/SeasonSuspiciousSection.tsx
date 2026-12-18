@@ -58,6 +58,17 @@ export function SeasonSuspiciousSection() {
     }
   };
 
+  const copyUsername = async (username: string | null, userId: number): Promise<void> => {
+    const text = username ? `@${username}` : `Игрок ${userId}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      haptic('light');
+      setError(`Скопировано: ${text}`);
+    } catch {
+      setError(text);
+    }
+  };
+
   const findForcePlayer = async () => {
     const username = forceUsername.trim();
     if (!username || forceBusy) return;
@@ -118,6 +129,9 @@ export function SeasonSuspiciousSection() {
                 {a.runSpins > 1 && ` · круток подряд: ${a.runSpins}`}
               </span>
               <div className="gift-actions">
+                <button className="btn gift-btn" onClick={() => void copyUsername(a.username, a.userId)}>
+                  Копировать
+                </button>
                 <button className="btn gift-btn" onClick={() => setViewPlayerId(a.userId)}>
                   Профиль
                 </button>
@@ -144,7 +158,7 @@ export function SeasonSuspiciousSection() {
       {captchaFlags !== null && captchaFlags.length > 0 && (
         <div className="card">
           <div className="shop-section-title">ЗАВИСЛИ НА КАПЧЕ ({captchaFlags.length})</div>
-          <div className="season-hint">Сидят на окне проверки дольше 5 минут — бот или бездействие. Обнулять нечего: только отклонить</div>
+          <div className="season-hint">В онлайне и сидят на окне проверки дольше 5 минут — бот или бездействие. Обнулять нечего: только отклонить</div>
           {captchaFlags.map((f) => (
             <div className="season-gift-row" key={f.id}>
               <button className="admin-player-link" onClick={() => setViewPlayerId(f.userId)}>
@@ -155,6 +169,9 @@ export function SeasonSuspiciousSection() {
                 {new Date(f.createdAt).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
               </span>
               <div className="gift-actions">
+                <button className="btn gift-btn" onClick={() => void copyUsername(f.username, f.userId)}>
+                  Копировать
+                </button>
                 <button className="btn gift-btn" onClick={() => setViewPlayerId(f.userId)}>
                   Профиль
                 </button>

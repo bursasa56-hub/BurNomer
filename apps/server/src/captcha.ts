@@ -14,6 +14,9 @@ import {
 } from '@burnomer/shared';
 import { db, type UserRow } from './db/index.js';
 
+/** Онлайном считаем активность за последние 30 секунд (как в админ-счётчике) */
+const ONLINE_WINDOW_MS = 30_000;
+
 interface ChallengeRow {
   user_id: number;
   token: string;
@@ -77,13 +80,19 @@ export function solveCaptcha(user: UserRow, token: string, answer: string): { ok
   return { ok: true };
 }
 
-/** Flag everyone hanging on the captcha window for 5+ minutes (once per
- *  challenge, at most one unresolved flag per user per 15 minutes) */
+/** Flag everyone who is ONLINE RIGHT NOW and hanging on the captcha window
+ *  for 5+ minutes (once per challenge, at most one unresolved flag per user
+ *  per 15 minutes). Offline players are never flagged: autoclickers keep
+ *  hammering the spin API (every request touches last_seen_at), a human who
+ *  just walked away goes offline and drops out of the list */
 export function checkStuckCaptcha(): void {
   const now = Date.now();
   const rows = db
-    .prepare('SELECT * FROM captcha_challenges WHERE flagged = 0 AND issued_at <= ?')
-    .all(now - CAPTCHA_STUCK_MS) as ChallengeRow[];
+    .prepare(
+      `SELECT c.* FROM captcha_challenges c JOIN users u ON u.id = c.user_id
+       WHERE c.flagged = 0 AND c.issued_at <= ? AND u.last_seen_at IS NOT NULL AND u.last_seen_at > ?`,
+    )
+    .all(now - CAPTCHA_STUCK_MS, now - ONLINE_WINDOW_MS) as ChallengeRow[];
   for (const row of rows) {
     db.prepare('UPDATE captcha_challenges SET flagged = 1 WHERE user_id = ?').run(row.user_id);
     const recent = db
