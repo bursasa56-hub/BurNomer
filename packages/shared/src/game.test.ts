@@ -94,16 +94,14 @@ test('combo rarity follows the pattern ladder', () => {
   // Identical digits + pair of letters, or the reverse → mythic
   assert.equal(comboRarity('M444KK'), 'mythic');
   assert.equal(comboRarity('K747KK'), 'mythic');
-  assert.equal(comboRarity('X747XX'), 'mythic', 'серия без трёх одинаковых цифр легендаркой не считается');
   // Identical letters AND identical digits → legendary
   assert.equal(comboRarity('A111AA'), 'legendary');
   assert.equal(comboRarity('K888KK'), 'legendary');
-  // Три одинаковые цифры + блатная спецсерия → legendary
+  // Три одинаковые цифры + блатная спецсерия (АМР / ЕКХ / ВОР) → legendary
   assert.equal(comboRarity('E555KX'), 'legendary');
   assert.equal(comboRarity('E777KX'), 'legendary');
   assert.equal(comboRarity('A777MP'), 'legendary');
-  assert.equal(comboRarity('X777XX'), 'legendary', 'ХХХ + три семёрки');
-  assert.equal(comboRarity('M333MM'), 'legendary', 'МММ + три одинаковые');
+  assert.equal(comboRarity('B333OP'), 'legendary', 'ВОР + три одинаковые');
   // Lookalike twins (О↔0, В↔8) → secret
   assert.equal(comboRarity('O000OO'), 'secret');
   assert.equal(comboRarity('B888BB'), 'secret');
@@ -211,12 +209,19 @@ test('blat series and identical-digits decodes', () => {
   assert.equal(blatDecodeText('A123BX', '23'), null);
 
   // Show rule: three identical digits (unless all letters are the same) or a
-  // known series on mythic+
+  // known series (АМР / ЕКХ / ВОР) on mythic+
   assert.equal(showBlatDecode('A777BX', 'epic'), true, '777 без серии — построчная расшифровка');
   assert.equal(showBlatDecode('A111AA', 'legendary'), false, 'А111АА не нуждается в построчной расшифровке');
   assert.equal(showBlatDecode('E123KX', 'common'), false, 'серия без трёх одинаковых цифр — не показываем');
   assert.equal(showBlatDecode('E555KX', 'legendary'), true, 'серия + три одинаковые — легендарка с расшифровкой');
-  assert.equal(showBlatDecode('X555XX', 'mythic'), true);
+  assert.equal(showBlatDecode('X555XX', 'legendary'), false, 'ХХХ больше не серия — без расшифровки');
+
+  // BOP = кириллическое «ВОР»
+  const bop = blatDecodeText('B333OP', '23');
+  assert.ok(bop?.includes('ВОР'));
+  assert.ok(bop?.includes('Вор'));
+  assert.equal(showBlatDecode('B333OP', 'legendary'), true);
+  assert.equal(showBlatDecode('B123OP', 'common'), false);
 });
 
 test('computeStats aggregates purchases', () => {

@@ -62,8 +62,9 @@ export const RARITIES: Record<Rarity, RarityInfo> = {
   legendary: {
     id: 'legendary',
     name: 'Легендарный',
-    // три буквы + три цифры одинаковые или три одинаковые цифры + спецсерия
-    oneIn: 6448,
+    // три буквы + три цифры одинаковые или три одинаковые цифры + серия
+    // (АМР / ЕКХ / ВОР)
+    oneIn: 11676,
     weight: 0,
     basePrice: 340000,
     color: '#fbbf24',
