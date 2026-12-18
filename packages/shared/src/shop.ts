@@ -253,12 +253,19 @@ export function bestOfPlates(plates: GeneratedPlate[]): GeneratedPlate {
   });
 }
 
-/** Roll luckRolls(luck) times, keep the rarest result */
+/** Roll luckRolls(luck) times, keep the rarest result.
+ *  Необычные и редкие номера выпадают в ~1.5 раза чаще: обычный номер
+ *  получает второй шанс — второй бросок может заменить его на необычный
+ *  или редкий (эпики и выше от этого не учащаются) */
 export function rollBestPlate(luck: number, rng: RollSource): GeneratedPlate {
   const rolls = luckRolls(luck);
   let best: GeneratedPlate | null = null;
   for (let i = 0; i < rolls; i++) {
-    const plate = generatePlate(luck, randomRolls(rng));
+    let plate = generatePlate(luck, randomRolls(rng));
+    if (plate.rarity === 'common') {
+      const second = generatePlate(luck, randomRolls(rng));
+      if (second.rarity === 'uncommon' || second.rarity === 'rare') plate = second;
+    }
     if (best === null) {
       best = plate;
       continue;

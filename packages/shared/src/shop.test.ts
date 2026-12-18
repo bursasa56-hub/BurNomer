@@ -165,10 +165,17 @@ test('rollBestPlate with high luck can only improve rarity odds', () => {
   assert.ok(epicPlus > N * 0.05, `epic+ dropped ${epicPlus}/${N}`);
 });
 
-test('rollBestPlate with base luck behaves like a single roll', () => {
+test('rollBestPlate with base luck behaves like a single roll + the uncommon/rare second chance', () => {
   const a = rollBestPlate(1, mulberry32(11));
-  const b = generatePlate(1, randomRolls(mulberry32(11)));
-  assert.deepEqual(a, b);
+  // реплицируем ожидаемую логику на ТОМ ЖЕ зерне: бросок; если выпал
+  // обычный — второй шанс заменяет его на необычный/редкий
+  const rng2 = mulberry32(11);
+  let expected = generatePlate(1, randomRolls(rng2));
+  if (expected.rarity === 'common') {
+    const second = generatePlate(1, randomRolls(rng2));
+    if (second.rarity === 'uncommon' || second.rarity === 'rare') expected = second;
+  }
+  assert.deepEqual(a, expected);
 });
 
 test('speed buff drops the cooldown to 1 second', () => {

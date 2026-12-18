@@ -4056,6 +4056,19 @@ body.tutorial-lock .tabbar { z-index: 96 !important; }
   gap: 8px;
 }
 
+/* баланс — по центру между иконкой и переключателем режимов */
+.app-header-season .header-right {
+  display: contents;
+}
+
+.app-header-season .balance-pill {
+  order: 1;
+}
+
+.app-header-season .mode-switch {
+  order: 2;
+}
+
 .app-header-season .avatar {
   width: 34px;
   height: 34px;
