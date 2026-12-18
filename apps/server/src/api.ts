@@ -4,6 +4,9 @@ import { db } from './db/index.js';
 import {
   SHOP_ITEMS,
   RARITY_ORDER,
+  WHEEL_PRICE_STARS,
+  WHEEL_SEASON_PRICE_STARS,
+  rollWheelItem,
   computeStats,
   effectiveStats,
   seasonPriceStars,
@@ -78,6 +81,7 @@ import {
   sendSupportMessage,
 } from './support.js';
 import { consumeBroadcastMedia, decodeBroadcastMedia, saveBroadcastMedia } from './broadcast.js';
+import { createWheelSpin } from './wheel.js';
 import { dismissCaptchaFlag, forceCaptcha, issueCaptcha, listCaptchaFlags, solveCaptcha } from './captcha.js';
 import { config } from './config.js';
 import type { AdminPromoCreateInput } from '@burnomer/shared';
@@ -294,6 +298,40 @@ export function registerApi(app: FastifyInstance): void {
       [{ label: item.name.slice(0, 32), amount: item.priceStars }],
     );
     return { url };
+  });
+
+  // ---------- Колесо фортуны ----------
+
+  app.post('/api/shop/wheel', async (request, reply) => {
+    const user = (request as unknown as { user: UserRow }).user;
+    if (config.devMode) {
+      // dev-режим: прокрутка без оплаты, приз сразу в инвентарь
+      const itemId = rollWheelItem();
+      grantItem(user.id, itemId);
+      return { url: null, itemId, price: WHEEL_PRICE_STARS };
+    }
+    try {
+      return await createWheelSpin(user, false);
+    } catch (e) {
+      return reply.code(503).send({ error: e instanceof Error ? e.message : 'Платежи недоступны' });
+    }
+  });
+
+  app.post('/api/season/shop/wheel', async (request, reply) => {
+    const user = (request as unknown as { user: UserRow }).user;
+    const season = await requireSeason();
+    if (!season) return reply.code(400).send({ error: 'Розыгрыш не активен' });
+    getSeasonUser(user, season);
+    if (config.devMode) {
+      const itemId = rollWheelItem();
+      grantItem(user.id, itemId, 1, seasonStore(season.id));
+      return { url: null, itemId, price: WHEEL_SEASON_PRICE_STARS };
+    }
+    try {
+      return await createWheelSpin(user, true);
+    } catch (e) {
+      return reply.code(503).send({ error: e instanceof Error ? e.message : 'Платежи недоступны' });
+    }
   });
 
   app.post('/api/shop/dev-buy', async (request, reply) => {

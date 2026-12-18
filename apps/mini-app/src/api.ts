@@ -31,6 +31,7 @@ import type {
   SocialTaskCheckResult,
   SocialTaskId,
   SocialTaskState,
+  ShopItemId,
   SpinResult,
   SupportMessageInfo,
   SupportThreadInfo,
@@ -135,6 +136,8 @@ export const api = {
     request<{ reward: number; day: number; balance: number }>('/api/daily', 'POST'),
   shopInvoice: (itemId: string) =>
     request<{ url: string; price?: number }>(pfx('/api/shop/invoice'), 'POST', { itemId }),
+  wheelSpin: () =>
+    request<{ url: string | null; itemId: ShopItemId; price: number }>(pfx('/api/shop/wheel'), 'POST', {}),
   devBuy: (itemId: string) => request<{ items: OwnedItem[] }>(pfx('/api/shop/dev-buy'), 'POST', { itemId }),
   activateItem: (itemId: string) =>
     request<{ buffs: ActiveBuff[]; items: OwnedItem[] }>(pfx(`/api/items/${itemId}/activate`), 'POST'),

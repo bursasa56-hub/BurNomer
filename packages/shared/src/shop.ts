@@ -177,6 +177,46 @@ export const SHOP_CATALOG: ShopItem[] = [
 /** Cooldown while a speed buff is active */
 export const FAST_SPIN_COOLDOWN_MS = 1000;
 
+/* ---------- Колесо фортуны (донат) ---------- */
+
+/** Цена прокрутки в звёздах (в розыгрыше — ×1.5) */
+export const WHEEL_PRICE_STARS = 100;
+export const WHEEL_SEASON_PRICE_STARS = 150;
+
+/** Сектора колеса: любой бафф из магазина. Веса подобраны так, чтобы
+ *  ожидаемая ценность приза была ~75⭐ на 100⭐ прокрутки — колесо
+ *  стабильно окупается в сторону владельца (~25% маржи), при этом
+ *  дорогие баффы иногда радуют игроков */
+export interface WheelSlice {
+  itemId: ShopItemId;
+  weight: number;
+}
+
+export const WHEEL_ITEMS: readonly WheelSlice[] = [
+  { itemId: 'speed_5', weight: 30 },
+  { itemId: 'luck_x2', weight: 24 },
+  { itemId: 'money_5', weight: 20 },
+  { itemId: 'speed_10', weight: 14 },
+  { itemId: 'money_10', weight: 10 },
+  { itemId: 'speed_15', weight: 8 },
+  { itemId: 'guarantee_epic', weight: 6 },
+  { itemId: 'luck_x5', weight: 5 },
+  { itemId: 'money_15', weight: 4 },
+  { itemId: 'luck_x10', weight: 2 },
+  { itemId: 'guarantee_mythic', weight: 1 },
+];
+
+/** Weighted pick of the wheel prize */
+export function rollWheelItem(rng: () => number = Math.random): ShopItemId {
+  const total = WHEEL_ITEMS.reduce((s, w) => s + w.weight, 0);
+  let roll = rng() * total;
+  for (const w of WHEEL_ITEMS) {
+    roll -= w.weight;
+    if (roll < 0) return w.itemId;
+  }
+  return WHEEL_ITEMS[WHEEL_ITEMS.length - 1]!.itemId;
+}
+
 /** Base luck everyone has (×0 quality bonus, 1 generation roll). Potions and
  *  upgrades multiply/add on top of it — so potions work without upgrades */
 export const LUCK_BASE = 1;

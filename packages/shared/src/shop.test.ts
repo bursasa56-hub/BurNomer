@@ -16,6 +16,9 @@ import {
   luckRolls,
   bestOfPlates,
   rollBestPlate,
+  WHEEL_ITEMS,
+  WHEEL_PRICE_STARS,
+  rollWheelItem,
   type ActiveBuff,
   type OwnedItem,
   type ShopItemId,
@@ -246,4 +249,27 @@ test('generateGuaranteedPlate is deterministic for the same rng seed', () => {
   const a = generateGuaranteedPlate('epic', 0.6, mulberry32(42));
   const b = generateGuaranteedPlate('epic', 0.6, mulberry32(42));
   assert.deepEqual(a, b);
+});
+
+test('wheel of fortune: shop buffs only, house edge in the owner favor', () => {
+  // every slice is a real shop-catalog buff (promo-only items never drop)
+  for (const w of WHEEL_ITEMS) {
+    assert.ok(SHOP_ITEMS[w.itemId], 'unknown wheel item: ' + w.itemId);
+    assert.ok(SHOP_CATALOG.some((i) => i.id === w.itemId), 'wheel item not in catalog: ' + w.itemId);
+    assert.ok(w.weight > 0);
+  }
+  // expected value is well below the spin price — the house wins long-term
+  const total = WHEEL_ITEMS.reduce((s, w) => s + w.weight, 0);
+  const ev = WHEEL_ITEMS.reduce((s, w) => s + w.weight * SHOP_ITEMS[w.itemId].priceStars, 0) / total;
+  assert.ok(ev >= WHEEL_PRICE_STARS * 0.6, 'EV too low: ' + ev);
+  assert.ok(ev < WHEEL_PRICE_STARS * 0.8, 'EV too high: ' + ev);
+  // expensive buffs are the rarest slices
+  const sorted = [...WHEEL_ITEMS].sort((a, b) => b.weight - a.weight);
+  assert.equal(sorted[0]!.itemId, 'speed_5');
+  assert.equal(sorted[sorted.length - 1]!.itemId, 'guarantee_mythic');
+  // weighted roll returns only wheel items
+  for (let i = 0; i < 200; i++) {
+    const id = rollWheelItem();
+    assert.ok(WHEEL_ITEMS.some((w) => w.itemId === id), 'rolled non-wheel item: ' + id);
+  }
 });

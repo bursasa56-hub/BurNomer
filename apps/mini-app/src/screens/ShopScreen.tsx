@@ -1,6 +1,9 @@
-﻿import { useEffect, useMemo, useState } from 'react';
+﻿import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   SHOP_ITEMS,
+  WHEEL_ITEMS,
+  WHEEL_PRICE_STARS,
+  WHEEL_SEASON_PRICE_STARS,
   activeBuffs,
   seasonPriceStars,
   type ShopItem,
@@ -9,6 +12,7 @@ import {
 import { api } from '../api';
 import { useStore } from '../state';
 import { haptic, openInvoice } from '../telegram';
+import { playSound } from '../sounds';
 import { IconStar, IconPotion, IconSpeed, IconCoins, IconTargetArrow } from '../components/Icons';
 
 function formatRemaining(ms: number): string {
@@ -51,6 +55,96 @@ export function BuffChip({ itemId, expiresAt, now }: { itemId: ShopItemId; expir
           </>
         )}
       </span>
+    </div>
+  );
+}
+
+/* ---------- Колесо фортуны ---------- */
+
+const WHEEL_COLORS = ['#2f7d4f', '#1b3a5c', '#7d5a2f', '#5c1b4a', '#2f5c1b', '#5c2f1b', '#1b5c7d', '#5c7d1b', '#4a1b5c', '#7d2f1b', '#1b7d5c'];
+const WHEEL_SEG = 360 / WHEEL_ITEMS.length;
+
+/** Колесо фортуны — первый блок магазина. Прокрутка за звёзды: выпадает
+ *  случайный бафф из магазина (дорогие — редко). Приз выбирает сервер ДО
+ *  оплаты, после оплаты колесо докручивается до настоящего результата */
+function WheelCard() {
+  const { refresh, mode, setError } = useStore();
+  const [rotation, setRotation] = useState(0);
+  const [spinning, setSpinning] = useState(false);
+  const [prize, setPrize] = useState<ShopItemId | null>(null);
+  const busyRef = useRef(false);
+
+  const price = mode === 'season' ? WHEEL_SEASON_PRICE_STARS : WHEEL_PRICE_STARS;
+  const gradient = WHEEL_ITEMS.map(
+    (w, i) => `${WHEEL_COLORS[i % WHEEL_COLORS.length]} ${i * WHEEL_SEG}deg ${(i + 1) * WHEEL_SEG}deg`,
+  ).join(', ');
+
+  const spin = async () => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setSpinning(true);
+    setPrize(null);
+    try {
+      const res = await api.wheelSpin();
+      if (res.url) {
+        const status = await openInvoice(res.url);
+        if (status !== 'paid') {
+          setSpinning(false);
+          busyRef.current = false;
+          return;
+        }
+      }
+      // оплата прошла (или dev-режим) — докручиваем колесо до приза
+      const idx = WHEEL_ITEMS.findIndex((w) => w.itemId === res.itemId);
+      const center = (idx + 0.5) * WHEEL_SEG;
+      haptic('medium');
+      playSound('spinStart', 0.6);
+      setRotation((r) => {
+        const current = ((r % 360) + 360) % 360;
+        const target = (360 - center) % 360;
+        return r + 360 * 5 + ((target - current + 360) % 360);
+      });
+      setTimeout(() => {
+        playSound('reveal', 0.85);
+        haptic('success');
+        setPrize(res.itemId);
+        setSpinning(false);
+        busyRef.current = false;
+        void refresh();
+      }, 4400);
+    } catch (e) {
+      setSpinning(false);
+      busyRef.current = false;
+      setError(e instanceof Error ? e.message : 'Ошибка прокрутки');
+    }
+  };
+
+  const prizeName = prize ? SHOP_ITEMS[prize].name : null;
+
+  return (
+    <div className="card wheel-card">
+      <div className="shop-section-title">🎰 КОЛЕСО ФОРТУНЫ</div>
+      <div className="wheel-hint">Любой бафф из магазина — крутись и забирай{mode === 'season' ? ' (инвентарь розыгрыша)' : ''}</div>
+      <div className="wheel-wrap">
+        <div className="wheel-pointer" aria-hidden />
+        <div className="wheel" style={{ background: `conic-gradient(${gradient})`, transform: `rotate(${rotation}deg)` }}>
+          {WHEEL_ITEMS.map((w, i) => {
+            const angle = (i + 0.5) * WHEEL_SEG;
+            const item = SHOP_ITEMS[w.itemId];
+            return (
+              <span key={w.itemId} className="wheel-icon" style={{ transform: `rotate(${angle}deg) translate(0, -78px) rotate(${-angle}deg)` }}>
+                {itemBigIcon(item, 15)}
+              </span>
+            );
+          })}
+          <span className="wheel-hub">🎰</span>
+        </div>
+      </div>
+      {prizeName && <div className="wheel-prize">Выпало: <b>{prizeName}</b> — активируй в «Мои баффы»</div>}
+      <button className={`btn btn-primary btn-wheel ${spinning ? 'is-loading' : ''}`} disabled={spinning} onClick={() => void spin()}>
+        {spinning ? 'КРУТИМ…' : <>КРУТИТЬ · {price}⭐</>}
+      </button>
+      {mode === 'season' && <div className="wheel-note">В розыгрыше прокрутка ×1.5 — бафф попадёт в инвентарь розыгрыша</div>}
     </div>
   );
 }
@@ -106,6 +200,7 @@ export function ShopScreen() {
       <div className="screen-sub">Баффы за звёзды Telegram. Купленные баффы ждут активации в инвентаре.</div>
 
       <div className="shop-scroll">
+      <WheelCard />
       <div className="buff-chips">
         {running.length > 0 ? (
           running.map((b) => <BuffChip key={b.category} itemId={b.itemId} expiresAt={b.expiresAt} now={now} />)

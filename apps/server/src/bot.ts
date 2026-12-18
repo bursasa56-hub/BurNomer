@@ -4,6 +4,7 @@ import { config } from './config.js';
 import { db } from './db/index.js';
 import { grantItem } from './game.js';
 import { creditSeasonItem } from './season.js';
+import { verifyWheelToken } from './wheel.js';
 
 function appKeyboardBody() {
   return config.webappUrl.startsWith('https://')
@@ -65,11 +66,36 @@ export function createBot(): Bot | null {
 
   bot.on('message:successful_payment', async (ctx) => {
     const payment = ctx.message.successful_payment;
-    const [kind, itemId, tgId] = payment.invoice_payload.split(':');
-    if (kind === 'season') {
-      const item = SHOP_ITEMS[itemId as ShopItemId];
+    const seg = payment.invoice_payload.split(':');
+    const kind = seg[0];
+    // Колесо фортуны: приз выбран при запросе прокрутки, токен привязывает
+    // его к оплате. wheel — обычный режим, swheel — инвентарь розыгрыша
+    if (kind === 'wheel' || kind === 'swheel') {
+      const verified = verifyWheelToken(seg[1] ?? '');
+      if (!verified) return;
+      const item = SHOP_ITEMS[verified.itemId];
       if (!item) return;
-      const tgIdFinal = ctx.from?.id ?? Number(tgId);
+      const tgIdFinal = ctx.from?.id ?? verified.tgId;
+      const row = db.prepare('SELECT id FROM users WHERE tg_id = ?').get(tgIdFinal) as
+        | { id: number }
+        | undefined;
+      if (!row) return;
+      if (verified.mode === 'season') creditSeasonItem(row.id, item.id);
+      else grantItem(row.id, item.id);
+      await ctx
+        .reply(
+          `🎰 Колесо фортуны — выпал «${item.name}»! ${
+            verified.mode === 'season' ? 'Уже в инвентаре розыгрыша' : 'Забирай в инвентаре магазина'
+          }.`,
+          appKeyboardBody(),
+        )
+        .catch(() => {});
+      return;
+    }
+    if (kind === 'season') {
+      const item = SHOP_ITEMS[seg[1] as ShopItemId];
+      if (!item) return;
+      const tgIdFinal = ctx.from?.id ?? Number(seg[2]);
       const row = db.prepare('SELECT id FROM users WHERE tg_id = ?').get(tgIdFinal) as
         | { id: number }
         | undefined;
@@ -82,9 +108,9 @@ export function createBot(): Bot | null {
       return;
     }
     if (kind !== 'item') return;
-    const item = SHOP_ITEMS[itemId as ShopItemId];
+    const item = SHOP_ITEMS[seg[1] as ShopItemId];
     if (!item) return;
-    const payerId = Number(tgId);
+    const payerId = Number(seg[2]);
     // Credit the payer (matched by Telegram id, payload id is a fallback)
     const tgIdFinal = ctx.from?.id ?? payerId;
     const row = db.prepare('SELECT id FROM users WHERE tg_id = ?').get(tgIdFinal) as
