@@ -454,7 +454,8 @@ export async function finishSeason(seasonId: number): Promise<{ ok: true } | { o
 async function dmUser(tgId: number, text: string): Promise<void> {
   const bot = getBot();
   if (!bot) return;
-  await bot.api.sendMessage(tgId, text, { parse_mode: 'HTML' }).catch(() => {});
+  // winner DMs always carry t.me/nft links — never attach the NFT preview frame
+  await bot.api.sendMessage(tgId, text, { parse_mode: 'HTML', link_preview_options: { is_disabled: true } }).catch(() => {});
 }
 
 // ---------- scheduler ----------

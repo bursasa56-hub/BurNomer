@@ -106,7 +106,8 @@ export function broadcastRarePlate(username: string | null, tgId: number, plate:
 /** Admin broadcast: send a plain-text message to every known player (DM).
  *  attachButton adds the «Открыть BurNomer» mini-app button under the post.
  *  parseHtml enables HTML formatting (season announcements).
- *  Returns how many chats actually received it. */
+ *  Messages with t.me/nft links never show a link preview — no NFT picture
+ *  frames are attached to announcements. Returns how many chats got it. */
 export async function broadcastText(text: string, attachButton = false, parseHtml = false): Promise<{ sent: number; total: number }> {
   if (!bot) throw new Error('Бот недоступен');
   const keyboard =
@@ -117,11 +118,16 @@ export async function broadcastText(text: string, attachButton = false, parseHtm
           },
         }
       : undefined;
+  const noNftPreview = text.includes('t.me/nft/') ? { link_preview_options: { is_disabled: true } } : {};
   const chatIds = (db.prepare('SELECT tg_id FROM users').all() as Array<{ tg_id: number }>).map((r) => r.tg_id);
   let sent = 0;
   for (const chatId of chatIds) {
     try {
-      await bot.api.sendMessage(chatId, text, { ...(parseHtml ? { parse_mode: 'HTML' } : {}), ...keyboard });
+      await bot.api.sendMessage(chatId, text, {
+        ...(parseHtml ? { parse_mode: 'HTML' } : {}),
+        ...noNftPreview,
+        ...keyboard,
+      });
       sent++;
     } catch {
       // chat not found / blocked bot — skip
