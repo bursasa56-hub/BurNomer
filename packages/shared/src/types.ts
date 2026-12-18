@@ -56,6 +56,8 @@ export interface PublicUser {
   /** Id of the season whose intro was last dismissed — the intro replays
    *  once per new raffle (0 = never seen) */
   seasonIntroSeason: number;
+  /** Free wheel-of-fortune spins granted by promo codes */
+  wheelSpins: number;
 }
 
 export interface GameState {
@@ -107,7 +109,7 @@ export interface LeaderboardEntry {
   balance: number;
   collectionValue: number;
 }
-export type PromoKind = 'money' | 'item';
+export type PromoKind = 'money' | 'item' | 'wheel';
 
 export interface PromoCodeInfo {
   id: number;

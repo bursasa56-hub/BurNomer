@@ -336,6 +336,7 @@ export function getState(
     tutorialStep: user.tutorial_step,
     seasonIntroSeen: user.season_intro_seen === 1,
     seasonIntroSeason: user.season_intro_season,
+    wheelSpins: user.wheel_spins ?? 0,
   };
   return {
     user: publicUser,

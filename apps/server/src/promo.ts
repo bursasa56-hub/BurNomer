@@ -45,7 +45,7 @@ export function createPromo(
   input: AdminPromoCreateInput,
 ): { ok: true; promo: PromoCodeInfo } | { ok: false; error: string } {
   const kind = input.kind;
-  if (kind !== 'money' && kind !== 'item') return { ok: false, error: 'Неверный тип промокода' };
+  if (kind !== 'money' && kind !== 'item' && kind !== 'wheel') return { ok: false, error: 'Неверный тип промокода' };
 
   let amount = Math.round(Number(input.amount ?? 1));
   let itemId: string | null = null;
@@ -53,6 +53,11 @@ export function createPromo(
     if (!Number.isFinite(amount) || amount < 1 || amount > 1_000_000_000) {
       return { ok: false, error: 'Сумма от 1 ₽' };
     }
+  } else if (kind === 'wheel') {
+    // бесплатные прокрутки колеса фортуны
+    itemId = null;
+    if (!Number.isFinite(amount) || amount < 1) amount = 1;
+    amount = Math.min(amount, 100);
   } else {
     itemId = input.itemId ?? null;
     if (!itemId || !SHOP_ITEMS[itemId as ShopItemId]) return { ok: false, error: 'Предмет не найден' };
@@ -118,6 +123,13 @@ export function redeemPromo(
     if (promo.kind === 'money') {
       db.prepare('UPDATE users SET balance = balance + ? WHERE id = ?').run(promo.amount, user.id);
       message = `Промокод активирован: +${formatMoney(promo.amount)}`;
+    } else if (promo.kind === 'wheel') {
+      const spins = Math.max(1, Math.min(100, promo.amount));
+      db.prepare('UPDATE users SET wheel_spins = wheel_spins + ? WHERE id = ?').run(spins, user.id);
+      message =
+        spins === 1
+          ? 'Промокод активирован: бесплатная прокрутка колеса фортуны! Крути в магазине 🎰'
+          : `Промокод активирован: ${spins} бесплатных прокруток колеса фортуны! Крути в магазине 🎰`;
     } else {
       const item = SHOP_ITEMS[promo.item_id as keyof typeof SHOP_ITEMS];
       if (!item) return { ok: false, error: 'Предмет промокода больше не существует' };

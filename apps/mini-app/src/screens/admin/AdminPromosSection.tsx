@@ -26,6 +26,7 @@ function itemOptionLabel(item: ShopItem): string {
 
 function promoTitle(p: PromoCodeInfo): string {
   if (p.kind === 'money') return `Деньги · ${formatMoney(p.amount)}`;
+  if (p.kind === 'wheel') return `Колесо · ${p.amount} прокруток`;
   const item = p.itemId ? SHOP_ITEMS[p.itemId] : undefined;
   return `Предмет · ${item ? item.name : p.itemId ?? '?'}${p.amount > 1 ? ` ×${p.amount}` : ''}`;
 }
@@ -33,6 +34,7 @@ function promoTitle(p: PromoCodeInfo): string {
 /** Human summary of a promo input for the confirmation modal */
 function describePromoInput(input: AdminPromoCreateInput): string {
   if (input.kind === 'money') return `Деньги · ${formatMoney(input.amount ?? 0)}`;
+  if (input.kind === 'wheel') return `Колесо фортуны · ${input.amount ?? 1} бесплатных прокруток`;
   const item = input.itemId ? SHOP_ITEMS[input.itemId] : undefined;
   return `Предмет · ${item ? item.name : '?'}${(input.amount ?? 1) > 1 ? ` ×${input.amount}` : ''}`;
 }
@@ -141,6 +143,9 @@ export function AdminPromosSection() {
           <button className={`filter-chip ${kind === 'item' ? 'on' : ''}`} onClick={() => setKind('item')}>
             ⭐ Предмет
           </button>
+          <button className={`filter-chip ${kind === 'wheel' ? 'on' : ''}`} onClick={() => setKind('wheel')}>
+            🎰 Колесо
+          </button>
         </div>
 
         {kind === 'money' ? (
@@ -157,18 +162,20 @@ export function AdminPromosSection() {
           </div>
         ) : (
           <>
+            {kind === 'item' && (
+              <div className="detail-row">
+                <span>Предмет</span>
+                <select className="promo-select" value={itemId} onChange={(e) => setItemId(e.target.value as ShopItemId)}>
+                  {ALL_ITEMS.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {itemOptionLabel(item)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             <div className="detail-row">
-              <span>Предмет</span>
-              <select className="promo-select" value={itemId} onChange={(e) => setItemId(e.target.value as ShopItemId)}>
-                {ALL_ITEMS.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {itemOptionLabel(item)}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="detail-row">
-              <span>Количество</span>
+              <span>{kind === 'wheel' ? 'Бесплатных прокруток' : 'Количество'}</span>
               <input
                 className="price-input price-input-modal"
                 type="number"

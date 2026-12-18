@@ -309,6 +309,8 @@ addColumnIfMissing('users', 'captcha_solved_at INTEGER');
 addColumnIfMissing('users', 'spins_since_captcha INTEGER NOT NULL DEFAULT 0');
 /** Last authenticated API activity — drives the admin «online» counter */
 addColumnIfMissing('users', 'last_seen_at INTEGER');
+/** Free wheel-of-fortune spins granted by promo codes */
+addColumnIfMissing('users', 'wheel_spins INTEGER NOT NULL DEFAULT 0');
 /** When the plate was put into a slot — income accrues only from that moment */
 addColumnIfMissing('plates', 'equipped_at INTEGER');
 /** When the buff was activated — money ×2 applies only to income accrued after it */
@@ -351,6 +353,7 @@ export interface UserRow {
   season_intro_season: number;
   captcha_solved_at: number | null;
   spins_since_captcha: number;
+  wheel_spins: number;
   last_seen_at: number | null;
 }
 

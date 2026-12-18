@@ -302,6 +302,16 @@ export function registerApi(app: FastifyInstance): void {
 
   // ---------- Колесо фортуны ----------
 
+  /** Бесплатные прокрутки из промокодов тратятся первыми: приз выдаётся
+   *  сразу (без счёта), price = 0 сигнализирует клиенту об отсутствии счёта */
+  function takeFreeWheelSpin(user: UserRow): ShopItemId | null {
+    if ((user.wheel_spins ?? 0) <= 0) return null;
+    const used = db.prepare('UPDATE users SET wheel_spins = wheel_spins - 1 WHERE id = ? AND wheel_spins > 0').run(user.id);
+    if (used.changes === 0) return null;
+    user.wheel_spins -= 1;
+    return rollWheelItem();
+  }
+
   app.post('/api/shop/wheel', async (request, reply) => {
     const user = (request as unknown as { user: UserRow }).user;
     if (config.devMode) {
@@ -309,6 +319,11 @@ export function registerApi(app: FastifyInstance): void {
       const itemId = rollWheelItem();
       grantItem(user.id, itemId);
       return { url: null, itemId, price: WHEEL_PRICE_STARS };
+    }
+    const freeItemId = takeFreeWheelSpin(user);
+    if (freeItemId) {
+      grantItem(user.id, freeItemId);
+      return { url: null, itemId: freeItemId, price: 0 };
     }
     try {
       return await createWheelSpin(user, false);
@@ -326,6 +341,11 @@ export function registerApi(app: FastifyInstance): void {
       const itemId = rollWheelItem();
       grantItem(user.id, itemId, 1, seasonStore(season.id));
       return { url: null, itemId, price: WHEEL_SEASON_PRICE_STARS };
+    }
+    const freeItemId = takeFreeWheelSpin(user);
+    if (freeItemId) {
+      grantItem(user.id, freeItemId, 1, seasonStore(season.id));
+      return { url: null, itemId: freeItemId, price: 0 };
     }
     try {
       return await createWheelSpin(user, true);

@@ -61,23 +61,55 @@ export function BuffChip({ itemId, expiresAt, now }: { itemId: ShopItemId; expir
 
 /* ---------- Колесо фортуны ---------- */
 
-const WHEEL_COLORS = ['#2f7d4f', '#1b3a5c', '#7d5a2f', '#5c1b4a', '#2f5c1b', '#5c2f1b', '#1b5c7d', '#5c7d1b', '#4a1b5c', '#7d2f1b', '#1b7d5c'];
+// Контрастная палитра: соседние сектора всегда разных оттенков
+const WHEEL_COLORS = [
+  '#8e24aa', // фиолетовый
+  '#f9a825', // янтарный
+  '#1e88e5', // синий
+  '#d81b60', // розовый
+  '#43a047', // зелёный
+  '#e53935', // красный
+  '#00acc1', // бирюзовый
+  '#6d4c41', // коричневый
+  '#c0ca33', // лаймовый
+  '#5e35b1', // глубоко-фиолетовый
+  '#fb8c00', // оранжевый
+];
 const WHEEL_SEG = 360 / WHEEL_ITEMS.length;
 
 /** Колесо фортуны — первый блок магазина. Прокрутка за звёзды: выпадает
  *  случайный бафф из магазина (дорогие — редко). Приз выбирает сервер ДО
- *  оплаты, после оплаты колесо докручивается до настоящего результата */
+ *  оплаты, после оплаты колесо докручивается до настоящего результата.
+ *  Промокоды дают бесплатные прокрутки — тратятся первыми */
 function WheelCard() {
-  const { refresh, mode, setError } = useStore();
+  const { state, refresh, mode, setError } = useStore();
   const [rotation, setRotation] = useState(0);
   const [spinning, setSpinning] = useState(false);
   const [prize, setPrize] = useState<ShopItemId | null>(null);
   const busyRef = useRef(false);
 
+  const freeSpins = state?.user.wheelSpins ?? 0;
   const price = mode === 'season' ? WHEEL_SEASON_PRICE_STARS : WHEEL_PRICE_STARS;
   const gradient = WHEEL_ITEMS.map(
     (w, i) => `${WHEEL_COLORS[i % WHEEL_COLORS.length]} ${i * WHEEL_SEG}deg ${(i + 1) * WHEEL_SEG}deg`,
   ).join(', ');
+
+  // Idle: the wheel rotates slowly and continuously (rAF, ~4°/s). It stops
+  // while a spin runs and after landing — so the prize stays under the
+  // pointer; re-entering the section starts the idle rotation again
+  useEffect(() => {
+    if (spinning || prize) return;
+    let raf = 0;
+    let last = performance.now();
+    const tick = (now: number) => {
+      const dt = Math.min(100, now - last);
+      last = now;
+      setRotation((r) => (r + dt * 0.004) % 360);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [spinning, prize]);
 
   const spin = async () => {
     if (busyRef.current) return;
@@ -94,11 +126,12 @@ function WheelCard() {
           return;
         }
       }
-      // оплата прошла (или dev-режим) — докручиваем колесо до приза
+      // оплата прошла (или бесплатная прокрутка / dev-режим) — докручиваем
+      // от ТЕКУЩЕГО угла (idle-вращение известно точно) до сектора приза
       const idx = WHEEL_ITEMS.findIndex((w) => w.itemId === res.itemId);
       const center = (idx + 0.5) * WHEEL_SEG;
       haptic('medium');
-      playSound('spinStart', 0.6);
+      playSound('wheelSpin', 0.55);
       setRotation((r) => {
         const current = ((r % 360) + 360) % 360;
         const target = (360 - center) % 360;
@@ -127,7 +160,14 @@ function WheelCard() {
       <div className="wheel-hint">Любой бафф из магазина — крутись и забирай{mode === 'season' ? ' (инвентарь розыгрыша)' : ''}</div>
       <div className="wheel-wrap">
         <div className="wheel-pointer" aria-hidden />
-        <div className="wheel" style={{ background: `conic-gradient(${gradient})`, transform: `rotate(${rotation}deg)` }}>
+        <div
+          className="wheel"
+          style={{
+            background: `conic-gradient(${gradient})`,
+            transform: `rotate(${rotation}deg)`,
+            transition: spinning ? 'transform 4.2s cubic-bezier(0.12, 0.8, 0.16, 1)' : 'none',
+          }}
+        >
           {WHEEL_ITEMS.map((w, i) => {
             const angle = (i + 0.5) * WHEEL_SEG;
             const item = SHOP_ITEMS[w.itemId];
@@ -142,9 +182,14 @@ function WheelCard() {
       </div>
       {prizeName && <div className="wheel-prize">Выпало: <b>{prizeName}</b> — активируй в «Мои баффы»</div>}
       <button className={`btn btn-primary btn-wheel ${spinning ? 'is-loading' : ''}`} disabled={spinning} onClick={() => void spin()}>
-        {spinning ? 'КРУТИМ…' : <>КРУТИТЬ · {price}⭐</>}
+        {spinning
+          ? 'КРУТИМ…'
+          : freeSpins > 0
+            ? <>КРУТИТЬ · БЕСПЛАТНО{freeSpins > 1 ? ` ×${freeSpins}` : ''}</>
+            : <>КРУТИТЬ · {price}⭐</>}
       </button>
-      {mode === 'season' && <div className="wheel-note">В розыгрыше прокрутка ×1.5 — бафф попадёт в инвентарь розыгрыша</div>}
+      {freeSpins > 0 && <div className="wheel-note">Бесплатных прокруток: {freeSpins} — по промокоду</div>}
+      {freeSpins === 0 && mode === 'season' && <div className="wheel-note">В розыгрыше прокрутка ×1.5 — бафф попадёт в инвентарь розыгрыша</div>}
     </div>
   );
 }

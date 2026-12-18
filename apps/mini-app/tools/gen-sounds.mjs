@@ -234,3 +234,34 @@ function buzz(freq, dur, vol = 1) {
 }
 
 console.log('all sounds generated to', OUT);
+
+// Колесо фортуны: трещотка, замедляющаяся к остановке (ease-out), ~4.6 s
+function wheelSpin() {
+  const dur = 4.6;
+  const n = Math.round(dur * SR);
+  const out = new Float32Array(n);
+  let t = 0;
+  let gap = 1 / 26;
+  while (t < dur - 0.2) {
+    const i = Math.round(t * SR);
+    const clickLen = Math.round(0.008 * SR);
+    for (let j = 0; j < clickLen; j++) {
+      const k = i + j;
+      if (k >= n) break;
+      const e = Math.exp(-j / (0.0025 * SR));
+      out[k] += (Math.random() * 2 - 1) * 0.5 * e + Math.sin((j / SR) * 1400) * 0.3 * e;
+    }
+    gap *= 1.045;
+    t += gap;
+  }
+  const land = Math.round(4.25 * SR);
+  const landLen = Math.round(0.14 * SR);
+  for (let j = 0; j < landLen; j++) {
+    const k = land + j;
+    if (k >= n) break;
+    const e = Math.exp(-j / (0.035 * SR));
+    out[k] += Math.sin((j / SR) * 220) * 0.6 * e;
+  }
+  return out;
+}
+writeWav('wheel-spin.wav', wheelSpin());
