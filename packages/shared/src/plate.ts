@@ -205,9 +205,17 @@ export function detectModifiers(chars: string, quality: number): PlateModifiers 
   return { doubleLetters, twoDigits, threeDigits, palindrome, straight, old };
 }
 
-/** Диапазон цены легендарного номера — «от 700 тысяч до миллиона» */
-export const LEGENDARY_PRICE_MIN = 700_000;
-export const LEGENDARY_PRICE_MAX = 1_000_000;
+/** Диапазоны цен по редкости (в ₽). Итоговая цена зажимается в коридор:
+ *  качество и регион задают место внутри него, но за границы не выходят */
+export const PRICE_RANGES: Record<Rarity, [number, number]> = {
+  common: [500, 2000],
+  uncommon: [2250, 5000],
+  rare: [5000, 10000],
+  epic: [25000, 50000],
+  mythic: [75000, 180000],
+  legendary: [300000, 600000],
+  secret: [4000000, 6000000],
+};
 
 export function computePrice(rarity: Rarity, mods: PlateModifiers, quality: number, regionMult: number): number {
   const base = RARITIES[rarity].basePrice;
@@ -218,12 +226,8 @@ export function computePrice(rarity: Rarity, mods: PlateModifiers, quality: numb
   mult *= quality;
   mult *= regionMult;
   const price = Math.round(base * mult);
-  // Легендарки всегда стоят в коридоре 700k–1M: модификаторы и регион
-  // задают место внутри коридора, но за его пределы не выходят
-  if (rarity === 'legendary') {
-    return Math.min(LEGENDARY_PRICE_MAX, Math.max(LEGENDARY_PRICE_MIN, price));
-  }
-  return price;
+  const [min, max] = PRICE_RANGES[rarity];
+  return Math.min(max, Math.max(min, price));
 }
 
 export function describeModifiers(mods: PlateModifiers, quality: number): PlateModifiersDetail[] {
