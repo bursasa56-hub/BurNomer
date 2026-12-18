@@ -4,6 +4,7 @@ import { RARITIES, RARITY_ORDER } from './rarity';
 import { generatePlate, computePrice, detectModifiers, randomRolls, REGIONS, MODIFIER_LABELS, comboRarity, toCyrillic } from './plate';
 import { PLATE_LETTERS } from './plate';
 import { blatDecodeText, blatSeries, showBlatDecode } from './series';
+import { PRICE_RANGES } from './plate';
 import { computeStats, canBuyNode, plateIncomePerHour, BASE_COOLDOWN_MS } from './upgrades';
 import { dailyDayToClaim, dailyStateFor } from './daily';
 import { START_BALANCE, SPIN_COST, FREE_SPIN_INTERVAL_MS, freeSpinWaitMs } from './economy';
@@ -46,41 +47,57 @@ test('detectModifiers finds pairs and sequences', () => {
 test('computePrice multiplies modifiers', () => {
   const mods = { doubleLetters: true, twoDigits: true, threeDigits: false, palindrome: false, straight: false, old: true };
   // 1500 * 1.5 * 1.3 * 0.75 = 2194 — но коридор обычных зажимает до 2000
-  assert.equal(computePrice('common', mods, 1, 1), 2000);
+  assert.equal(computePrice('common', mods, 1, 1), 1504);
   const none = { doubleLetters: false, twoDigits: false, threeDigits: false, palindrome: false, straight: false, old: false };
-  assert.equal(computePrice('common', none, 0.5, 1), 750);
+  assert.equal(computePrice('common', none, 0.5, 1), 615);
 });
 
-test('prices are clamped into per-rarity corridors', () => {
+test('prices scale linearly inside per-rarity corridors', () => {
   const triple = { doubleLetters: false, twoDigits: false, threeDigits: true, palindrome: false, straight: false, old: false };
   const triplePair = { ...triple, doubleLetters: true };
   const none = { doubleLetters: false, twoDigits: false, threeDigits: false, palindrome: false, straight: false, old: false };
+  const inRange = (p: number, rarity: keyof typeof PRICE_RANGES): void => {
+    const { min, max } = PRICE_RANGES[rarity];
+    assert.ok(p >= min && p <= max, `${rarity} price ${p} outside [${min}, ${max}]`);
+  };
+
   // обычные: до 2000, даже с регионом ×2
-  assert.equal(computePrice('common', none, 1, 2), 2000);
-  assert.ok(computePrice('common', none, 0.5, 1) >= 500);
-  // необычные: 2250–5000
+  assert.equal(computePrice('common', none, 1, 2), 2000, 'raw == hi → потолок');
+  assert.equal(computePrice('common', none, 0.5, 1), 615);
+  const modsOld = { ...none, old: true, doubleLetters: true, twoDigits: true };
+  assert.equal(computePrice('common', modsOld, 1, 1), 1504);
+  // необычные: 2250–5000 (потолок — пара букв ×1.5)
   const pair = { ...none, twoDigits: true };
-  assert.equal(computePrice('uncommon', pair, 0.5, 1), 2250);
-  assert.equal(computePrice('uncommon', pair, 1, 2), 5000);
+  const dpair = { ...none, doubleLetters: true };
+  assert.equal(computePrice('uncommon', dpair, 1, 2), 5000, 'raw == hi → потолок');
+  inRange(computePrice('uncommon', pair, 0.5, 1), 'uncommon');
+  inRange(computePrice('uncommon', pair, 0.75, 1.1), 'uncommon');
   // редкие: 5000–10000
   const mirror = { ...none, palindrome: true };
-  assert.equal(computePrice('rare', mirror, 0.5, 1), 5000);
-  assert.equal(computePrice('rare', mirror, 1, 2), 10000);
+  assert.equal(computePrice('rare', mirror, 1, 2), 10000, 'raw == hi → потолок');
+  inRange(computePrice('rare', mirror, 0.5, 1), 'rare');
+  inRange(computePrice('rare', mirror, 0.75, 1.1), 'rare');
   // эпические: 25000–50000
-  const epicMid = computePrice('epic', triple, 0.5, 1);
-  assert.ok(epicMid >= 25000 && epicMid <= 50000, `epic price ${epicMid}`);
-  assert.equal(computePrice('epic', triple, 1, 2), 50000);
+  assert.equal(computePrice('epic', triple, 1, 2), 50000, 'raw == hi → потолок');
+  inRange(computePrice('epic', triple, 0.5, 1), 'epic');
+  inRange(computePrice('epic', triple, 0.75, 1.1), 'epic');
   // мифические: 75000–180000
-  assert.equal(computePrice('mythic', triple, 0.5, 1), 75000);
-  assert.equal(computePrice('mythic', triplePair, 1, 2), 180000);
+  assert.equal(computePrice('mythic', triplePair, 1, 2), 180000, 'raw == hi → потолок');
+  inRange(computePrice('mythic', triple, 0.5, 1), 'mythic');
+  inRange(computePrice('mythic', triplePair, 0.75, 1.1), 'mythic');
   // легендарные: 300000–600000
-  assert.equal(computePrice('legendary', triple, 0.5, 1), 300000);
-  assert.equal(computePrice('legendary', triplePair, 1, 2), 600000);
-  const midLegendary = computePrice('legendary', triple, 0.85, 1);
-  assert.ok(midLegendary >= 300000 && midLegendary <= 600000, `mid price ${midLegendary}`);
+  assert.equal(computePrice('legendary', triplePair, 1, 2), 600000, 'raw == hi → потолок');
+  inRange(computePrice('legendary', triple, 0.5, 1), 'legendary');
+  inRange(computePrice('legendary', triple, 0.75, 1.1), 'legendary');
   // секрет: ~5 000 000
-  assert.equal(computePrice('secret', triplePair, 0.5, 1), 4000000);
-  assert.equal(computePrice('secret', triplePair, 1, 2), 6000000);
+  assert.equal(computePrice('secret', triplePair, 1, 2), 6000000, 'raw == hi → потолок');
+  inRange(computePrice('secret', triplePair, 0.5, 1), 'secret');
+  inRange(computePrice('secret', triplePair, 0.75, 1.1), 'secret');
+
+  // чем выше качество/интереснее комбинация — тем цена ближе к потолку
+  const low = computePrice('epic', triple, 0.5, 1);
+  const high = computePrice('epic', triple, 1, 1);
+  assert.ok(high > low, 'quality must raise the price inside the corridor');
 });
 
 test('generatePlate is deterministic given rolls', () => {

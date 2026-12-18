@@ -4236,16 +4236,22 @@ body.tutorial-lock .tabbar { z-index: 96 !important; }
   flex: none;
 }
 
+/* линии между секторами: от ободка до центра, не залезают на жёлтую рамку */
+.wheel-divider-wrap {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
 .wheel-divider {
   position: absolute;
   left: 50%;
-  bottom: 50%;
+  top: 2.5%;
+  height: 47.5%;
   width: 2.5px;
-  height: 50%;
   margin-left: -1.25px;
   background: #000;
-  transform-origin: bottom center;
-  z-index: 1;
 }
 
 .wheel-icon {

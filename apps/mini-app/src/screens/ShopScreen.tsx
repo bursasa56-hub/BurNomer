@@ -12,7 +12,7 @@ import {
 import { api } from '../api';
 import { useStore } from '../state';
 import { haptic, openInvoice } from '../telegram';
-import { playSound, playWheelSpinSound, stopWheelSpinSound } from '../sounds';
+import { playSound } from '../sounds';
 import { IconStar, IconPotion, IconSpeed, IconCoins, IconTargetArrow } from '../components/Icons';
 
 function formatRemaining(ms: number): string {
@@ -76,6 +76,25 @@ const WHEEL_COLORS = [
   '#fb8c00', // оранжевый
 ];
 const WHEEL_SEG = 360 / WHEEL_ITEMS.length;
+const WHEEL_SPIN_MS = 12_000;
+
+/** cubic-bezier solver — тот же easing, что в CSS-переходе колеса */
+function wheelEase(x: number): number {
+  const x1 = 0.1, y1 = 0.75, x2 = 0.12, y2 = 1;
+  const cx = 3 * x1, bx = 3 * (x2 - x1) - cx, ax = 1 - cx - bx;
+  const cy = 3 * y1, by = 3 * (y2 - y1) - cy, ay = 1 - cy - by;
+  const sx = (t: number) => ((ax * t + bx) * t + cx) * t;
+  const dx = (t: number) => (3 * ax * t + 2 * bx) * t + cx;
+  let t = x;
+  for (let i = 0; i < 8; i++) {
+    const err = sx(t) - x;
+    if (Math.abs(err) < 1e-5) break;
+    const d = dx(t);
+    if (Math.abs(d) < 1e-6) break;
+    t -= err / d;
+  }
+  return ((ay * t + by) * t + cy) * t;
+}
 
 /** Колесо фортуны — первый блок магазина. Прокрутка за звёзды: выпадает
  *  случайный бафф из магазина (дорогие — редко). Приз выбирает сервер ДО
@@ -91,6 +110,7 @@ function WheelCard() {
   /** Приз текущей прокрутки — раскрывается по окончании анимации */
   const revealRef = useRef<(() => void) | null>(null);
   const safetyRef = useRef<number | null>(null);
+  const tickRafRef = useRef<number>(0);
 
   // приз — строго по ОКОНЧАНИИ анимации: колесо никогда не обрывается
   useEffect(() => {
@@ -139,29 +159,48 @@ function WheelCard() {
       if (res.url) {
         const status = await openInvoice(res.url);
         if (status !== 'paid') {
-          stopWheelSpinSound();
           setSpinning(false);
           busyRef.current = false;
           return;
         }
       }
-      // оплата прошла (или бесплатная прокрутка / dev-режим) — звук и
-      // азартный дожим: 12 секунд, 15 оборотов, медленный хвост в конце.
-      // Стартуем от ТЕКУЩЕГО угла (idle-вращение известно точно)
+      // крутка — ТОЛЬКО после оплаты (или бесплатная прокрутка / dev-режим):
+      // 12 секунд, 15 оборотов от ТЕКУЩЕГО угла (idle-вращение известно точно)
       const idx = WHEEL_ITEMS.findIndex((w) => w.itemId === res.itemId);
       const center = (idx + 0.5) * WHEEL_SEG;
+      const current = ((rotation % 360) + 360) % 360;
+      const target = (360 - center) % 360;
+      const total = 360 * 15 + ((target - current + 360) % 360);
       haptic('medium');
-      playWheelSpinSound(0.55);
-      setRotation((r) => {
-        const current = ((r % 360) + 360) % 360;
-        const target = (360 - center) % 360;
-        return r + 360 * 15 + ((target - current + 360) % 360);
-      });
+      setRotation(rotation + total);
+
+      // щелчки синхронны с прохождением стрелки по секторам: каждый кадр
+      // считаем угол по тому же easing, что в CSS-переходе, и тикаем при
+      // пересечении границы сектора (на высокой скорости щелчки сливаются
+      // в гул, как у настоящего колеса)
+      const t0 = performance.now();
+      let lastSlice = Math.floor(((360 - current) % 360) / WHEEL_SEG);
+      let lastTick = 0;
+      const tickLoop = (now: number) => {
+        const p = Math.min(1, (now - t0) / WHEEL_SPIN_MS);
+        const angle = (current + total * wheelEase(p)) % 360;
+        const slice = Math.floor(((360 - angle) % 360) / WHEEL_SEG);
+        if (slice !== lastSlice) {
+          lastSlice = slice;
+          if (now - lastTick >= 45) {
+            playSound('click', 0.5);
+            lastTick = now;
+          }
+        }
+        if (p < 1) tickRafRef.current = requestAnimationFrame(tickLoop);
+      };
+      tickRafRef.current = requestAnimationFrame(tickLoop);
+
       // приз показывается по ОКОНЧАНИИ анимации (transitionend выше).
       // Таймер 13.5 с — только страховка на случай зависшего WebView
       revealRef.current = () => {
         busyRef.current = false;
-        stopWheelSpinSound();
+        cancelAnimationFrame(tickRafRef.current);
         playSound('reveal', 0.85);
         haptic('success');
         setPrize(res.itemId);
@@ -173,7 +212,7 @@ function WheelCard() {
         if (busyRef.current && revealRef.current) revealRef.current();
       }, 13500);
     } catch (e) {
-      stopWheelSpinSound();
+      cancelAnimationFrame(tickRafRef.current);
       setSpinning(false);
       busyRef.current = false;
       setError(e instanceof Error ? e.message : 'Ошибка прокрутки');
@@ -197,9 +236,11 @@ function WheelCard() {
             transition: spinning ? 'transform 12s cubic-bezier(0.1, 0.75, 0.12, 1)' : 'none',
           }}
         >
-          {/* чёрные линии между секторами — одной толщины по всему радиусу */}
+          {/* чёрные линии между секторами — от ободка до ступицы, одной толщины */}
           {WHEEL_ITEMS.map((w, i) => (
-            <span key={`div-${w.itemId}`} className="wheel-divider" style={{ transform: `rotate(${i * WHEEL_SEG}deg)` }} aria-hidden />
+            <span key={`div-${w.itemId}`} className="wheel-divider-wrap" style={{ transform: `rotate(${i * WHEEL_SEG}deg)` }} aria-hidden>
+              <span className="wheel-divider" />
+            </span>
           ))}
           {WHEEL_ITEMS.map((w, i) => {
             const angle = (i + 0.5) * WHEEL_SEG;

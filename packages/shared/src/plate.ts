@@ -205,16 +205,20 @@ export function detectModifiers(chars: string, quality: number): PlateModifiers 
   return { doubleLetters, twoDigits, threeDigits, palindrome, straight, old };
 }
 
-/** Диапазоны цен по редкости (в ₽). Итоговая цена зажимается в коридор:
- *  качество и регион задают место внутри него, но за границы не выходят */
-export const PRICE_RANGES: Record<Rarity, [number, number]> = {
-  common: [500, 2000],
-  uncommon: [2250, 5000],
-  rare: [5000, 10000],
-  epic: [25000, 50000],
-  mythic: [75000, 180000],
-  legendary: [300000, 600000],
-  secret: [4000000, 6000000],
+/** Диапазоны цен по редкости (в ₽) и теоретические границы «сырой» цены:
+ *  lo = база × минимальные модификаторы × качество 0.5 × регион ×1,
+ *  hi = база × максимальные модификаторы × качество 1.0 × регион ×2.
+ *  Сырая цена линейно масштабируется в коридор — качество, интересные
+ *  комбинации и регион плавно двигают цену по всему диапазону, без куч
+ *  у минимального/максимального значений */
+export const PRICE_RANGES: Record<Rarity, { min: number; max: number; lo: number; hi: number }> = {
+  common: { min: 500, max: 2000, lo: 562.5, hi: 3000 },
+  uncommon: { min: 2250, max: 5000, lo: 1170, hi: 7200 },
+  rare: { min: 5000, max: 10000, lo: 2100, hi: 14400 },
+  epic: { min: 25000, max: 50000, lo: 20250, hi: 108000 },
+  mythic: { min: 75000, max: 180000, lo: 65812.5, hi: 405000 },
+  legendary: { min: 300000, max: 600000, lo: 168750, hi: 1350000 },
+  secret: { min: 4000000, max: 6000000, lo: 2193750, hi: 11700000 },
 };
 
 export function computePrice(rarity: Rarity, mods: PlateModifiers, quality: number, regionMult: number): number {
@@ -225,9 +229,11 @@ export function computePrice(rarity: Rarity, mods: PlateModifiers, quality: numb
   }
   mult *= quality;
   mult *= regionMult;
-  const price = Math.round(base * mult);
-  const [min, max] = PRICE_RANGES[rarity];
-  return Math.min(max, Math.max(min, price));
+  const raw = Math.round(base * mult);
+  const range = PRICE_RANGES[rarity];
+  // линейное масштабирование сырой цены в коридор редкости
+  const t = Math.min(1, Math.max(0, (raw - range.lo) / (range.hi - range.lo)));
+  return Math.round(range.min + (range.max - range.min) * t);
 }
 
 export function describeModifiers(mods: PlateModifiers, quality: number): PlateModifiersDetail[] {
