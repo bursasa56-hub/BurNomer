@@ -184,9 +184,51 @@ function seasonStartAnimationPath(): string | null {
  *  server lifetime, every later broadcast reuses it */
 let seasonStartAnimFileId: string | null = null;
 
-/** Season start: the promo animation (looping MP4) with the announcement as
- *  caption. Falls back to a text-only broadcast when the file is missing or
- *  Telegram rejects the upload. */
+/** Send the season-start animation (the promo MP4 = «gif» in the bot DMs)
+ *  with the announcement as caption. One upload caches the Telegram file_id;
+ *  when the file is missing or rejected, a plain text message goes out
+ *  instead (link previews disabled — no random NFT cards attached) */
+async function sendSeasonAnimation(
+  chat: number | string,
+  text: string,
+  keyboard: Record<string, unknown> | undefined,
+): Promise<'animation' | 'text'> {
+  if (!bot) throw new Error('Бот недоступен');
+  const fallbackParams = {
+    text,
+    parse_mode: 'HTML' as const,
+    link_preview_options: { is_disabled: true },
+    ...keyboard,
+  };
+  let fileId = seasonStartAnimFileId;
+  let localPath = fileId ? null : seasonStartAnimationPath();
+  if (!fileId && !localPath) {
+    await bot.api.sendMessage(chat, fallbackParams as never);
+    return 'text';
+  }
+  try {
+    if (fileId) {
+      await bot.api.sendAnimation(chat, fileId, { caption: text, parse_mode: 'HTML', ...keyboard } as never);
+    } else {
+      const msg = await bot.api.sendAnimation(chat, new InputFile(localPath!), {
+        caption: text,
+        parse_mode: 'HTML',
+        ...keyboard,
+      } as never);
+      fileId = msg.animation?.file_id ?? null;
+      if (fileId) seasonStartAnimFileId = fileId;
+      else localPath = null; // Telegram stored it as something unreferenceable — stop re-uploading
+    }
+    return 'animation';
+  } catch {
+    // chat not found / upload failed / caption rejected — text fallback
+    await bot.api.sendMessage(chat, fallbackParams as never);
+    return 'text';
+  }
+}
+
+/** Season start to every player DM: the promo animation (looping MP4) with
+ *  the announcement as caption */
 export async function broadcastSeasonStart(text: string, attachButton = true): Promise<{ sent: number; total: number }> {
   if (!bot) throw new Error('Бот недоступен');
   const keyboard =
@@ -198,33 +240,13 @@ export async function broadcastSeasonStart(text: string, attachButton = true): P
         }
       : undefined;
   const chatIds = (db.prepare('SELECT tg_id FROM users').all() as Array<{ tg_id: number }>).map((r) => r.tg_id);
-  let fileId = seasonStartAnimFileId;
-  let localPath = fileId ? null : seasonStartAnimationPath();
-  if (!fileId && !localPath) return broadcastText(text, attachButton, true);
   let sent = 0;
   for (const chatId of chatIds) {
     try {
-      if (fileId) {
-        await bot.api.sendAnimation(chatId, fileId, { caption: text, parse_mode: 'HTML', ...keyboard });
-      } else {
-        const msg = await bot.api.sendAnimation(chatId, new InputFile(localPath!), {
-          caption: text,
-          parse_mode: 'HTML',
-          ...keyboard,
-        });
-        fileId = msg.animation?.file_id ?? null;
-        if (fileId) seasonStartAnimFileId = fileId;
-        else localPath = null; // Telegram stored it as something unreferenceable — stop re-uploading
-      }
+      await sendSeasonAnimation(chatId, text, keyboard);
       sent++;
     } catch {
-      // chat not found / blocked bot / upload failed — text fallback for this chat
-      try {
-        await bot.api.sendMessage(chatId, text, { parse_mode: 'HTML', ...keyboard });
-      } catch {
-        // skip
-      }
-      if (!fileId) localPath = null; // upload itself failed — don't retry per chat
+      // chat not found / blocked bot — skip
     }
     // stay far below Telegram's ~30 msg/sec broadcast limit
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -232,24 +254,27 @@ export async function broadcastSeasonStart(text: string, attachButton = true): P
   return { sent, total: chatIds.length };
 }
 
-/** Post an announcement to the owner's channel (the raffle START is announced
- *  there; the finish is not). Best-effort: failure is logged, not thrown.
- *  web_app buttons are NOT allowed in channels (BUTTON_TYPE_INVALID) —
- *  a plain url: button with the mini app link is used instead */
+/** Post the raffle-start announcement to the owner's channel — the SAME promo
+ *  animation as in the bot DMs, with the announcement as caption (no link
+ *  previews / no NFT cards attached) and a button. The finish is not posted
+ *  to the channel. Best-effort: failure is logged, not thrown */
 export async function postToChannel(text: string, attachButton = true): Promise<boolean> {
   if (!bot) return false;
-  const keyboard =
-    attachButton && config.webappUrl.startsWith('https://')
-      ? {
-          reply_markup: {
-            inline_keyboard: [[{ text: '🎰 Открыть BurNomer', url: config.webappUrl }]],
-          },
-        }
-      : undefined;
+  // web_app buttons are NOT allowed in channels (BUTTON_TYPE_INVALID) —
+  // a plain url: button with the mini app link is used instead
+  const keyboard = attachButton
+    ? {
+        reply_markup: {
+          inline_keyboard: [
+            [{ text: '🎰 Открыть BurNomer', url: config.webappUrl.startsWith('https://') ? config.webappUrl : `https://t.me/${CHANNEL_USERNAME}` }],
+          ],
+        },
+      }
+    : undefined;
   try {
     const chat: string = `@${CHANNEL_USERNAME}`;
-    await bot.api.sendMessage(chat, text, { parse_mode: 'HTML', ...keyboard });
-    console.log(`[notify] channel post sent to @${CHANNEL_USERNAME}`);
+    const kind = await sendSeasonAnimation(chat, text, keyboard);
+    console.log(`[notify] channel post sent to @${CHANNEL_USERNAME} (${kind})`);
     return true;
   } catch (e) {
     console.error('[notify] channel post failed:', e instanceof Error ? e.message : e);
