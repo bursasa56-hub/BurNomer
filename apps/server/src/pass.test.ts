@@ -92,3 +92,15 @@ test('countClaimable counts reachable unclaimed rewards', () => {
   db.prepare('UPDATE users SET pass_xp = 1500, pass_premium_pass_id = ? WHERE id = ?').run(passId, user.id);
   assert.equal(passMod.countClaimable(user), 3); // 1:free + 2:free + 2:premium (premium bought)
 });
+
+test('adminPassState: current pass with rewards and premiumBuyers', () => {
+  const passId = launchTestPass();
+  passMod.setPassReward(passId, 5, 'free', 'money', '30000');
+  const user = newUser();
+  passMod.grantPremium(user.id, passId);
+  const state = passMod.adminPassState();
+  assert.equal(state.current?.id, passId);
+  assert.equal(state.current?.premiumBuyers, 1);
+  assert.equal(state.current?.levels[4]!.free?.value, '30000');
+  assert.equal(state.draft, null);
+});
