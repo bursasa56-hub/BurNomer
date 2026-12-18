@@ -41,6 +41,7 @@ import { isCaptchaRequired } from './captcha.js';
 import { broadcastRarePlate } from './notify.js';
 import { config } from './config.js';
 import { countClaimable, getActivePass } from './pass.js';
+import { activeDiscounts } from './discounts.js';
 import { popQuestToast, trackQuest } from './quests.js';
 
 /** Rarities that count for the daily «rare plate» quest (everything above uncommon) */
@@ -372,8 +373,7 @@ export function getState(
     daily: getDailyState(user),
     items: getOwnedItems(user.id, store),
     buffs,
-    // Task 5: replace with `store.market ? activeDiscounts() : []`
-    discounts: [],
+    discounts: store.market ? activeDiscounts() : [],
     passClaimable: store.market ? countClaimable(user) : 0,
     passPremium: store.market ? (getActivePass() !== null && user.pass_premium_pass_id === getActivePass()!.id) : false,
     passActive: store.market ? getActivePass() !== null : false,

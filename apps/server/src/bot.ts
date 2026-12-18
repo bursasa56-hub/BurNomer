@@ -3,6 +3,7 @@ import { SHOP_ITEMS, type ShopItemId } from '@burnomer/shared';
 import { config } from './config.js';
 import { db } from './db/index.js';
 import { grantItem } from './game.js';
+import { grantPremium } from './pass.js';
 import { creditSeasonItem } from './season.js';
 import { verifyWheelToken } from './wheel.js';
 
@@ -104,6 +105,17 @@ export function createBot(): Bot | null {
       const where = credited === 'season' ? 'инвентарь розыгрыша' : 'основной инвентарь (розыгрыш уже закончился)';
       await ctx
         .reply(`✅ «${item.name}» куплен за ${payment.total_amount}⭐ — зачислено в ${where}!`, appKeyboardBody())
+        .catch(() => {});
+      return;
+    }
+    if (kind === 'pass') {
+      const passId = Number(seg[1]);
+      const tgIdFinal = ctx.from?.id ?? Number(seg[2]);
+      const row = db.prepare('SELECT id FROM users WHERE tg_id = ?').get(tgIdFinal) as { id: number } | undefined;
+      if (!row || !Number.isInteger(passId)) return;
+      grantPremium(row.id, passId);
+      await ctx
+        .reply('🎫 Платный пропуск активирован! Премиум-награды уже пройденных уровней ждут в пассе.', appKeyboardBody())
         .catch(() => {});
       return;
     }

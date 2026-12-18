@@ -2,9 +2,10 @@
  *  и привязывается к подписанному токену — invoice payload ссылается на
  *  токен, и только после успешной оплаты бот выдаёт ровно этот приз */
 import { createHmac } from 'node:crypto';
-import { WHEEL_PRICE_STARS, WHEEL_SEASON_PRICE_STARS, rollWheelItem, SHOP_ITEMS, type ShopItemId } from '@burnomer/shared';
+import { WHEEL_PRICE_STARS, WHEEL_SEASON_PRICE_STARS, discountedPrice, rollWheelItem, SHOP_ITEMS, type ShopItemId } from '@burnomer/shared';
 import type { UserRow } from './db/index.js';
 import { config } from './config.js';
+import { discountPercentFor } from './discounts.js';
 import { getBot } from './notify.js';
 
 const WHEEL_TOKEN_TTL_MS = 15 * 60_000;
@@ -36,7 +37,7 @@ export async function createWheelSpin(
   season: boolean,
 ): Promise<{ url: string | null; itemId: ShopItemId; price: number }> {
   const itemId = rollWheelItem();
-  const price = season ? WHEEL_SEASON_PRICE_STARS : WHEEL_PRICE_STARS;
+  const price = discountedPrice(season ? WHEEL_SEASON_PRICE_STARS : WHEEL_PRICE_STARS, discountPercentFor('wheel'));
   const token = signWheelToken(itemId, user.tg_id, season ? 'season' : 'main');
   const bot = getBot();
   if (!bot) throw new Error('Платежи недоступны');

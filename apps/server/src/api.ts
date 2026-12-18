@@ -10,6 +10,7 @@ import {
   computeStats,
   effectiveStats,
   seasonPriceStars,
+  discountedPrice,
   type MarketFilters,
   type MarketSort,
   type PassTrack,
@@ -82,7 +83,8 @@ import {
 import { consumeBroadcastMedia, decodeBroadcastMedia, saveBroadcastMedia } from './broadcast.js';
 import { createWheelSpin } from './wheel.js';
 import { dismissCaptchaFlag, forceCaptcha, issueCaptcha, listCaptchaFlags, solveCaptcha } from './captcha.js';
-import { claimPassReward, getActivePass, getPassState } from './pass.js';
+import { claimPassReward, getActivePass, getPassState, grantPremium } from './pass.js';
+import { activeDiscounts, deleteDiscount, discountPercentFor, listAdminDiscounts, upsertDiscount } from './discounts.js';
 import { ensureDailyLogin, recordPlayMinute } from './quests.js';
 import { config } from './config.js';
 import type { AdminPromoCreateInput } from '@burnomer/shared';
@@ -219,6 +221,34 @@ export function registerApi(app: FastifyInstance): void {
     return result;
   });
 
+  app.post('/api/pass/premium-invoice', async (request, reply) => {
+    const user = (request as unknown as { user: UserRow }).user;
+    const pass = getActivePass();
+    if (!pass) return reply.code(400).send({ error: 'Пасс не активен' });
+    if (user.pass_premium_pass_id === pass.id) return reply.code(400).send({ error: 'Платный пропуск уже куплен' });
+    const bot = getBot();
+    if (!bot) return reply.code(503).send({ error: 'Платежи недоступны' });
+    const price = discountedPrice(pass.premium_price_stars, discountPercentFor('pass'));
+    const url = await bot.api.createInvoiceLink(
+      'Платный пропуск',
+      `Пропуск «${pass.name}»: премиум-награды на всех уровнях`,
+      `pass:${pass.id}:${user.tg_id}`,
+      '',
+      'XTR',
+      [{ label: 'Платный пропуск', amount: price }],
+    );
+    return { url, price };
+  });
+
+  app.post('/api/pass/premium-dev', async (request, reply) => {
+    if (!config.devMode) return reply.code(403).send({ error: 'Доступно только в dev-режиме' });
+    const user = (request as unknown as { user: UserRow }).user;
+    const pass = getActivePass();
+    if (!pass) return reply.code(400).send({ error: 'Пасс не активен' });
+    grantPremium(user.id, pass.id);
+    return { ok: true };
+  });
+
   app.post('/api/upgrades/:nodeId', async (request, reply) => {
     const user = (request as unknown as { user: UserRow }).user;
     const nodeId = (request.params as { nodeId: string }).nodeId;
@@ -309,6 +339,7 @@ export function registerApi(app: FastifyInstance): void {
     if (!item) return reply.code(400).send({ error: 'Предмет не найден' });
     const bot = getBot();
     if (!bot) return reply.code(503).send({ error: 'Платежи недоступны' });
+    const price = discountedPrice(item.priceStars, discountPercentFor(`item:${item.id}`));
     // Stars invoices: empty provider_token, currency XTR
     const url = await bot.api.createInvoiceLink(
       item.name.slice(0, 32),
@@ -316,9 +347,9 @@ export function registerApi(app: FastifyInstance): void {
       `item:${item.id}:${user.tg_id}`,
       '',
       'XTR',
-      [{ label: item.name.slice(0, 32), amount: item.priceStars }],
+      [{ label: item.name.slice(0, 32), amount: price }],
     );
-    return { url };
+    return { url, price };
   });
 
   // ---------- Колесо фортуны ----------
@@ -687,7 +718,7 @@ export function registerApi(app: FastifyInstance): void {
     if (!item) return reply.code(400).send({ error: 'Предмет не найден' });
     const bot = getBot();
     if (!bot) return reply.code(503).send({ error: 'Платежи недоступны' });
-    const price = seasonPriceStars(item);
+    const price = discountedPrice(seasonPriceStars(item), discountPercentFor(`item:${item.id}`));
     const url = await bot.api.createInvoiceLink(
       item.name.slice(0, 32),
       item.description.slice(0, 255),
@@ -761,6 +792,26 @@ export function registerApi(app: FastifyInstance): void {
     const result = deletePromo(id);
     if (!result.ok) return reply.code(400).send({ error: result.error });
     return result;
+  });
+
+  app.get('/api/admin/discounts', async () => ({ discounts: listAdminDiscounts() }));
+
+  app.post('/api/admin/discounts', async (request, reply) => {
+    const body = request.body as { target?: string; percent?: number; endsAt?: number | null } | null;
+    const result = upsertDiscount(
+      (body?.target ?? '') as Parameters<typeof upsertDiscount>[0],
+      Number(body?.percent),
+      body?.endsAt != null ? Number(body.endsAt) : null,
+    );
+    if (!result.ok) return reply.code(400).send({ error: result.error });
+    return { discounts: listAdminDiscounts() };
+  });
+
+  app.delete('/api/admin/discounts/:id', async (request, reply) => {
+    const id = Number((request.params as { id: string }).id);
+    const result = deleteDiscount(id);
+    if (!result.ok) return reply.code(400).send({ error: result.error });
+    return { discounts: listAdminDiscounts() };
   });
 
   app.get('/api/admin/find-user', async (request, reply) => {

@@ -4,6 +4,7 @@
 import {
   MAX_PASS_LEVEL,
   passLevelFromXp,
+  discountedPrice,
   type AdminPassFull,
   type AdminPassInfo,
   type AdminPassState,
@@ -14,6 +15,7 @@ import {
   type PassTrack,
 } from '@burnomer/shared';
 import { db, type PassRow, type UserRow } from './db/index.js';
+import { discountPercentFor } from './discounts.js';
 import { broadcastText } from './notify.js';
 import { questStates } from './quests.js';
 
@@ -88,8 +90,7 @@ export function getPassState(user: UserRow): PassScreenData {
   return {
     pass: passInfoOf(pass),
     premium: u.pass_premium_pass_id === pass.id,
-    // Task 5: premiumPrice becomes discountedPrice(premiumOriginal, discountPercentFor('pass'))
-    premiumPrice: premiumOriginal,
+    premiumPrice: discountedPrice(premiumOriginal, discountPercentFor('pass')),
     premiumOriginal,
     xp: u.pass_xp,
     level: passLevelFromXp(u.pass_xp),
