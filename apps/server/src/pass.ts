@@ -15,6 +15,7 @@ import {
 } from '@burnomer/shared';
 import { db, type PassRow, type UserRow } from './db/index.js';
 import { broadcastText } from './notify.js';
+import { questStates } from './quests.js';
 
 export function getActivePass(): PassRow | null {
   return (
@@ -94,8 +95,7 @@ export function getPassState(user: UserRow): PassScreenData {
     level: passLevelFromXp(u.pass_xp),
     levels: passLevelsOf(pass.id),
     claimed: claimedRows.map((c) => `${c.level}:${c.track}`),
-    // Task 4: replace with questStates(user.id)
-    quests: { daily: [], weekly: [] },
+    quests: questStates(user.id),
     streak: u.streak_days,
   };
 }

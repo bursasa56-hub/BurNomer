@@ -41,6 +41,10 @@ import { isCaptchaRequired } from './captcha.js';
 import { broadcastRarePlate } from './notify.js';
 import { config } from './config.js';
 import { countClaimable, getActivePass } from './pass.js';
+import { popQuestToast, trackQuest } from './quests.js';
+
+/** Rarities that count for the daily «rare plate» quest (everything above uncommon) */
+const QUEST_RARE_RARITIES = new Set(['rare', 'epic', 'mythic', 'legendary', 'secret']);
 
 /** Which tables game functions operate on. Main mode uses the live tables;
  *  season mode passes a store bound to the season_* tables (Task 4) */
@@ -218,6 +222,7 @@ export function activateItem(
     store.upsertBuff(user.id, { category: item.category, itemId, value: item.value, expiresAt, startedAt: now });
   });
   tx();
+  if (store.market && item.category !== 'wheel') trackQuest(user.id, 'activate_buff', 1);
   return { ok: true, buffs: getActiveBuffs(user.id, store), items: getOwnedItems(user.id, store) };
 }
 
@@ -374,7 +379,7 @@ export function getState(
     passActive: store.market ? getActivePass() !== null : false,
     passBadge:
       store.market && getActivePass() !== null && user.pass_seen_pass_id !== getActivePass()!.id,
-    questToast: null,
+    questToast: popQuestToast(user.id),
     devMode: config.devMode,
     serverNow: Date.now(),
     captcha: { required: isCaptchaRequired(user) },
@@ -483,6 +488,11 @@ export function spin(
     user.spins_since_captcha = (user.spins_since_captcha ?? 0) + count;
   });
   doSpin();
+  if (store.market) {
+    trackQuest(user.id, 'spin_50', count);
+    trackQuest(user.id, 'spins_500', count);
+    if (spins.some((s) => QUEST_RARE_RARITIES.has(s.plate.rarity))) trackQuest(user.id, 'rare_plate', 1);
+  }
 
   user.balance = balance;
   user.last_spin_at = now;
@@ -511,6 +521,11 @@ export function sellPlate(
   sell();
   user.balance += sellPrice;
   user.total_sold += sellPrice;
+  if (store.market) {
+    trackQuest(user.id, 'sell_market', 1);
+    trackQuest(user.id, 'sell_10', 1);
+    trackQuest(user.id, 'sales_100k', sellPrice);
+  }
   return { ok: true, balance: user.balance };
 }
 
@@ -549,6 +564,11 @@ export function sellBulk(
   });
   const result = totalTx();
   if (!result.ok) return result;
+  if (store.market) {
+    trackQuest(user.id, 'sell_market', result.sold);
+    trackQuest(user.id, 'sell_10', result.sold);
+    trackQuest(user.id, 'sales_100k', result.total);
+  }
   user.balance += result.total;
   user.total_sold += result.total;
   return { ok: true, sold: result.sold, total: result.total, balance: user.balance };
@@ -577,6 +597,7 @@ export function setEquip(
   db.prepare(
     `UPDATE ${store.t.plate} SET equipped = ?, equipped_at = ? WHERE id = ?`,
   ).run(equip ? 1 : 0, equip ? Date.now() : null, plateId);
+  if (equip && store.market) trackQuest(user.id, 'equip_plate', 1);
   return { ok: true };
 }
 
@@ -589,6 +610,11 @@ export function collect(user: UserRow, store: GameStore = MAIN_STORE): { ok: tru
   tx();
   user.balance += pending;
   user.last_collect_at = now;
+  if (store.market && pending > 0) {
+    trackQuest(user.id, 'collect_income', 1);
+    trackQuest(user.id, 'slots_200k', pending);
+    trackQuest(user.id, 'slots_500k', pending);
+  }
   return { ok: true, collected: pending, balance: user.balance };
 }
 
@@ -608,6 +634,7 @@ export function buyUpgrade(
   });
   tx();
   user.balance -= node.cost;
+  if (store.market) trackQuest(user.id, 'buy_upgrade', 1);
   return { ok: true, purchased: [...purchased, nodeId], balance: user.balance };
 }
 

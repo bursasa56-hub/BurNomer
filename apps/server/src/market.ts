@@ -13,6 +13,7 @@ import {
 import { db, type ListingRow, type PlateRow, type UserRow } from './db/index.js';
 import { countInventory, getSpinsCount, getUpgrades } from './game.js';
 import { getActiveSeason } from './season.js';
+import { trackQuest } from './quests.js';
 
 const MAX_LISTING_PRICE = 1_000_000_000;
 const NO_SPACE_ERROR = 'В инвентаре нет места — продайте номер или прокачайте вместимость';
@@ -166,6 +167,7 @@ export function buyListing(
   const res = tx();
   if (!res.ok) return res;
   user.balance -= listing.price;
+  trackQuest(user.id, 'buy_market', 1);
   return { ok: true, balance: user.balance };
 }
 

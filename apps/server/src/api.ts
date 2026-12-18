@@ -83,6 +83,7 @@ import { consumeBroadcastMedia, decodeBroadcastMedia, saveBroadcastMedia } from 
 import { createWheelSpin } from './wheel.js';
 import { dismissCaptchaFlag, forceCaptcha, issueCaptcha, listCaptchaFlags, solveCaptcha } from './captcha.js';
 import { claimPassReward, getActivePass, getPassState } from './pass.js';
+import { ensureDailyLogin, recordPlayMinute } from './quests.js';
 import { config } from './config.js';
 import type { AdminPromoCreateInput } from '@burnomer/shared';
 
@@ -140,6 +141,7 @@ export function registerApi(app: FastifyInstance): void {
 
   app.get('/api/state', async (request) => {
     const user = (request as unknown as { user: UserRow }).user;
+    ensureDailyLogin(user);
     return getState(user);
   });
 
@@ -183,6 +185,12 @@ export function registerApi(app: FastifyInstance): void {
   app.post('/api/collect', async (request) => {
     const user = (request as unknown as { user: UserRow }).user;
     return collect(user);
+  });
+
+  app.post('/api/presence/playtime', async (request) => {
+    const user = (request as unknown as { user: UserRow }).user;
+    recordPlayMinute(user.id);
+    return { ok: true };
   });
 
   app.post('/api/daily', async (request, reply) => {
