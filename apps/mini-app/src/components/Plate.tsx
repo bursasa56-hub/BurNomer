@@ -100,16 +100,14 @@ export function PlateView({ chars, region, rarity, reel, reelDuration = 2600, re
   const reelChars = hasReel ? reel!.chars : undefined;
   const reelRegion = hasReel ? reel!.region : undefined;
 
-  // While the reel is active the target is never shown before it lands:
-  // the drums start on random symbols and a random region, otherwise the
-  // first frames would flash the real plate and «the spin shows one region
-  // but the result is another»
+  // While the reel is active the region is ALWAYS the real one — it is just
+  // styled as a spinning drum (dimmed + slide animation) until it «lands»
+  // (turns black). Any random drum digits could be read as a landed region
+  // and «mismatch» the final one; letters keep randomizing like drums
   const [display, setDisplay] = useState<string[]>(() =>
     reelChars ? CELL_KINDS.map((k) => randomChar(k)) : (chars || '').split(''),
   );
-  const [displayRegion, setDisplayRegion] = useState<string>(
-    reelRegion ? String(100 + Math.floor(Math.random() * 900)) : region,
-  );
+  const [displayRegion, setDisplayRegion] = useState<string>(region);
   const [cellSpinning, setCellSpinning] = useState<boolean[]>(() =>
     reelChars ? CELL_KINDS.map(() => true) : CELL_KINDS.map(() => false),
   );
@@ -196,12 +194,9 @@ export function PlateView({ chars, region, rarity, reel, reelDuration = 2600, re
           CELL_KINDS.map((_, i) => (spinningCells[i] ? randomChar(CELL_KINDS[i]!) : reelChars[i] ?? prev[i] ?? '')),
         );
         setCellSpinning(spinningCells);
+        // регион всегда настоящий — меняется только стиль (барабан/остановлен)
+        setDisplayRegion(reelRegion);
         setRegionSpinning(regionSpin);
-        if (regionSpin) {
-          setDisplayRegion(String(100 + Math.floor(Math.random() * 900)));
-        } else {
-          setDisplayRegion(reelRegion);
-        }
         // Zoom-in while the last symbols spin if a pair has already landed
         const landed = CELL_KINDS.map((_, i) => (spinningCells[i] ? null : reelChars[i]));
         let hasPair = false;

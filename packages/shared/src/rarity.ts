@@ -28,7 +28,8 @@ export const RARITIES: Record<Rarity, RarityInfo> = {
     name: 'Необычный',
     oneIn: 4,
     weight: 1 / 4,
-    basePrice: 4000,
+    // частые номера дешёвые: раскрутка баланса должна быть медленной
+    basePrice: 1800,
     color: '#4ade80',
     glowColor: 'rgba(74, 222, 128, 0.6)',
   },
@@ -37,7 +38,7 @@ export const RARITIES: Record<Rarity, RarityInfo> = {
     name: 'Редкий',
     oneIn: 6,
     weight: 1 / 6,
-    basePrice: 7000,
+    basePrice: 3200,
     color: '#38bdf8',
     glowColor: 'rgba(56, 189, 248, 0.6)',
   },
