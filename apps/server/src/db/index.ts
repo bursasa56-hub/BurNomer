@@ -269,6 +269,52 @@ CREATE TABLE IF NOT EXISTS captcha_flags (
   resolved INTEGER NOT NULL DEFAULT 0
 );
 
+CREATE TABLE IF NOT EXISTS passes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  starts_at INTEGER NOT NULL,
+  ends_at INTEGER NOT NULL,
+  premium_price_stars INTEGER NOT NULL DEFAULT 1000,
+  status TEXT NOT NULL DEFAULT 'draft',
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS pass_rewards (
+  pass_id INTEGER NOT NULL REFERENCES passes(id) ON DELETE CASCADE,
+  level INTEGER NOT NULL,
+  track TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  value TEXT NOT NULL,
+  PRIMARY KEY (pass_id, level, track)
+);
+
+CREATE TABLE IF NOT EXISTS pass_claims (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  pass_id INTEGER NOT NULL,
+  level INTEGER NOT NULL,
+  track TEXT NOT NULL,
+  claimed_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, pass_id, level, track)
+);
+
+CREATE TABLE IF NOT EXISTS quest_progress (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  period_key TEXT NOT NULL,
+  quest_id TEXT NOT NULL,
+  progress INTEGER NOT NULL DEFAULT 0,
+  target INTEGER NOT NULL,
+  completed_at INTEGER,
+  PRIMARY KEY (user_id, period_key, quest_id)
+);
+
+CREATE TABLE IF NOT EXISTS discounts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  target TEXT NOT NULL UNIQUE,
+  percent INTEGER NOT NULL,
+  ends_at INTEGER,
+  created_at INTEGER NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_season_plates_user ON season_plates(season_id, user_id);
 CREATE INDEX IF NOT EXISTS idx_season_spins_user ON season_spins(season_id, user_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_season_gifts_status ON season_gifts(status);
@@ -315,6 +361,16 @@ addColumnIfMissing('users', 'wheel_spins INTEGER NOT NULL DEFAULT 0');
 addColumnIfMissing('plates', 'equipped_at INTEGER');
 /** When the buff was activated — money ×2 applies only to income accrued after it */
 addColumnIfMissing('buffs', 'started_at INTEGER NOT NULL DEFAULT 0');
+/** Battle pass XP: 1000 XP = 1 level, level = floor(xp/1000)+1 (cap 100) */
+addColumnIfMissing('users', 'pass_xp INTEGER NOT NULL DEFAULT 0');
+/** Id of the pass the player bought premium for (NULL = no premium) */
+addColumnIfMissing('users', 'pass_premium_pass_id INTEGER');
+/** Consecutive login days — drives the weekly streak quest */
+addColumnIfMissing('users', 'streak_days INTEGER NOT NULL DEFAULT 0');
+/** Last login date 'YYYY-MM-DD' (server-local) — streak bookkeeping */
+addColumnIfMissing('users', 'last_active_date TEXT');
+/** Id of the pass whose screen the player already opened — drives the «new pass» badge */
+addColumnIfMissing('users', 'pass_seen_pass_id INTEGER');
 
 /** Every live plate combination is unique across the whole game: the same
  *  (chars, region) can not exist twice at the same time. Older duplicate rows
@@ -355,6 +411,11 @@ export interface UserRow {
   spins_since_captcha: number;
   wheel_spins: number;
   last_seen_at: number | null;
+  pass_xp: number;
+  pass_premium_pass_id: number | null;
+  streak_days: number;
+  last_active_date: string | null;
+  pass_seen_pass_id: number | null;
 }
 
 export interface PlateRow {
@@ -487,5 +548,23 @@ export interface SeasonFlagRow {
   reason: string;
   spins: number;
   resolved: number;
+  created_at: number;
+}
+
+export interface PassRow {
+  id: number;
+  name: string;
+  starts_at: number;
+  ends_at: number;
+  premium_price_stars: number;
+  status: 'draft' | 'active' | 'finished';
+  created_at: number;
+}
+
+export interface DiscountRow {
+  id: number;
+  target: string;
+  percent: number;
+  ends_at: number | null;
   created_at: number;
 }
