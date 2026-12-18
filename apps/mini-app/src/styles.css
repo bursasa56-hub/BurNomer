@@ -600,6 +600,22 @@ body {
   padding: 0 3px;
 }
 
+/* момент остановки региона: чёрная цифра «впрыгивает» — остановку видно */
+.plate-region-num:not(.is-spinning) {
+  animation: region-settle 0.45s ease;
+}
+
+@keyframes region-settle {
+  0% {
+    transform: scale(1.45);
+    opacity: 0.3;
+  }
+  60% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
 .plate-region-rus {
   font-size: 9px;
   font-weight: 800;
