@@ -27,6 +27,20 @@ export interface PassInfo {
   premiumPriceStars: number;
 }
 
+export interface AdminPassInfo extends PassInfo {
+  status: 'draft' | 'active' | 'finished';
+  premiumBuyers: number;
+}
+
+export interface AdminPassFull extends AdminPassInfo {
+  levels: PassLevelRewards[];
+}
+
+export interface AdminPassState {
+  current: AdminPassFull | null;
+  draft: AdminPassFull | null;
+}
+
 export interface PassQuestState {
   id: string;
   title: string;

@@ -1,0 +1,94 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import type { UserRow } from './db/index.js';
+
+process.env.DB_PATH = ':memory:';
+
+const { db } = await import('./db/index.js');
+const passMod = await import('./pass.js');
+
+const now = Date.now();
+let tgId = 9000;
+
+function newUser(): UserRow {
+  tgId += 1;
+  const id = Number(
+    db.prepare('INSERT INTO users (tg_id, username, balance, last_collect_at, created_at) VALUES (?, NULL, 50000, ?, ?)').run(tgId, now, now).lastInsertRowid,
+  );
+  return db.prepare('SELECT * FROM users WHERE id = ?').get(id) as UserRow;
+}
+
+function launchTestPass(): number {
+  const saved = passMod.savePassDraft({ name: 'Тест пасс', endsInDays: 30 });
+  assert.ok(saved.ok);
+  const launched = passMod.launchPass();
+  assert.ok(launched.ok);
+  return launched.ok ? launched.pass.id : 0;
+}
+
+test('claim: money reward credits balance once; wrong level refused', () => {
+  const passId = launchTestPass();
+  passMod.setPassReward(passId, 1, 'free', 'money', '25000');
+  passMod.setPassReward(passId, 2, 'premium', 'item', 'luck_x2');
+
+  const user = newUser(); // xp 0 → level 1 → level-1 reward is reachable
+  const res = passMod.claimPassReward(user, 1, 'free');
+  assert.ok(res.ok);
+  const balance = (db.prepare('SELECT balance FROM users WHERE id = ?').get(user.id) as { balance: number }).balance;
+  assert.equal(balance, 75000);
+
+  const again = passMod.claimPassReward(user, 1, 'free');
+  assert.equal(again.ok, false);
+
+  db.prepare('UPDATE users SET pass_xp = 500 WHERE id = ?').run(user.id); // still level 1
+  const lvl2 = passMod.claimPassReward(user, 2, 'premium');
+  assert.equal(lvl2.ok, false);
+});
+
+test('claim: premium track requires premium purchase', () => {
+  const passId = launchTestPass();
+  passMod.setPassReward(passId, 1, 'premium', 'item', 'speed_5');
+  const user = newUser();
+  const res = passMod.claimPassReward(user, 1, 'premium');
+  assert.equal(res.ok, false);
+  passMod.grantPremium(user.id, passId);
+  const res2 = passMod.claimPassReward(user, 1, 'premium');
+  assert.ok(res2.ok);
+});
+
+test('getPassState: level, premium flag, claimed list, rewards', () => {
+  const passId = launchTestPass();
+  passMod.setPassReward(passId, 1, 'free', 'money', '1000');
+  const user = newUser();
+  db.prepare('UPDATE users SET pass_xp = ?, pass_premium_pass_id = ? WHERE id = ?').run(2500, passId, user.id);
+  passMod.claimPassReward(user, 1, 'free');
+  const state = passMod.getPassState(user);
+  assert.equal(state.pass?.id, passId);
+  assert.equal(state.level, 3);
+  assert.equal(state.premium, true);
+  assert.deepEqual(state.claimed, ['1:free']);
+  assert.equal(state.levels[0]!.free?.kind, 'money');
+});
+
+test('launch resets XP and premium for everyone; old pass finishes', () => {
+  const first = launchTestPass();
+  const user = newUser();
+  db.prepare('UPDATE users SET pass_xp = 5000, pass_premium_pass_id = ? WHERE id = ?').run(first, user.id);
+  const second = launchTestPass();
+  const row = db.prepare('SELECT pass_xp, pass_premium_pass_id FROM users WHERE id = ?').get(user.id) as { pass_xp: number; pass_premium_pass_id: number | null };
+  assert.equal(row.pass_xp, 0);
+  assert.equal(row.pass_premium_pass_id, null);
+  const statuses = db.prepare('SELECT id, status FROM passes ORDER BY id').all() as Array<{ id: number; status: string }>;
+  assert.equal(statuses.find((p) => p.id === first)!.status, 'finished');
+  assert.equal(statuses.find((p) => p.id === second)!.status, 'active');
+});
+
+test('countClaimable counts reachable unclaimed rewards', () => {
+  const passId = launchTestPass();
+  passMod.setPassReward(passId, 1, 'free', 'money', '1000');
+  passMod.setPassReward(passId, 2, 'free', 'money', '2000');
+  passMod.setPassReward(passId, 2, 'premium', 'item', 'luck_x2');
+  const user = newUser();
+  db.prepare('UPDATE users SET pass_xp = 1500, pass_premium_pass_id = ? WHERE id = ?').run(passId, user.id);
+  assert.equal(passMod.countClaimable(user), 3); // 1:free + 2:free + 2:premium (premium bought)
+});

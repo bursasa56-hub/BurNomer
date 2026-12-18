@@ -12,6 +12,7 @@ import {
   seasonPriceStars,
   type MarketFilters,
   type MarketSort,
+  type PassTrack,
   type Rarity,
   type ShopItemId,
 } from '@burnomer/shared';
@@ -34,9 +35,7 @@ import {
   getOwnedItems,
   getState,
   getUpgrades,
-  getSpinsCount,
   grantItem,
-  MAIN_STORE,
   resetPlayerProgress,
   sellBulk,
   sellPlate,
@@ -52,7 +51,6 @@ import {
   finishSeason,
   getActiveSeason,
   getLatestSeason,
-  getSeasonSpinsCount,
   getSeasonState,
   getSeasonUser,
   listSuspicious,
@@ -84,6 +82,7 @@ import {
 import { consumeBroadcastMedia, decodeBroadcastMedia, saveBroadcastMedia } from './broadcast.js';
 import { createWheelSpin } from './wheel.js';
 import { dismissCaptchaFlag, forceCaptcha, issueCaptcha, listCaptchaFlags, solveCaptcha } from './captcha.js';
+import { claimPassReward, getActivePass, getPassState } from './pass.js';
 import { config } from './config.js';
 import type { AdminPromoCreateInput } from '@burnomer/shared';
 
@@ -141,12 +140,6 @@ export function registerApi(app: FastifyInstance): void {
 
   app.get('/api/state', async (request) => {
     const user = (request as unknown as { user: UserRow }).user;
-    // Shared level: base — main spins, plus active rozgrysh spins
-    const season = getActiveSeason();
-    if (season) {
-      const levelSpins = getSpinsCount(user.id) + getSeasonSpinsCount(user.id, season.id);
-      return getState(user, MAIN_STORE, { levelSpins });
-    }
     return getState(user);
   });
 
@@ -195,6 +188,25 @@ export function registerApi(app: FastifyInstance): void {
   app.post('/api/daily', async (request, reply) => {
     const user = (request as unknown as { user: UserRow }).user;
     const result = claimDaily(user);
+    if (!result.ok) return reply.code(400).send({ error: result.error });
+    return result;
+  });
+
+  app.get('/api/pass', async (request) => {
+    const user = (request as unknown as { user: UserRow }).user;
+    const pass = getActivePass();
+    if (pass && user.pass_seen_pass_id !== pass.id) {
+      db.prepare('UPDATE users SET pass_seen_pass_id = ? WHERE id = ?').run(pass.id, user.id);
+    }
+    return getPassState(user);
+  });
+
+  app.post('/api/pass/claim', async (request, reply) => {
+    const user = (request as unknown as { user: UserRow }).user;
+    const body = request.body as { level?: number; track?: string } | null;
+    const level = Math.round(Number(body?.level));
+    const track: PassTrack = body?.track === 'premium' ? 'premium' : 'free';
+    const result = claimPassReward(user, level, track);
     if (!result.ok) return reply.code(400).send({ error: result.error });
     return result;
   });

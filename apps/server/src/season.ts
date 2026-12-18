@@ -18,7 +18,7 @@ import {
   type ShopItemId,
 } from '@burnomer/shared';
 import { db, type SeasonGiftRow, type SeasonRow, type SeasonUserRow, type SeasonWinnerDBRow, type UserRow } from './db/index.js';
-import { MAIN_STORE, getSpinsCount, getState, grantItem, type GameStore } from './game.js';
+import { getState, grantItem, type GameStore } from './game.js';
 import { broadcastSeasonStart, broadcastText, getBot, postToChannel } from './notify.js';
 import { config } from './config.js';
 
@@ -198,9 +198,7 @@ export async function getSeasonState(user: UserRow): Promise<{ season: SeasonInf
   const su = getSeasonUser(user, season);
   if (!su) return { season: seasonInfoOf(season), state: null };
   const store = seasonStore(season.id);
-  // Shared level: main-mode spins + rozgrysh spins
-  const levelSpins = getSpinsCount(su.id, MAIN_STORE) + getSpinsCount(su.id, store);
-  const state = getState(su, store, { levelSpins });
+  const state = getState(su, store);
   return { season: seasonInfoOf(season), state: { ...state, season: seasonInfoOf(season) } };
 }
 

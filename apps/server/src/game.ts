@@ -22,6 +22,7 @@ import {
   generateGuaranteedPlate,
   guaranteeRarityOf,
   rollBestPlate,
+  passLevelFromXp,
   type GameState,
   type GeneratedPlate,
   type PublicPlate,
@@ -39,6 +40,7 @@ import { db, type PlateRow, type UserRow, type SpinRow, type ItemRow, type BuffR
 import { isCaptchaRequired } from './captcha.js';
 import { broadcastRarePlate } from './notify.js';
 import { config } from './config.js';
+import { countClaimable, getActivePass } from './pass.js';
 
 /** Which tables game functions operate on. Main mode uses the live tables;
  *  season mode passes a store bound to the season_* tables (Task 4) */
@@ -279,10 +281,6 @@ export function getSpinsCount(userId: number, store: GameStore = MAIN_STORE): nu
   return row.c;
 }
 
-export function levelFromSpins(spins: number): number {
-  return Math.floor(spins / 50) + 1;
-}
-
 export function getDailyState(user: UserRow) {
   return dailyStateFor(user.daily_last_claim, Date.now(), user.daily_streak);
 }
@@ -326,12 +324,10 @@ export function countInventory(userId: number, store: GameStore = MAIN_STORE): n
   return row.c;
 }
 
-/** Shared level across both modes: base — main-mode spins, plus the active
- *  rozgrysh spins via opts.levelSpins */
+/** Full player state snapshot (main or rozgrysh mode via store) */
 export function getState(
   user: UserRow,
   store: GameStore = MAIN_STORE,
-  opts?: { levelSpins?: number },
 ): GameState {
   const purchased = getUpgrades(user.id, store);
   const buffs = getActiveBuffs(user.id, store);
@@ -343,7 +339,6 @@ export function getState(
     .prepare(`SELECT * FROM ${store.t.plate} WHERE user_id = ?${store.scope} AND equipped = 1 ORDER BY created_at DESC`)
     .all(user.id, ...store.scopeParams) as PlateRow[];
   const spins = getSpinsCount(user.id, store);
-  const levelSpins = opts?.levelSpins ?? spins;
   const publicUser: PublicUser = {
     id: user.id,
     tgId: user.tg_id,
@@ -353,7 +348,8 @@ export function getState(
     stats,
     totalSold: user.total_sold,
     spins,
-    level: levelFromSpins(levelSpins),
+    level: passLevelFromXp(user.pass_xp ?? 0),
+    passXp: user.pass_xp ?? 0,
     isAdmin: user.tg_id === config.adminTgId,
     lastFreeSpinAt: user.last_free_spin_at,
     tutorialDone: user.tutorial_done === 1,
@@ -371,6 +367,14 @@ export function getState(
     daily: getDailyState(user),
     items: getOwnedItems(user.id, store),
     buffs,
+    // Task 5: replace with `store.market ? activeDiscounts() : []`
+    discounts: [],
+    passClaimable: store.market ? countClaimable(user) : 0,
+    passPremium: store.market ? (getActivePass() !== null && user.pass_premium_pass_id === getActivePass()!.id) : false,
+    passActive: store.market ? getActivePass() !== null : false,
+    passBadge:
+      store.market && getActivePass() !== null && user.pass_seen_pass_id !== getActivePass()!.id,
+    questToast: null,
     devMode: config.devMode,
     serverNow: Date.now(),
     captcha: { required: isCaptchaRequired(user) },

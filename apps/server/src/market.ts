@@ -3,6 +3,7 @@ import {
   computeStats,
   inventoryFree,
   marketPayout,
+  passLevelFromXp,
   plateIncomePerHour,
   type MarketFilters,
   type MarketListing,
@@ -10,7 +11,7 @@ import {
   type PublicPlate,
 } from '@burnomer/shared';
 import { db, type ListingRow, type PlateRow, type UserRow } from './db/index.js';
-import { countInventory, getSpinsCount, getUpgrades, levelFromSpins } from './game.js';
+import { countInventory, getSpinsCount, getUpgrades } from './game.js';
 import { getActiveSeason } from './season.js';
 
 const MAX_LISTING_PRICE = 1_000_000_000;
@@ -73,11 +74,11 @@ export function getMarket(filters: MarketFilters, limit = 200): MarketListing[] 
   const rows = db
     .prepare(`${LISTING_SELECT} WHERE l.status = 'active' ORDER BY l.created_at DESC, l.id DESC LIMIT ?`)
     .all(limit) as ListingJoinRow[];
-  const spinsStmt = db.prepare('SELECT COUNT(*) AS c FROM spins WHERE user_id = ?');
+  const xpStmt = db.prepare('SELECT pass_xp FROM users WHERE id = ?');
   const levels = new Map<number, number>();
   for (const sellerId of new Set(rows.map((r) => r.seller_id))) {
-    const { c } = spinsStmt.get(sellerId) as { c: number };
-    levels.set(sellerId, levelFromSpins(c));
+    const { pass_xp } = xpStmt.get(sellerId) as { pass_xp: number };
+    levels.set(sellerId, passLevelFromXp(pass_xp));
   }
   const listings = rows.map((r) => ({
     ...rowToListing(r),
@@ -174,12 +175,12 @@ export function getPlayerProfile(userId: number): PublicPlayerProfile | null {
   const plates = db
     .prepare('SELECT * FROM plates WHERE user_id = ? ORDER BY price DESC, created_at DESC')
     .all(userId) as PlateRow[];
-  // Shared level: main spins + active rozgrysh spins
+  // Season spin stats are still shown on the profile; the level now comes from pass XP
   const season = getActiveSeason();
   const seasonSpins = season
     ? (db.prepare('SELECT COUNT(*) AS c FROM season_spins WHERE season_id = ? AND user_id = ?').get(season.id, userId) as { c: number }).c
     : 0;
-  const level = levelFromSpins(getSpinsCount(userId) + seasonSpins);
+  const level = passLevelFromXp(user.pass_xp);
   const seasonUser = season
     ? (db.prepare('SELECT balance FROM season_users WHERE season_id = ? AND user_id = ?').get(season.id, userId) as
         | { balance: number }

@@ -9,6 +9,7 @@ import { startCaptchaScheduler } from './captcha.js';
 import { setNotifyBot } from './notify.js';
 import { startScheduler } from './scheduler.js';
 import { startSeasonScheduler } from './season.js';
+import { startPassScheduler } from './pass.js';
 
 const app = Fastify({ logger: true });
 
@@ -70,6 +71,7 @@ if (fs.existsSync(config.staticDir)) {
 const mode = bot ? await startBot(bot) : 'disabled';
 startScheduler();
 startSeasonScheduler();
+startPassScheduler();
 startCaptchaScheduler();
 await app.listen({ port: config.port, host: '0.0.0.0' });
 console.log(`[server] listening on :${config.port}, bot: ${mode}, devMode: ${config.devMode}`);

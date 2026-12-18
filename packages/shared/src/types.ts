@@ -3,6 +3,7 @@ import type { PlayerStats } from './upgrades';
 import type { DailyRewardState } from './daily';
 import type { ActiveBuff, OwnedItem, ShopItemId } from './shop';
 import type { CaptchaState } from './captcha';
+import type { DiscountInfo } from './discounts';
 
 /** Outcome of a single spin row in history. `auto_sold` — legacy rows
  *  from before the auto-sell feature was removed */
@@ -43,6 +44,8 @@ export interface PublicUser {
   totalSold: number;
   spins: number;
   level: number;
+  /** Pass XP raw counter (1000 XP = 1 pass level) */
+  passXp: number;
   /** Bot owner — sees the admin panel */
   isAdmin: boolean;
   /** Last free (broke-safety-net) spin time — drives the 10 min cooldown */
@@ -71,6 +74,18 @@ export interface GameState {
   items: OwnedItem[];
   /** Currently running buffs (including unburned guarantees) */
   buffs: ActiveBuff[];
+  /** Active discounts for shop items / wheel / pass premium */
+  discounts: DiscountInfo[];
+  /** Claimable pass rewards right now (hero badge) */
+  passClaimable: number;
+  /** Premium pass purchased for the active pass */
+  passPremium: boolean;
+  /** An active pass exists (drives shop card + pass section) */
+  passActive: boolean;
+  /** A pass the player has not opened yet — «new pass» badge on the hero card */
+  passBadge: boolean;
+  /** Completed-quest message to show as a toast (null = none) */
+  questToast: string | null;
   /** Dev build — shop buys are granted without paying */
   devMode: boolean;
   /** Server clock at state build time — clients derive a clock offset
