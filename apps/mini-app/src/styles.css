@@ -592,7 +592,12 @@ body {
 }
 
 .plate-region-num.is-spinning {
-  color: rgba(20, 22, 27, 0.55);
+  color: rgba(20, 22, 27, 0.45);
+  background: linear-gradient(180deg, #d9dde3 0%, #f4f6f8 45%, #d9dde3 100%);
+  background-size: 100% 300%;
+  animation: reel-roll var(--reel-roll-ms, 140ms) linear infinite;
+  border-radius: 3px;
+  padding: 0 3px;
 }
 
 .plate-region-rus {
