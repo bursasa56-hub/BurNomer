@@ -322,20 +322,12 @@ function passTick(): void {
   const minute = Math.floor(now / 60_000);
   if (minute === lastPassCheckMinute) return;
   lastPassCheckMinute = minute;
+  // ONLY auto-finish expired passes here — drafts NEVER start themselves,
+  // the admin launches them manually from the panel
   const active = getActivePass();
   if (active && active.ends_at <= now) {
     db.prepare("UPDATE passes SET status = 'finished' WHERE id = ?").run(active.id);
     console.log('[pass] active pass finished by scheduler');
-    return;
-  }
-  if (!active) {
-    const draft = db
-      .prepare("SELECT * FROM passes WHERE status = 'draft' ORDER BY starts_at ASC, id ASC LIMIT 1")
-      .get() as PassRow | undefined;
-    if (draft && draft.starts_at <= now) {
-      const res = launchPass(draft.id);
-      if (res.ok) notifyPassStart(res.pass);
-    }
   }
 }
 
