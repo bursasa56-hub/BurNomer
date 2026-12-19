@@ -523,7 +523,7 @@ export function sellPlate(
   user.balance += sellPrice;
   user.total_sold += sellPrice;
   if (store.market) {
-    trackQuest(user.id, 'sell_market', 1);
+    trackQuest(user.id, 'sell', 1);
     trackQuest(user.id, 'sell_10', 1);
     trackQuest(user.id, 'sales_100k', sellPrice);
   }
@@ -566,7 +566,7 @@ export function sellBulk(
   const result = totalTx();
   if (!result.ok) return result;
   if (store.market) {
-    trackQuest(user.id, 'sell_market', result.sold);
+    trackQuest(user.id, 'sell', result.sold);
     trackQuest(user.id, 'sell_10', result.sold);
     trackQuest(user.id, 'sales_100k', result.total);
   }

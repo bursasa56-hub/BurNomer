@@ -327,6 +327,14 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
     });
   };
 
+  // No active pass → the whole pass tour (steps 10..17) is skipped:
+  // the tutorial jumps straight to the final card
+  useEffect(() => {
+    if (!open || state?.passActive !== false) return;
+    if (stepId >= NAV_PROFILE_BACK && stepId < FINISH) advance(FINISH);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, stepId, state?.passActive]);
+
   const skip = () => {
     navigate.toOverview();
     onClose();

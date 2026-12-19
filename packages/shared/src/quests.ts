@@ -14,10 +14,11 @@ export interface QuestDef {
 export const DAILY_QUESTS: QuestDef[] = [
   { id: 'login', title: 'Зайди в игру', icon: '🎮', xp: 300, target: 1, mode: 'max' },
   { id: 'spin_50', title: 'Прокрути генератор 50 раз', icon: '🎰', xp: 300, target: 50, mode: 'sum' },
-  { id: 'sell_market', title: 'Продай номер на рынке', icon: '🏷️', xp: 300, target: 1, mode: 'sum' },
+  { id: 'sell', title: 'Просто продай номер', icon: '🤝', xp: 300, target: 1, mode: 'sum' },
   { id: 'buy_market', title: 'Купи номер на рынке', icon: '🛒', xp: 300, target: 1, mode: 'sum' },
   { id: 'slots_200k', title: 'Заработай 200 000₽ на слотах', icon: '💰', xp: 300, target: 200_000, mode: 'sum' },
   { id: 'sales_100k', title: 'Заработай 100 000₽ с продаж', icon: '📈', xp: 300, target: 100_000, mode: 'sum' },
+  { id: 'sell_on_market', title: 'Продай номер на рынке', icon: '🏷️', xp: 300, target: 1, mode: 'sum' },
   { id: 'collect_income', title: 'Собери доход со слотов', icon: '🏦', xp: 300, target: 1, mode: 'sum' },
   { id: 'buy_upgrade', title: 'Прокачай любое улучшение', icon: '⚙️', xp: 300, target: 1, mode: 'sum' },
   { id: 'rare_plate', title: 'Поймай редкий номер или выше', icon: '🌟', xp: 300, target: 1, mode: 'sum' },
@@ -29,7 +30,7 @@ export const WEEKLY_QUESTS: QuestDef[] = [
   { id: 'dailies_6', title: 'Выполни все ежедневные задания за день', icon: '📋', xp: 1000, target: 6, mode: 'max' },
   { id: 'spins_500', title: 'Прокрути 500 номеров за неделю', icon: '🎰', xp: 1000, target: 500, mode: 'sum' },
   { id: 'streak_3', title: 'Заходи в игру 3 дня подряд', icon: '🔥', xp: 1000, target: 3, mode: 'max' },
-  { id: 'sell_10', title: 'Продай 10 номеров на рынке', icon: '🏷️', xp: 1000, target: 10, mode: 'sum' },
+  { id: 'sell_10', title: 'Продай 10 номеров', icon: '🏷️', xp: 1000, target: 10, mode: 'sum' },
   { id: 'slots_500k', title: 'Заработай 500 000₽ на слотах', icon: '💰', xp: 1000, target: 500_000, mode: 'sum' },
 ];
 

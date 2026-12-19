@@ -9,14 +9,16 @@ import {
   WEEKLY_ACTIVE_COUNT,
 } from './quests';
 
-test('quest pools: 11 daily x300 (no donate-only quests), 5 weekly x1000, unique ids', () => {
-  assert.equal(DAILY_QUESTS.length, 11);
+test('quest pools: 12 daily x300, 5 weekly x1000, unique ids', () => {
+  assert.equal(DAILY_QUESTS.length, 12);
   assert.equal(WEEKLY_QUESTS.length, 5);
   assert.ok(DAILY_QUESTS.every((q) => q.xp === 300));
   assert.ok(WEEKLY_QUESTS.every((q) => q.xp === 1000));
   const ids = new Set([...DAILY_QUESTS, ...WEEKLY_QUESTS].map((q) => q.id));
-  assert.equal(ids.size, 16);
+  assert.equal(ids.size, 17);
   assert.ok(!ids.has('activate_buff'), 'buff activation requires donation — must not be a quest');
+  assert.ok(ids.has('sell'), 'sell quest exists');
+  assert.ok(ids.has('sell_on_market'), 'market sell quest exists');
 });
 
 test('daily period key rolls over at midnight (local)', () => {
