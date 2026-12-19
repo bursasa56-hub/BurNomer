@@ -161,8 +161,9 @@ function rngNext(): number {
 
 export function computePendingIncome(user: UserRow, store: GameStore = MAIN_STORE): number {
   const now = Date.now();
-  const buffs = getActiveBuffs(user.id, store);
-  const money = buffs.find((b) => b.category === 'money');
+  // activeBuffs filters out EXPIRED rows — an expired money ×2 must not boost
+  // the income accrued after its expiry
+  const money = activeBuffs(getActiveBuffs(user.id, store), now).find((b) => b.category === 'money');
   const moneyStart = money ? Math.max(money.startedAt ?? now, user.last_collect_at) : null;
   const equipped = db
     .prepare(`SELECT price, equipped_at FROM ${store.t.plate} WHERE user_id = ?${store.scope} AND equipped = 1`)

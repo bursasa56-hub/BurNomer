@@ -6,7 +6,8 @@ import type { UserRow } from './db/index.js';
 process.env.DB_PATH = ':memory:';
 
 const { db } = await import('./db/index.js');
-const { countInventory, getState, spin } = await import('./game.js');
+const { countInventory, getState, spin, computePendingIncome } = await import('./game.js');
+const { plateIncomePerHour } = await import('@burnomer/shared');
 
 const now = Date.now();
 let tgId = 5000;
@@ -129,4 +130,28 @@ test('the cap applies in the raffle mode too (season store)', async () => {
   const res = spin(user, 1, store);
   assert.equal(res.ok, false);
   assert.equal((db.prepare(seasonPlates).get(user.id) as { c: number }).c, 5);
+});
+
+test('expired money buff does not boost pending income', () => {
+  const user = newUser();
+  addPlate(user, 1); // equipped at 1000 price
+  const t0 = Date.now();
+  // buff ran 120s ago..60s ago (expired 1 minute ago)
+  db
+    .prepare(
+      "INSERT INTO buffs (user_id, category, item_id, value, expires_at, started_at) VALUES (?, 'money', 'money_5', 2, ?, ?)",
+    )
+    .run(user.id, t0 - 60_000, t0 - 120_000);
+  db.prepare('UPDATE plates SET equipped_at = ? WHERE user_id = ?').run(t0 - 120_000, user.id);
+  db.prepare('UPDATE users SET last_collect_at = ? WHERE id = ?').run(t0 - 120_000, user.id);
+  // production passes a freshly loaded user row — mirror that here
+  const fresh = db.prepare('SELECT * FROM users WHERE id = ?').get(user.id) as UserRow;
+
+  const pending = computePendingIncome(fresh);
+  const elapsedHours = (Date.now() - (t0 - 120_000)) / 3_600_000;
+  const base = Math.floor(plateIncomePerHour(1000) * elapsedHours);
+  assert.ok(
+    Math.abs(pending - base) <= 2,
+    `pending ${pending} must be ~base ${base} (expired boost must not apply)`,
+  );
 });
