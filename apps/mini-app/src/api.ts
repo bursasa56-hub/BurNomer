@@ -143,6 +143,12 @@ export const api = {
   wheelSpin: () =>
     request<{ url: string | null; itemId: ShopItemId; price: number }>(pfx('/api/shop/wheel'), 'POST', {}),
   devBuy: (itemId: string) => request<{ items: OwnedItem[] }>(pfx('/api/shop/dev-buy'), 'POST', { itemId }),
+  giftLookup: (username: string) =>
+    request<{ id: number; username: string }>('/api/gift/lookup', 'POST', { username }),
+  giftInvoice: (itemId: string, recipientId: number) =>
+    request<{ url: string; price: number }>('/api/gift/invoice', 'POST', { itemId, recipientId }),
+  giftDev: (itemId: string, recipientId: number) =>
+    request<{ ok: boolean }>('/api/gift/dev', 'POST', { itemId, recipientId }),
   activateItem: (itemId: string) =>
     request<{ buffs: ActiveBuff[]; items: OwnedItem[] }>(pfx(`/api/items/${itemId}/activate`), 'POST'),
   market: (filters: MarketFilters) => {

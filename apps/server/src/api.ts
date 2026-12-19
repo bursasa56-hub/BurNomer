@@ -432,6 +432,59 @@ export function registerApi(app: FastifyInstance): void {
     return { items: getOwnedItems(user.id) };
   });
 
+  // ---------- Подарки (item → другому игроку, оплата Stars) ----------
+
+  app.post('/api/gift/lookup', async (request, reply) => {
+    const body = request.body as { username?: string } | null;
+    const username = (body?.username ?? '').trim();
+    if (username.length < 3) return reply.code(400).send({ error: 'Введите юзернейм' });
+    const rec = db
+      .prepare('SELECT id, username FROM users WHERE LOWER(username) = LOWER(?)')
+      .get(username) as { id: number; username: string } | undefined;
+    if (!rec) return reply.code(404).send({ error: 'Игрок с таким юзернеймом не найден' });
+    return { id: rec.id, username: rec.username };
+  });
+
+  app.post('/api/gift/invoice', async (request, reply) => {
+    const user = (request as unknown as { user: UserRow }).user;
+    const body = request.body as { itemId?: string; recipientId?: number } | null;
+    const item = body?.itemId ? SHOP_ITEMS[body.itemId as ShopItemId] : undefined;
+    if (!item) return reply.code(400).send({ error: 'Предмет не найден' });
+    const rec = Number.isInteger(Number(body?.recipientId))
+      ? (db.prepare('SELECT id, username FROM users WHERE id = ?').get(Number(body!.recipientId)) as
+          | { id: number; username: string | null }
+          | undefined)
+      : undefined;
+    if (!rec) return reply.code(400).send({ error: 'Получатель не найден' });
+    if (rec.id === user.id) return reply.code(400).send({ error: 'Себе подарок не нужен — купи обычной кнопкой 🙂' });
+    const bot = getBot();
+    if (!bot) return reply.code(503).send({ error: 'Платежи недоступны' });
+    const price = discountedPrice(item.priceStars, discountPercentFor(`item:${item.id}`));
+    const url = await bot.api.createInvoiceLink(
+      `Подарок: ${item.name}`.slice(0, 32),
+      `Подарок игроку @${rec.username ?? rec.id}: ${item.description}`.slice(0, 255),
+      `gift:${item.id}:${rec.id}:${user.tg_id}`,
+      '',
+      'XTR',
+      [{ label: `Подарок: ${item.name}`.slice(0, 32), amount: price }],
+    );
+    return { url, price };
+  });
+
+  app.post('/api/gift/dev', async (request, reply) => {
+    if (!config.devMode) return reply.code(403).send({ error: 'Доступно только в dev-режиме' });
+    const user = (request as unknown as { user: UserRow }).user;
+    const body = request.body as { itemId?: string; recipientId?: number } | null;
+    const item = body?.itemId ? SHOP_ITEMS[body.itemId as ShopItemId] : undefined;
+    const rec = Number.isInteger(Number(body?.recipientId))
+      ? (db.prepare('SELECT id FROM users WHERE id = ?').get(Number(body!.recipientId)) as { id: number } | undefined)
+      : undefined;
+    if (!item || !rec) return reply.code(400).send({ error: 'Не найдено' });
+    if (rec.id === user.id) return reply.code(400).send({ error: 'Себе — обычной кнопкой' });
+    grantItem(rec.id, item.id);
+    return { ok: true };
+  });
+
   app.post('/api/items/:itemId/activate', async (request, reply) => {
     const user = (request as unknown as { user: UserRow }).user;
     const itemId = (request.params as { itemId: string }).itemId as ShopItemId;
