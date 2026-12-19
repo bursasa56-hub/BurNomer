@@ -4209,22 +4209,22 @@ body.tutorial-lock .tabbar { z-index: 96 !important; }
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 74px;
-  height: 46px;
-  margin: -23px 0 0 -37px;
+  width: 64px;
+  height: 58px;
+  margin: -29px 0 0 -32px;
   z-index: 2;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 1px;
+  gap: 2px;
   pointer-events: none;
 }
-.wheel-label-icon { line-height: 1; display: flex; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45)); }
-.wheel-label-name { font-size: 8px; font-weight: 800; color: #fff; line-height: 1.1; white-space: nowrap;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55); }
-.wheel-label-sub { font-size: 7px; color: rgba(255, 255, 255, 0.92); line-height: 1; white-space: nowrap;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55); }
+.wheel-label-icon { line-height: 1; display: flex; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.5)); }
+.wheel-label-name { font-size: 9.5px; font-weight: 800; color: #fff; line-height: 1.1; white-space: nowrap;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6); }
+.wheel-label-sub { font-size: 8px; color: rgba(255, 255, 255, 0.95); line-height: 1; white-space: nowrap;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6); }
 
 /* центральный хаб: скелет до прокрутки, результат — после */
 .wheel-hub {

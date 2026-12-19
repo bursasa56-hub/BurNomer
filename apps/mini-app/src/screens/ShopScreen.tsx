@@ -287,9 +287,9 @@ function WheelCard() {
                 {/* белая точка у обода */}
                 <span className="wheel-dot" style={{ transform: `rotate(${angle}deg) translate(0, -134px)` }} aria-hidden />
                 {/* подпись по спице, читается от обода к центру */}
-                <span className="wheel-label" style={{ transform: `rotate(${angle + 90}deg) translate(0, -100px)` }}>
+                <span className="wheel-label" style={{ transform: `rotate(${angle + 90}deg) translate(0, -106px)` }}>
                   <span className="wheel-label-icon" style={{ color: WHEEL_SLICE[item.category] }}>
-                    {itemBigIcon(item, 14)}
+                    {itemBigIcon(item, 20)}
                   </span>
                   <span className="wheel-label-name">{wheelName(item)}</span>
                   <span className="wheel-label-sub">{wheelSub(item)}</span>
