@@ -4323,5 +4323,7 @@ body.tutorial-lock .tabbar { z-index: 96 !important; }
 .quest-bar-fill { display: block; height: 100%; background: var(--gold); border-radius: 3px; }
 .quest-reward { font-size: 11px; font-weight: 700; color: var(--gold); white-space: nowrap; }
 
+.tutorial-cta { margin-top: 8px; width: 100%; }
+
 /* Shop discounts: struck-through old price */
 .shop-price-old { text-decoration: line-through; opacity: 0.55; margin-right: 5px; font-size: 12px; }

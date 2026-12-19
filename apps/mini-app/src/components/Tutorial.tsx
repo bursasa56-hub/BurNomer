@@ -41,6 +41,8 @@ interface ClickStepDef {
   arriveScreen?: TutorialScreen;
   /** Text shown after the action is confirmed */
   readyText?: string;
+  /** Show-a-tile step: the coach bar gets a «ДАЛЬШЕ» button — no game action required */
+  cta?: string;
 }
 
 interface CenterStepDef {
@@ -63,8 +65,16 @@ const SLOT_PICKER = 6;
 const NAV_PROFILE = 7;
 const NAV_UPGRADES = 8;
 const UPGRADE = 9;
-const FINISH = 10;
-const TOTAL = 10;
+const NAV_PROFILE_BACK = 10;
+const PASS_OPEN = 11;
+const PASS_PREMIUM = 12;
+const PASS_FREE = 13;
+const PASS_LOCK = 14;
+const PASS_QUESTS_DAILY = 15;
+const PASS_QUESTS_WEEKLY = 16;
+const PASS_XP = 17;
+const FINISH = 18;
+const TOTAL = 18;
 
 const STEPS: Record<number, StepDef> = {
   [WELCOME]: {
@@ -154,11 +164,91 @@ const STEPS: Record<number, StepDef> = {
     waitFor: 'upgrade',
     readyText: 'Скорость +1! Крутки быстрее — навсегда.',
   },
+  [NAV_PROFILE_BACK]: {
+    kind: 'click',
+    id: NAV_PROFILE_BACK,
+    screen: 'upgrades',
+    target: '[data-tut="tab-profile"]',
+    rings: ['[data-tut="tab-profile"]'],
+    title: 'Теперь — боевой пропуск!',
+    text: 'Нажми «Профиль» внизу экрана.',
+    arriveScreen: 'profile',
+  },
+  [PASS_OPEN]: {
+    kind: 'click',
+    id: PASS_OPEN,
+    screen: 'profile',
+    target: '[data-tut="profile-hero"]',
+    rings: ['[data-tut="profile-hero"]'],
+    title: 'Пасс живёт здесь',
+    text: 'Нажми на свою карточку с аватаркой, уровнем и балансом — откроется боевой пропуск.',
+    arriveScreen: 'pass',
+  },
+  [PASS_PREMIUM]: {
+    kind: 'click',
+    id: PASS_PREMIUM,
+    screen: 'pass',
+    target: '[data-tut="pass-premium-tile"]',
+    rings: ['[data-tut="pass-premium-tile"]'],
+    title: 'Платный пропуск',
+    text: '1000⭐ открывают премиум-награды на всех уровнях. Купить можно здесь или в магазине.',
+    cta: 'ДАЛЬШЕ',
+  },
+  [PASS_FREE]: {
+    kind: 'click',
+    id: PASS_FREE,
+    screen: 'pass',
+    target: '[data-tut="pass-free-tile"]',
+    rings: ['[data-tut="pass-free-tile"]'],
+    title: 'Бесплатные награды',
+    text: 'Нижний ряд — награды для всех. Когда награда доступна, внизу плитки появится кнопка «Собрать».',
+    cta: 'ДАЛЬШЕ',
+  },
+  [PASS_LOCK]: {
+    kind: 'click',
+    id: PASS_LOCK,
+    screen: 'pass',
+    target: '[data-tut="pass-locked-tile"]',
+    rings: ['[data-tut="pass-locked-tile"]'],
+    title: 'Замок = уровень впереди',
+    text: 'Уровни с замком ещё не открыты. Качай опыт — и они откроются. Листай ленту вправо!',
+    cta: 'ДАЛЬШЕ',
+  },
+  [PASS_QUESTS_DAILY]: {
+    kind: 'click',
+    id: PASS_QUESTS_DAILY,
+    screen: 'pass',
+    target: '[data-tut="pass-quests-daily"]',
+    rings: ['[data-tut="pass-quests-daily"]'],
+    title: 'Ежедневные задания',
+    text: 'Каждый день — список заданий. Выполнил — получил +300 XP автоматически.',
+    cta: 'ДАЛЬШЕ',
+  },
+  [PASS_QUESTS_WEEKLY]: {
+    kind: 'click',
+    id: PASS_QUESTS_WEEKLY,
+    screen: 'pass',
+    target: '[data-tut="pass-quests-weekly"]',
+    rings: ['[data-tut="pass-quests-weekly"]'],
+    title: 'Недельные задания',
+    text: 'Крупные задания на неделю: +1000 XP за каждое. Сброс в понедельник.',
+    cta: 'ДАЛЬШЕ',
+  },
+  [PASS_XP]: {
+    kind: 'click',
+    id: PASS_XP,
+    screen: 'pass',
+    target: '[data-tut="pass-header"]',
+    rings: ['[data-tut="pass-header"]'],
+    title: '1000 XP = 1 уровень',
+    text: 'Следи за прогрессом здесь. Выполняй задания, качай пасс и забирай награды!',
+    cta: 'ДАЛЬШЕ',
+  },
   [FINISH]: {
     kind: 'center',
     id: FINISH,
     title: 'Ты готов!',
-    text: 'Ты научился крутить номера, устанавливать их в слоты и улучшать генератор. Теперь можешь развивать свою коллекцию и зарабатывать больше!',
+    text: 'Ты научился крутить номера, ставить их в слоты и прокачивать генератор. Выполняй задания, качай боевой пропуск и получай ещё больше наград!',
     cta: 'ИГРАТЬ',
     confetti: true,
   },
@@ -388,6 +478,7 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
         else if (cur.screen === 'plates') navigate.toPlates();
         else if (cur.screen === 'profile') navigate.toProfile();
         else if (cur.screen === 'upgrades') navigate.toUpgrades();
+        else if (cur.screen === 'pass') navigate.toPass();
         return;
       }
       // slot tile step completes when the picker is rendered
@@ -533,6 +624,11 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
         </button>
       </div>
       <p className="tutorial-bar-text">{ready && clickDef.readyText ? clickDef.readyText : clickDef.text}</p>
+      {clickDef.cta && !ready && (
+        <button className="btn btn-primary tutorial-cta" onClick={() => advance(Math.min(stepId + 1, FINISH))}>
+          {clickDef.cta}
+        </button>
+      )}
       <div className="tutorial-dbg" ref={dbgRef} />
     </div>
   );
