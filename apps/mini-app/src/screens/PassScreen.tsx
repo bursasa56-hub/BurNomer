@@ -4,6 +4,7 @@ import { api } from '../api';
 import { useStore } from '../state';
 import { haptic, openInvoice } from '../telegram';
 import { PassStrip } from './PassStrip';
+import passBannerUrl from '../assets/pass-banner.png';
 
 type QuestTab = 'daily' | 'weekly';
 
@@ -122,6 +123,7 @@ export function PassScreen() {
 
   return (
     <div className="screen pass-screen">
+      <div className="pass-bg" aria-hidden />
       <div className="pass-header" data-tut="pass-header">
         <div>
           <div className="screen-title">{data.pass ? data.pass.name.toUpperCase() : 'BURPASS'}</div>

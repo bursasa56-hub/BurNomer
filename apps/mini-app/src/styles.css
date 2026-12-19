@@ -4292,7 +4292,17 @@ body.tutorial-lock .tabbar { z-index: 96 !important; }
 }
 
 /* ---------- Battle pass ---------- */
-.pass-screen { display: flex; flex-direction: column; gap: 12px; }
+.pass-screen { position: relative; display: flex; flex-direction: column; gap: 12px; }
+.pass-bg {
+  position: absolute;
+  inset: 0;
+  background: url('../assets/pass-banner.png') center 12% no-repeat;
+  background-size: 100% auto;
+  opacity: 0.14;
+  pointer-events: none;
+  z-index: 0;
+}
+.pass-screen > *:not(.pass-bg) { position: relative; z-index: 1; }
 .pass-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
 .pass-level-badge { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; min-width: 86px; }
 .pass-level-badge b { font-size: 26px; line-height: 1; color: var(--gold); }
