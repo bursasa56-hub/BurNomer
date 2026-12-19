@@ -15,6 +15,7 @@ import {
 import { api } from '../api';
 import { useStore } from '../state';
 import { haptic, openInvoice } from '../telegram';
+import passBannerUrl from '../assets/pass-banner.png';
 import { playSound } from '../sounds';
 import { IconStar, IconPotion, IconSpeed, IconCoins, IconTargetArrow } from '../components/Icons';
 
@@ -379,7 +380,7 @@ function PassShopCard({ onOpenPass }: { onOpenPass(): void }) {
         onOpenPass();
       }}
     >
-      <img className="pass-shop-banner" src="pass-banner.png" alt="BurPass" />
+      <img className="pass-shop-banner" src={passBannerUrl} alt="BurPass" />
       <div className="shop-card-body">
         <span className="shop-card-name">Платный пропуск</span>
         <span className="shop-card-desc">Премиум-награды на всех уровнях · нажми, чтобы открыть пасс</span>

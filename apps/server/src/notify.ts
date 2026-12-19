@@ -299,6 +299,7 @@ let passBannerFileId: string | null = null;
 export function passBannerPath(): string | null {
   const candidates = [
     path.join(config.staticDir, 'pass-banner.png'),
+    path.join(repoRoot, 'apps', 'mini-app', 'src', 'assets', 'pass-banner.png'),
     path.join(repoRoot, 'apps', 'mini-app', 'public', 'pass-banner.png'),
   ];
   return candidates.find((p) => fs.existsSync(p)) ?? null;
