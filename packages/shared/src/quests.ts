@@ -14,7 +14,7 @@ export interface QuestDef {
 export const DAILY_QUESTS: QuestDef[] = [
   { id: 'login', title: 'Зайди в игру', icon: '🎮', xp: 300, target: 1, mode: 'max' },
   { id: 'spin_50', title: 'Прокрути генератор 50 раз', icon: '🎰', xp: 300, target: 50, mode: 'sum' },
-  { id: 'sell', title: 'Просто продай номер', icon: '🤝', xp: 300, target: 1, mode: 'sum' },
+  { id: 'sell', title: 'Продай номер', icon: '🤝', xp: 300, target: 1, mode: 'sum' },
   { id: 'buy_market', title: 'Купи номер на рынке', icon: '🛒', xp: 300, target: 1, mode: 'sum' },
   { id: 'slots_200k', title: 'Заработай 200 000₽ на слотах', icon: '💰', xp: 300, target: 200_000, mode: 'sum' },
   { id: 'sales_100k', title: 'Заработай 100 000₽ с продаж', icon: '📈', xp: 300, target: 100_000, mode: 'sum' },
