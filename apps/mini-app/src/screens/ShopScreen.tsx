@@ -5,7 +5,10 @@ import {
   WHEEL_PRICE_STARS,
   WHEEL_SEASON_PRICE_STARS,
   activeBuffs,
+  priceWithDiscount,
   seasonPriceStars,
+  type DiscountInfo,
+  type DiscountTarget,
   type ShopItem,
   type ShopItemId,
 } from '@burnomer/shared';
@@ -126,6 +129,7 @@ function WheelCard() {
 
   const freeSpins = state?.user.wheelSpins ?? 0;
   const price = mode === 'season' ? WHEEL_SEASON_PRICE_STARS : WHEEL_PRICE_STARS;
+  const finalPrice = priceWithDiscount(price, (state?.discounts ?? []) as DiscountInfo[], 'wheel');
   // обводка каждого сектора: тонкий чёрный пробел между цветами (как в
   // первый раз) — ровно между секторами, не залезает на ободку и ступицу
   const gradient = WHEEL_ITEMS.map((w, i) => {
@@ -256,10 +260,78 @@ function WheelCard() {
           ? 'КРУТИМ…'
           : freeSpins > 0
             ? <>КРУТИТЬ · БЕСПЛАТНО{freeSpins > 1 ? ` ×${freeSpins}` : ''}</>
-            : <>КРУТИТЬ · {price}⭐</>}
+            : (
+              <>
+                КРУТИТЬ ·{' '}
+                {finalPrice !== price && <s className="shop-price-old">{price}⭐</s>}
+                {finalPrice}⭐
+              </>
+            )}
       </button>
       {freeSpins > 0 && <div className="wheel-note">Бесплатных прокруток: {freeSpins} — по промокоду</div>}
       {freeSpins === 0 && mode === 'season' && <div className="wheel-note">В розыгрыше прокрутка ×1.5 — бафф попадёт в инвентарь розыгрыша</div>}
+    </div>
+  );
+}
+
+function PassShopCard() {
+  const { state, refresh, setError } = useStore();
+  const [busy, setBusy] = useState(false);
+  const [prices, setPrices] = useState<{ p: number; o: number } | null>(null);
+  const premium = state?.passPremium ?? false;
+
+  useEffect(() => {
+    api
+      .passScreen()
+      .then((d) => d.pass && setPrices({ p: d.premiumPrice, o: d.premiumOriginal }))
+      .catch(() => {});
+  }, []);
+
+  const buy = async () => {
+    if (busy || premium) return;
+    setBusy(true);
+    try {
+      if (state?.devMode) {
+        await api.passPremiumDev();
+        setError('[DEV] Платный пропуск активирован');
+      } else {
+        const { url } = await api.passPremiumInvoice();
+        const status = await openInvoice(url);
+        if (status === 'paid') setError('Платный пропуск активирован!');
+        else if (status === 'failed') setError('Оплата не прошла');
+      }
+      await refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Ошибка покупки');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="card shop-card shop-card-wide">
+      <div className="shop-art">🎫</div>
+      <div className="shop-card-body">
+        <span className="shop-card-name">Платный пропуск</span>
+        <span className="shop-card-desc">Премиум-награды на всех 100 уровнях боевого пропуска</span>
+        <button className={`btn btn-shop ${busy ? 'is-loading' : ''}`} disabled={busy || premium} onClick={() => void buy()}>
+          <IconStar size={13} />
+          {premium ? (
+            'КУПЛЕН ✓'
+          ) : prices ? (
+            prices.p !== prices.o ? (
+              <>
+                <s className="shop-price-old">{prices.o}⭐</s>
+                {prices.p}⭐
+              </>
+            ) : (
+              <>{prices.o}⭐</>
+            )
+          ) : (
+            '1000⭐'
+          )}
+        </button>
+      </div>
     </div>
   );
 }
@@ -279,6 +351,9 @@ export function ShopScreen() {
     [state, now],
   );
   const owned = useMemo(() => new Map((state?.items ?? []).map((i) => [i.itemId, i.qty])), [state]);
+
+  const discounts = (state?.discounts ?? []) as DiscountInfo[];
+  const itemPrice = (base: number, target: DiscountTarget) => priceWithDiscount(base, discounts, target);
 
   if (!state) return null;
 
@@ -316,6 +391,7 @@ export function ShopScreen() {
 
       <div className="shop-scroll">
       <WheelCard />
+      {state.passActive && mode !== 'season' && <PassShopCard />}
       <div className="buff-chips">
         {running.length > 0 ? (
           running.map((b) => <BuffChip key={b.category} itemId={b.itemId} expiresAt={b.expiresAt} now={now} />)
@@ -351,7 +427,18 @@ export function ShopScreen() {
                       onClick={() => void buy(item)}
                     >
                       <IconStar size={13} />
-                      {mode === 'season' ? seasonPriceStars(item) : item.priceStars}
+                      {(() => {
+                        const base = mode === 'season' ? seasonPriceStars(item) : item.priceStars;
+                        const price = itemPrice(base, `item:${item.id}`);
+                        return price !== base ? (
+                          <>
+                            <s className="shop-price-old">{base}</s>
+                            {price}
+                          </>
+                        ) : (
+                          price
+                        );
+                      })()}
                     </button>
                   </div>
                 </div>
