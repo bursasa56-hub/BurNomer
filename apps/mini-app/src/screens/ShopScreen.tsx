@@ -124,16 +124,15 @@ const WHEEL_SLICE: Record<ShopItem['category'], string> = {
   wheel: '#e9ebf2',
 };
 
-function wheelName(item: ShopItem): string {
-  if (item.category === 'luck') return `Удача ×${item.value}`;
-  if (item.category === 'speed') return 'Скорость';
-  if (item.category === 'money') return '₽ ×2';
-  return item.id === 'guarantee_mythic' ? 'Гарант МИФИК' : 'Гарант ЭПИК';
-}
-
 function wheelSub(item: ShopItem): string {
   if (item.category === 'guarantee') return 'след.крутка';
   return `${(item.durationMs ?? 0) / 60_000} мин`;
+}
+
+/** Деньги на колесе — значок рубля, остальные — иконки баффов */
+function wheelIcon(item: ShopItem, size: number) {
+  if (item.category === 'money') return <span className="wheel-ruble">₽</span>;
+  return itemBigIcon(item, size);
 }
 
 /** Колесо фортуны — первый блок магазина. Прокрутка за звёзды: выпадает
@@ -286,13 +285,12 @@ function WheelCard() {
               <span key={w.itemId} style={{ display: 'contents' }}>
                 {/* белая точка у обода */}
                 <span className="wheel-dot" style={{ transform: `rotate(${angle}deg) translate(0, -134px)` }} aria-hidden />
-                {/* подпись по спице, читается от обода к центру */}
-                <span className="wheel-label" style={{ transform: `rotate(${angle + 90}deg) translate(0, -106px)` }}>
-                  <span className="wheel-label-icon" style={{ color: WHEEL_SLICE[item.category] }}>
-                    {itemBigIcon(item, 20)}
-                  </span>
-                  <span className="wheel-label-name">{wheelName(item)}</span>
-                  <span className="wheel-label-sub">{wheelSub(item)}</span>
+                {/* бафф на белом бейдже — контрастно на любом цвете сектора */}
+                <span
+                  className="wheel-slice-badge"
+                  style={{ transform: `rotate(${angle}deg) translate(0, -104px) rotate(${-angle}deg)` }}
+                >
+                  <span style={{ color: WHEEL_SLICE[item.category], display: 'flex' }}>{wheelIcon(item, 26)}</span>
                 </span>
               </span>
             );
@@ -302,9 +300,11 @@ function WheelCard() {
           {prize ? (
             <>
               <span className="wheel-hub-icon" style={{ color: WHEEL_SLICE[SHOP_ITEMS[prize].category] }}>
-                {itemBigIcon(SHOP_ITEMS[prize], 26)}
+                {wheelIcon(SHOP_ITEMS[prize], 30)}
               </span>
-              <span className="wheel-hub-name">{SHOP_ITEMS[prize].name}</span>
+              <span className="wheel-hub-name">
+                {SHOP_ITEMS[prize].category === 'money' ? '×2' : SHOP_ITEMS[prize].name}
+              </span>
               <span className="wheel-hub-sub">{wheelSub(SHOP_ITEMS[prize])}</span>
             </>
           ) : (
