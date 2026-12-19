@@ -231,7 +231,7 @@ const STEPS: Record<number, StepDef> = {
     target: '[data-tut="pass-quests-weekly"]',
     rings: ['[data-tut="pass-quests-weekly"]'],
     title: 'Недельные задания',
-    text: 'Крупные задания на неделю: +1000 XP за каждое. Сброс в понедельник.',
+    text: 'Нажми «Еженедельные» — крупные задания на неделю: +1000 XP за каждое. Сброс в понедельник.',
     cta: 'ДАЛЬШЕ',
   },
   [PASS_XP]: {

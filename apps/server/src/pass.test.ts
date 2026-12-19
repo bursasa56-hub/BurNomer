@@ -104,3 +104,17 @@ test('adminPassState: current pass with rewards and premiumBuyers', () => {
   assert.equal(state.current?.levels[4]!.free?.value, '30000');
   assert.equal(state.draft, null);
 });
+
+test('finishActivePass finishes the active pass; claim is refused after', () => {
+  const passId = launchTestPass();
+  passMod.setPassReward(passId, 1, 'free', 'money', '1000');
+  const user = newUser();
+  assert.ok(passMod.finishActivePass().ok);
+  assert.equal(passMod.getActivePass(), null);
+  const again = passMod.finishActivePass();
+  assert.equal(again.ok, false);
+  const claim = passMod.claimPassReward(user, 1, 'free');
+  assert.equal(claim.ok, false);
+  const statuses = db.prepare('SELECT id, status FROM passes ORDER BY id').all() as Array<{ id: number; status: string }>;
+  assert.equal(statuses.find((p) => p.id === passId)!.status, 'finished');
+});

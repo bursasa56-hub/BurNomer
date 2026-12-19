@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
-import { XP_PER_LEVEL, type PassScreenData, type PassTrack } from '@burnomer/shared';
+import { MAX_PASS_LEVEL, XP_PER_LEVEL, type PassScreenData, type PassTrack } from '@burnomer/shared';
 import { api } from '../api';
 import { useStore } from '../state';
 import { haptic, openInvoice } from '../telegram';
 import { PassStrip } from './PassStrip';
+
+type QuestTab = 'daily' | 'weekly';
 
 function formatLeft(ms: number): string {
   if (ms <= 0) return 'завершён';
@@ -17,6 +19,7 @@ export function PassScreen() {
   const [data, setData] = useState<PassScreenData | null>(null);
   const [now, setNow] = useState(Date.now());
   const [busy, setBusy] = useState(false);
+  const [questTab, setQuestTab] = useState<QuestTab>('daily');
 
   useEffect(() => {
     api.passScreen().then(setData).catch((e) => setError(e instanceof Error ? e.message : 'Ошибка загрузки'));
@@ -94,13 +97,13 @@ export function PassScreen() {
 
   if (!data) return <div className="loading">Загрузка…</div>;
 
-  const xpInLevel = data.level >= 100 ? XP_PER_LEVEL : data.xp % XP_PER_LEVEL;
+  const xpInLevel = data.level >= MAX_PASS_LEVEL ? XP_PER_LEVEL : data.xp % XP_PER_LEVEL;
 
   return (
     <div className="screen pass-screen">
       <div className="pass-header" data-tut="pass-header">
         <div>
-          <div className="screen-title">{data.pass ? data.pass.name.toUpperCase() : 'БОЕВОЙ ПРОПУС'}</div>
+          <div className="screen-title">{data.pass ? data.pass.name.toUpperCase() : 'BURPASS'}</div>
           {data.pass && <div className="screen-sub">До конца: {formatLeft(data.pass.endsAt - now)}</div>}
         </div>
         <div className="pass-level-badge">
@@ -109,7 +112,7 @@ export function PassScreen() {
           <div className="level-progress">
             <div className="level-progress-fill" style={{ width: `${(xpInLevel / XP_PER_LEVEL) * 100}%` }} />
           </div>
-          <span className="pass-xp">{data.level >= 100 ? 'MAX' : `${xpInLevel}/${XP_PER_LEVEL} XP`}</span>
+          <span className="pass-xp">{data.level >= MAX_PASS_LEVEL ? 'MAX' : `${xpInLevel}/${XP_PER_LEVEL} XP`}</span>
         </div>
       </div>
 
@@ -129,10 +132,30 @@ export function PassScreen() {
             onClaim={(l, t) => void claim(l, t)}
           />
           <div className="pass-quests">
-            <div className="shop-section-title" data-tut="pass-quests-daily">📅 ЕЖЕДНЕВНЫЕ ЗАДАНИЯ</div>
-            <div className="quest-list">{data.quests.daily.map(questCard)}</div>
-            <div className="shop-section-title" data-tut="pass-quests-weekly">🗓️ ЕЖЕНЕДЕЛЬНЫЕ ЗАДАНИЯ</div>
-            <div className="quest-list">{data.quests.weekly.map(questCard)}</div>
+            <div className="mode-switch pp-mode-switch pass-quest-switch">
+              <button
+                className={questTab === 'daily' ? 'active' : ''}
+                onClick={() => setQuestTab('daily')}
+              >
+                Ежедневные
+              </button>
+              <button
+                className={questTab === 'weekly' ? 'active' : ''}
+                data-tut="pass-quests-weekly"
+                onClick={() => setQuestTab('weekly')}
+              >
+                Еженедельные
+              </button>
+            </div>
+            {questTab === 'daily' ? (
+              <div className="quest-list" data-tut="pass-quests-daily">
+                {data.quests.daily.map(questCard)}
+              </div>
+            ) : (
+              <div className="quest-list">
+                {data.quests.weekly.map(questCard)}
+              </div>
+            )}
           </div>
         </>
       )}

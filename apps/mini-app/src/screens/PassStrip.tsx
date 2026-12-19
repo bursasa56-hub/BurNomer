@@ -1,5 +1,7 @@
-import { MAX_PASS_LEVEL, rewardIcon, rewardLabel, type PassLevelRewards, type PassTrack } from '@burnomer/shared';
+import { MAX_PASS_LEVEL, rewardLabel, rewardSub, type PassLevelRewards, type PassTrack, type ShopItemId } from '@burnomer/shared';
+import { SHOP_ITEMS } from '@burnomer/shared';
 import { IconLock } from '../components/Icons';
+import { itemBigIcon } from './ShopScreen';
 
 interface PassStripProps {
   levels: PassLevelRewards[];
@@ -69,8 +71,15 @@ export function PassStrip(props: PassStripProps) {
         <span className="pass-tile-level">{l.level}</span>
         {reward ? (
           <>
-            <span className="pass-tile-icon">{rewardIcon(reward)}</span>
+            <span className="pass-tile-icon">
+              {reward.kind === 'money' ? (
+                <span className="pass-money-icon">₽</span>
+              ) : (
+                itemBigIcon(SHOP_ITEMS[reward.value as ShopItemId] ?? SHOP_ITEMS.luck_x2, 28)
+              )}
+            </span>
             <span className="pass-tile-label">{rewardLabel(reward)}</span>
+            {rewardSub(reward) && <span className="pass-tile-sub">{rewardSub(reward)}</span>}
           </>
         ) : (
           <span className="pass-tile-icon pass-tile-noicon">·</span>

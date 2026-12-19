@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { SHOP_ITEMS, type AdminPassFull, type AdminPassState, type PassRewardKind, type PassTrack } from '@burnomer/shared';
+import { MAX_PASS_LEVEL, SHOP_ITEMS, type AdminPassFull, type AdminPassState, type PassRewardKind, type PassTrack } from '@burnomer/shared';
 import { api } from '../../api';
 import { useStore } from '../../state';
 import { haptic } from '../../telegram';
@@ -105,7 +105,7 @@ function PassStripAdmin(props: { pass: AdminPassFull; onEditTile(level: number, 
     <PassStrip
       levels={props.pass.levels}
       claimed={new Set<string>()}
-      currentLevel={100}
+      currentLevel={MAX_PASS_LEVEL}
       premium
       premiumPrice={props.pass.premiumPriceStars}
       premiumOriginal={props.pass.premiumPriceStars}
@@ -118,10 +118,11 @@ function PassStripAdmin(props: { pass: AdminPassFull; onEditTile(level: number, 
 export function AdminPassSection() {
   const { refresh, setError } = useStore();
   const [state, setState] = useState<AdminPassState | null>(null);
-  const [name, setName] = useState('Боевой пропуск');
+  const [name, setName] = useState('BurPass');
   const [endsInDays, setEndsInDays] = useState(30);
   const [premiumPrice, setPremiumPrice] = useState(1000);
   const [confirmLaunch, setConfirmLaunch] = useState(false);
+  const [confirmFinish, setConfirmFinish] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const apply = (s: AdminPassState) => setState(s);
@@ -165,21 +166,49 @@ export function AdminPassSection() {
     }
   };
 
+  const finish = async () => {
+    setBusy(true);
+    try {
+      const s = await api.adminFinishPass();
+      haptic('success');
+      apply(s);
+      await refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Ошибка завершения');
+    } finally {
+      setBusy(false);
+      setConfirmFinish(false);
+    }
+  };
+
+  const filledCount = (pass: AdminPassFull) => pass.levels.filter((l) => l.free || l.premium).length;
+
   if (!state) return <div className="empty-note">Загрузка…</div>;
+
+  const daysLeft = (endsAt: number) => Math.max(0, Math.ceil((endsAt - Date.now()) / 86_400_000));
 
   return (
     <div className="admin-section pass-admin">
-      <div className="screen-title">БОЕВОЙ ПРОПУСК</div>
+      <div className="screen-title">BURPASS · УПРАВЛЕНИЕ</div>
 
       {state.current && (
         <>
           <div className="card">
-            <div className="shop-section-title">ТЕКУЩИЙ ПАСС · до {new Date(state.current.endsAt).toLocaleDateString('ru-RU')}</div>
+            <div className="shop-section-title">
+              ТЕКУЩИЙ ПАСС · «{state.current.name}»
+            </div>
             <div className="discount-meta">
-              Купили премиум: {state.current.premiumBuyers} · Цена: {state.current.premiumPriceStars}⭐
+              До конца: {daysLeft(state.current.endsAt)} дн. ({new Date(state.current.endsAt).toLocaleDateString('ru-RU')})
+              <br />
+              Премиум купили: {state.current.premiumBuyers} · Цена: {state.current.premiumPriceStars}⭐
+              <br />
+              Наград проставлено: {filledCount(state.current)} / {MAX_PASS_LEVEL * 2}
             </div>
           </div>
           <PassStripEditor pass={state.current} onSaved={apply} />
+          <button className="btn" disabled={busy} onClick={() => setConfirmFinish(true)}>
+            ЗАВЕРШИТЬ ПАСС ДОСРОЧНО
+          </button>
         </>
       )}
 
@@ -187,6 +216,9 @@ export function AdminPassSection() {
         <>
           <div className="card">
             <div className="shop-section-title">ЧЕРНОВИК СЛЕДУЮЩЕГО ПАССА</div>
+            <div className="discount-meta">
+              Наград проставлено: {filledCount(state.draft)} / {MAX_PASS_LEVEL * 2}
+            </div>
             <div className="pass-edit-meta">
               <label>
                 Название
@@ -245,6 +277,22 @@ export function AdminPassSection() {
             'XP, уровень и премиум у ВСЕХ игроков сбросятся.',
             'Незабранные награды старого пасса сгорят.',
             'Всем игрокам придёт объявление в Telegram.',
+          ]}
+        />
+      )}
+
+      {confirmFinish && (
+        <AdminConfirmModal
+          title="ДОСРОЧНОЕ ЗАВЕРШЕНИЕ"
+          confirmLabel="ЗАВЕРШИТЬ"
+          danger={true}
+          busy={busy}
+          onConfirm={() => void finish()}
+          onCancel={() => setConfirmFinish(false)}
+          lines={[
+            `Пасс «${state?.current?.name ?? ''}» прекратит действие сразу.`,
+            'Задания перестанут давать XP.',
+            'Незабранные награды сгорят, XP у игроков заморозится.',
           ]}
         />
       )}

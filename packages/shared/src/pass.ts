@@ -2,7 +2,7 @@ import { SHOP_ITEMS, type ShopItemId } from './shop';
 import { formatMoney } from './economy';
 
 export const XP_PER_LEVEL = 1000;
-export const MAX_PASS_LEVEL = 100;
+export const MAX_PASS_LEVEL = 50;
 
 export type PassRewardKind = 'money' | 'item';
 export type PassTrack = 'free' | 'premium';
@@ -80,4 +80,15 @@ export function rewardIcon(reward: PassRewardDef): string {
 export function rewardLabel(reward: PassRewardDef): string {
   if (reward.kind === 'money') return formatMoney(Number(reward.value));
   return SHOP_ITEMS[reward.value as ShopItemId]?.name ?? reward.value;
+}
+
+/** Second line under the tile icon: buff duration / guarantee hint; money has none */
+export function rewardSub(reward: PassRewardDef): string | null {
+  if (reward.kind === 'money') return null;
+  const item = SHOP_ITEMS[reward.value as ShopItemId];
+  if (!item) return null;
+  if (item.category === 'guarantee') return 'след. крутка';
+  if (item.id === 'wheel_spin') return 'колесо';
+  if (item.durationMs) return `${item.durationMs / 60_000} мин`;
+  return null;
 }

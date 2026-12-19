@@ -119,7 +119,7 @@ export function savePassDraft(input: {
   endsInDays?: number;
   premiumPriceStars?: number;
 }): { ok: true } | { ok: false; error: string } {
-  const name = (input.name ?? 'Боевой пропуск').trim().slice(0, 40) || 'Боевой пропуск';
+  const name = (input.name ?? 'BurPass').trim().slice(0, 40) || 'BurPass';
   const premium = Math.round(input.premiumPriceStars ?? 1000);
   if (!Number.isFinite(premium) || premium < 1) return { ok: false, error: 'Некорректная цена премиума' };
   const draft = getDraftPass();
@@ -166,6 +166,14 @@ export function setPassReward(
     `INSERT INTO pass_rewards (pass_id, level, track, kind, value) VALUES (?, ?, ?, ?, ?)
      ON CONFLICT(pass_id, level, track) DO UPDATE SET kind = excluded.kind, value = excluded.value`,
   ).run(passId, level, track, kind, value);
+  return { ok: true };
+}
+
+/** Admin: finish the active pass early (like the scheduler auto-finish).
+ *  XP freezes at the current value; unclaimed rewards burn */
+export function finishActivePass(): { ok: true } | { ok: false; error: string } {
+  const res = db.prepare("UPDATE passes SET status = 'finished' WHERE status = 'active'").run();
+  if (res.changes === 0) return { ok: false, error: 'Нет активного пасса' };
   return { ok: true };
 }
 

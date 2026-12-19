@@ -1,7 +1,7 @@
 /** Battle pass quests: daily (reset 00:00 local) and weekly (reset Monday).
  *  Progress lives in quest_progress keyed by period. Completing a quest pays
  *  XP once and queues a toast delivered by the next /api/state */
-import { DAILY_QUESTS, WEEKLY_QUESTS, questPeriodKey, type QuestDef } from '@burnomer/shared';
+import { DAILY_QUESTS, WEEKLY_QUESTS, activeQuestsFor, questPeriodKey, type QuestDef } from '@burnomer/shared';
 import { db, type UserRow } from './db/index.js';
 import { getActivePass } from './pass.js';
 
@@ -13,6 +13,11 @@ function defOf(questId: string): { def: QuestDef; scope: 'daily' | 'weekly' } | 
   const weekly = WEEKLY_QUESTS.find((q) => q.id === questId);
   if (weekly) return { def: weekly, scope: 'weekly' };
   return null;
+}
+
+/** Only quests from the current period's rotation pay XP / get progress */
+function isActiveNow(def: QuestDef, scope: 'daily' | 'weekly'): boolean {
+  return activeQuestsFor(scope, periodKeyOf(scope)).some((q) => q.id === def.id);
 }
 
 function periodKeyOf(scope: 'daily' | 'weekly'): string {
@@ -74,11 +79,13 @@ function progressWithinTx(
   return completed;
 }
 
-/** Record quest progress. delta: sum — added; max — candidate value */
+/** Record quest progress. delta: sum — added; max — candidate value.
+ *  Quests outside today's/week's rotation are ignored */
 export function trackQuest(userId: number, questId: string, delta = 1): void {
   const found = defOf(questId);
   if (!found) return;
   if (!getActivePass()) return;
+  if (!isActiveNow(found.def, found.scope)) return;
   const key = periodKeyOf(found.scope);
   db.transaction(() => {
     const completed = progressWithinTx(userId, found.def, found.scope, key, delta);
@@ -116,7 +123,7 @@ export function questStates(userId: number): {
       .prepare('SELECT quest_id, progress, completed_at FROM quest_progress WHERE user_id = ? AND period_key = ?')
       .all(userId, key) as Array<{ quest_id: string; progress: number; completed_at: number | null }>;
     const map = new Map(rows.map((r) => [r.quest_id, r]));
-    const defs = scope === 'daily' ? DAILY_QUESTS : WEEKLY_QUESTS;
+    const defs = activeQuestsFor(scope, key);
     return defs.map((d) => ({
       id: d.id,
       title: d.title,

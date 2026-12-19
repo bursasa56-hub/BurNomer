@@ -26,7 +26,7 @@ export const DAILY_QUESTS: QuestDef[] = [
 ];
 
 export const WEEKLY_QUESTS: QuestDef[] = [
-  { id: 'dailies_6', title: 'Выполни 6 ежедневных заданий за день', icon: '📋', xp: 1000, target: 6, mode: 'max' },
+  { id: 'dailies_6', title: 'Выполни все ежедневные задания за день', icon: '📋', xp: 1000, target: 6, mode: 'max' },
   { id: 'spins_500', title: 'Прокрути 500 номеров за неделю', icon: '🎰', xp: 1000, target: 500, mode: 'sum' },
   { id: 'streak_3', title: 'Заходи в игру 3 дня подряд', icon: '🔥', xp: 1000, target: 3, mode: 'max' },
   { id: 'sell_10', title: 'Продай 10 номеров на рынке', icon: '🏷️', xp: 1000, target: 10, mode: 'sum' },
@@ -57,4 +57,53 @@ function isoWeekOfYear(date: Date): { year: number; week: number } {
   firstThursday.setUTCDate(firstThursday.getUTCDate() - fDayNum + 3);
   const week = 1 + Math.round((d.getTime() - firstThursday.getTime()) / (7 * 86_400_000));
   return { year: isoYear, week };
+}
+
+/** Quests shown per period: 6 daily / 3 weekly, rotated deterministically —
+ *  every player sees the SAME set on a given day/week, days differ */
+export const DAILY_ACTIVE_COUNT = 6;
+export const WEEKLY_ACTIVE_COUNT = 3;
+
+/** Ids always active (rotation anchors): login is the base daily,
+ *  dailies_6 refers to the daily set so it must exist every week */
+const ROTATION_ANCHORS: Record<'daily' | 'weekly', string[]> = {
+  daily: ['login'],
+  weekly: ['dailies_6'],
+};
+
+function seededShuffle(len: number, key: string): number[] {
+  let seed = 2166136261;
+  for (let i = 0; i < key.length; i++) {
+    seed ^= key.charCodeAt(i);
+    seed = Math.imul(seed, 16777619);
+  }
+  const rand = () => {
+    seed ^= seed << 13;
+    seed ^= seed >>> 17;
+    seed ^= seed << 5;
+    return (seed >>> 0) / 4294967296;
+  };
+  const idx = Array.from({ length: len }, (_, i) => i);
+  for (let i = idx.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [idx[i], idx[j]] = [idx[j]!, idx[i]!];
+  }
+  return idx;
+}
+
+/** The quest pool active for a period: anchors guaranteed, the rest filled
+ *  deterministically in shuffled order */
+export function activeQuestsFor(scope: 'daily' | 'weekly', periodKey: string): QuestDef[] {
+  const pool = scope === 'daily' ? DAILY_QUESTS : WEEKLY_QUESTS;
+  const count = scope === 'daily' ? DAILY_ACTIVE_COUNT : WEEKLY_ACTIVE_COUNT;
+  const anchors = new Set(ROTATION_ANCHORS[scope]);
+  const picked = new Set<string>();
+  for (const q of pool) {
+    if (anchors.has(q.id)) picked.add(q.id);
+  }
+  for (const i of seededShuffle(pool.length, periodKey)) {
+    if (picked.size >= count) break;
+    picked.add(pool[i]!.id);
+  }
+  return pool.filter((q) => picked.has(q.id));
 }

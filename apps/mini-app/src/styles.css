@@ -4287,19 +4287,22 @@ body.tutorial-lock .tabbar { z-index: 96 !important; }
 .pass-col { display: flex; flex-direction: column; gap: 8px; }
 .pass-strip-end { flex: 0 0 auto; align-self: center; font-size: 11px; color: var(--text-dim); padding: 0 10px; letter-spacing: 0.1em; }
 
-.pass-tile { position: relative; width: 76px; height: 76px; border-radius: 16px; border: 1px solid var(--border);
+.pass-tile { position: relative; width: 80px; height: 116px; border-radius: 16px; border: 1px solid var(--border);
   background: var(--surface); display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 2px; padding: 4px; overflow: hidden; font-family: inherit; color: var(--text); cursor: pointer; }
+  gap: 3px; padding: 4px; overflow: hidden; font-family: inherit; color: var(--text); cursor: pointer; }
 .pass-tile-premium { border-color: rgba(251, 191, 36, 0.45); background: rgba(251, 191, 36, 0.07); }
 .pass-tile-current { outline: 2px solid var(--gold); outline-offset: 1px; }
 .pass-tile-locked { opacity: 0.45; filter: grayscale(0.5); }
 .pass-tile-claimed { opacity: 0.75; }
 .pass-tile-empty { opacity: 0.35; }
 .pass-tile-level { position: absolute; top: 3px; left: 6px; font-size: 9px; color: var(--text-dim); }
-.pass-tile-icon { font-size: 22px; line-height: 1; }
+.pass-tile-icon { font-size: 22px; line-height: 1; display: flex; align-items: center; justify-content: center; min-height: 30px; }
 .pass-tile-noicon { color: var(--text-dim); }
-.pass-tile-label { font-size: 8.5px; text-align: center; line-height: 1.15; }
-.pass-tile-lock, .pass-tile-done { position: absolute; right: 4px; bottom: 4px; }
+.pass-money-icon { font-size: 24px; font-weight: 800; color: var(--gold); line-height: 1; }
+.pass-tile-label { font-size: 8.5px; text-align: center; line-height: 1.15; max-width: 72px;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.pass-tile-sub { font-size: 8px; color: var(--text-dim); text-align: center; line-height: 1; }
+.pass-tile-lock, .pass-tile-done { position: absolute; right: 4px; top: 4px; }
 .pass-tile-done { color: var(--green-bright); font-weight: 700; }
 .pass-tile-claim-btn { position: absolute; left: 4px; right: 4px; bottom: 4px; background: var(--green-bright); color: #04180c;
   font-size: 10px; font-weight: 700; border-radius: 8px; padding: 3px 0; text-align: center; }
@@ -4312,6 +4315,7 @@ body.tutorial-lock .tabbar { z-index: 96 !important; }
 .pass-tile-intro-sub { font-size: 8.5px; color: var(--text-dim); }
 
 .pass-quests { display: flex; flex-direction: column; gap: 8px; }
+.pass-quest-switch { margin-bottom: 2px; }
 .quest-list { display: flex; flex-direction: column; gap: 8px; }
 .quest-card { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px;
   background: var(--surface); border: 1px solid var(--border); }

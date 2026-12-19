@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { formatMoney, type HistoryItem, type PublicPlate } from '@burnomer/shared';
+import { formatMoney, MAX_PASS_LEVEL, type HistoryItem, type PublicPlate } from '@burnomer/shared';
 import { api } from '../api';
 import { useStore } from '../state';
 import { UpgradesScreen } from './UpgradesScreen';
@@ -132,7 +132,7 @@ export function ProfileScreen({ section, setSection, adminSection, setAdminSecti
   }
 
   const user = state.user;
-  const xpInLevel = user.level >= 100 ? 1000 : user.passXp % 1000;
+  const xpInLevel = user.level >= MAX_PASS_LEVEL ? 1000 : user.passXp % 1000;
 
   const name = user.username ?? 'Игрок';
   const initial = (name[0] ?? 'И').toUpperCase();
@@ -154,7 +154,7 @@ export function ProfileScreen({ section, setSection, adminSection, setAdminSecti
         <div className="profile-hero-meta">
           <span className="profile-name">{name}</span>
           <span className="profile-level">
-            УРОВЕНЬ {user.level} · {user.level >= 100 ? 'MAX' : `${xpInLevel}/1000`}
+            УРОВЕНЬ {user.level} · {user.level >= MAX_PASS_LEVEL ? 'MAX' : `${xpInLevel}/1000`}
           </span>
           <div className="level-progress">
             <div className="level-progress-fill" style={{ width: `${(xpInLevel / 1000) * 100}%` }} />
