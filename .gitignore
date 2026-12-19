@@ -9,3 +9,5 @@ temp/
 *.log
 .deploy-secrets.md
 .superpowers/
+
+burnomer-battle-pass.zip
