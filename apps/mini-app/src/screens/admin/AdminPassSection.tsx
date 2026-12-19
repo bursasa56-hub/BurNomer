@@ -115,15 +115,83 @@ function PassStripAdmin(props: { pass: AdminPassFull; onEditTile(level: number, 
   );
 }
 
+/** Meta + strip editor + launch for ONE draft */
+function DraftEditor(props: {
+  draft: AdminPassFull;
+  activeExists: boolean;
+  onSaved(s: AdminPassState): void;
+  onRequestLaunch(draft: AdminPassFull): void;
+  busy: boolean;
+}) {
+  const { setError } = useStore();
+  const [name, setName] = useState(props.draft.name);
+  const [days, setDays] = useState(30);
+  const [price, setPrice] = useState(props.draft.premiumPriceStars);
+  const [saveBusy, setSaveBusy] = useState(false);
+
+  const filled = props.draft.levels.filter((l) => l.free || l.premium).length;
+
+  const save = async () => {
+    setSaveBusy(true);
+    try {
+      const d = Math.max(1, Math.round(days) || 1);
+      const s = await api.adminSavePassDraft({
+        draftId: props.draft.id,
+        name,
+        endsAt: Date.now() + d * 86_400_000,
+        premiumPriceStars: price,
+      });
+      haptic('success');
+      props.onSaved(s);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Ошибка сохранения');
+    } finally {
+      setSaveBusy(false);
+    }
+  };
+
+  return (
+    <div className="card">
+      <div className="shop-section-title">ЧЕРНОВИК «{props.draft.name}»</div>
+      <div className="discount-meta">
+        Наград проставлено: {filled} / {MAX_PASS_LEVEL * 2} · Конец: {new Date(props.draft.endsAt).toLocaleDateString('ru-RU')}
+      </div>
+      <div className="pass-edit-meta">
+        <label>
+          Название
+          <input value={name} onChange={(e) => setName(e.target.value)} />
+        </label>
+        <label>
+          Длительность (дней от сохранения)
+          <input type="number" min="1" value={days} onChange={(e) => setDays(Number(e.target.value))} />
+        </label>
+        <label>
+          Цена премиума ⭐
+          <input type="number" min="1" value={price} onChange={(e) => setPrice(Number(e.target.value))} />
+        </label>
+      </div>
+      <button className="btn" disabled={saveBusy} onClick={() => void save()}>
+        СОХРАНИТЬ
+      </button>
+      <PassStripEditor pass={props.draft} onSaved={props.onSaved} />
+      <button className="btn btn-primary" disabled={props.busy || props.activeExists} onClick={() => props.onRequestLaunch(props.draft)}>
+        ЗАПУСТИТЬ
+      </button>
+      {props.activeExists && <div className="discount-meta">Идёт другой пасс — сначала заверши его</div>}
+    </div>
+  );
+}
+
 export function AdminPassSection() {
   const { refresh, setError } = useStore();
   const [state, setState] = useState<AdminPassState | null>(null);
   const [name, setName] = useState('BurPass');
   const [endsInDays, setEndsInDays] = useState(30);
   const [premiumPrice, setPremiumPrice] = useState(1000);
-  const [confirmLaunch, setConfirmLaunch] = useState(false);
-  const [confirmFinish, setConfirmFinish] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [confirmFinish, setConfirmFinish] = useState(false);
+  /** Two-step launch confirmation: step 1 warns, step 2 re-confirms */
+  const [launchStep, setLaunchStep] = useState<{ draft: AdminPassFull; step: 1 | 2 } | null>(null);
 
   const apply = (s: AdminPassState) => setState(s);
 
@@ -132,10 +200,9 @@ export function AdminPassSection() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const saveDraft = async () => {
+  const createDraft = async () => {
     setBusy(true);
     try {
-      // api client has no endsInDays — convert «days from launch» to an absolute endsAt here
       const days = Math.max(1, Math.round(endsInDays) || 1);
       const s = await api.adminSavePassDraft({
         name,
@@ -145,16 +212,16 @@ export function AdminPassSection() {
       haptic('success');
       apply(s);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Ошибка сохранения');
+      setError(e instanceof Error ? e.message : 'Ошибка создания');
     } finally {
       setBusy(false);
     }
   };
 
-  const launch = async () => {
+  const launch = async (draftId: number) => {
     setBusy(true);
     try {
-      const s = await api.adminLaunchPass();
+      const s = await api.adminLaunchPass(draftId);
       haptic('success');
       apply(s);
       await refresh();
@@ -162,7 +229,7 @@ export function AdminPassSection() {
       setError(e instanceof Error ? e.message : 'Ошибка запуска');
     } finally {
       setBusy(false);
-      setConfirmLaunch(false);
+      setLaunchStep(null);
     }
   };
 
@@ -186,6 +253,7 @@ export function AdminPassSection() {
   if (!state) return <div className="empty-note">Загрузка…</div>;
 
   const daysLeft = (endsAt: number) => Math.max(0, Math.ceil((endsAt - Date.now()) / 86_400_000));
+  const activeExists = state.current !== null;
 
   return (
     <div className="admin-section pass-admin">
@@ -212,71 +280,70 @@ export function AdminPassSection() {
         </>
       )}
 
-      {state.draft ? (
-        <>
-          <div className="card">
-            <div className="shop-section-title">ЧЕРНОВИК СЛЕДУЮЩЕГО ПАССА</div>
-            <div className="discount-meta">
-              Наград проставлено: {filledCount(state.draft)} / {MAX_PASS_LEVEL * 2}
-            </div>
-            <div className="pass-edit-meta">
-              <label>
-                Название
-                <input value={name} onChange={(e) => setName(e.target.value)} />
-              </label>
-              <label>
-                Длительность (дней от запуска)
-                <input type="number" min="1" value={endsInDays} onChange={(e) => setEndsInDays(Number(e.target.value))} />
-              </label>
-              <label>
-                Цена премиума ⭐
-                <input type="number" min="1" value={premiumPrice} onChange={(e) => setPremiumPrice(Number(e.target.value))} />
-              </label>
-            </div>
-            <button className="btn" disabled={busy} onClick={() => void saveDraft()}>
-              СОХРАНИТЬ ЧЕРНОВИК
-            </button>
-          </div>
-          <PassStripEditor pass={state.draft} onSaved={apply} />
-          <button className="btn btn-primary" disabled={busy} onClick={() => setConfirmLaunch(true)}>
-            ЗАПУСТИТЬ СЕЙЧАС
-          </button>
-        </>
-      ) : (
-        <div className="card">
-          <div className="shop-section-title">НОВЫЙ ПАСС</div>
-          <div className="pass-edit-meta">
-            <label>
-              Название
-              <input value={name} onChange={(e) => setName(e.target.value)} />
-            </label>
-            <label>
-              Длительность (дней от запуска)
-              <input type="number" min="1" value={endsInDays} onChange={(e) => setEndsInDays(Number(e.target.value))} />
-            </label>
-            <label>
-              Цена премиума ⭐
-              <input type="number" min="1" value={premiumPrice} onChange={(e) => setPremiumPrice(Number(e.target.value))} />
-            </label>
-          </div>
-          <button className="btn" disabled={busy} onClick={() => void saveDraft()}>
-            СОЗДАТЬ ЧЕРНОВИК
-          </button>
+      <div className="card">
+        <div className="shop-section-title">НОВЫЙ ЧЕРНОВИК</div>
+        <div className="pass-edit-meta">
+          <label>
+            Название
+            <input value={name} onChange={(e) => setName(e.target.value)} />
+          </label>
+          <label>
+            Длительность (дней от создания)
+            <input type="number" min="1" value={endsInDays} onChange={(e) => setEndsInDays(Number(e.target.value))} />
+          </label>
+          <label>
+            Цена премиума ⭐
+            <input type="number" min="1" value={premiumPrice} onChange={(e) => setPremiumPrice(Number(e.target.value))} />
+          </label>
         </div>
-      )}
+        <button className="btn" disabled={busy} onClick={() => void createDraft()}>
+          СОЗДАТЬ ЧЕРНОВИК
+        </button>
+        <div className="discount-meta">Черновик не виден игрокам, пока ты его не запустишь</div>
+      </div>
 
-      {confirmLaunch && (
+      {state.drafts.length > 0 && (
+        <div className="shop-section-title">ЧЕРНОВИКИ ({state.drafts.length})</div>
+      )}
+      {state.drafts.map((draft) => (
+        <DraftEditor
+          key={draft.id}
+          draft={draft}
+          activeExists={activeExists}
+          onSaved={apply}
+          onRequestLaunch={(d) => setLaunchStep({ draft: d, step: 1 })}
+          busy={busy}
+        />
+      ))}
+
+      {launchStep?.step === 1 && (
         <AdminConfirmModal
           title="ЗАПУСК ПАССА"
-          confirmLabel="ЗАПУСТИТЬ"
+          confirmLabel="ДАЛЕЕ"
           danger={false}
           busy={busy}
-          onConfirm={() => void launch()}
-          onCancel={() => setConfirmLaunch(false)}
+          onConfirm={() => setLaunchStep({ draft: launchStep.draft, step: 2 })}
+          onCancel={() => setLaunchStep(null)}
           lines={[
+            <>Пасс: <b>{launchStep.draft.name}</b></>,
             'XP, уровень и премиум у ВСЕХ игроков сбросятся.',
             'Незабранные награды старого пасса сгорят.',
             'Всем игрокам придёт объявление в Telegram.',
+          ]}
+        />
+      )}
+
+      {launchStep?.step === 2 && (
+        <AdminConfirmModal
+          title="ПОДТВЕРДИ ЕЩЁ РАЗ"
+          confirmLabel="ДА, ЗАПУСКАТЬ"
+          danger={true}
+          busy={busy}
+          onConfirm={() => void launch(launchStep.draft.id)}
+          onCancel={() => setLaunchStep(null)}
+          lines={[
+            <>Пасс: <b>{launchStep.draft.name}</b></>,
+            'Последнее подтверждение — после запуска отменить нельзя.',
           ]}
         />
       )}

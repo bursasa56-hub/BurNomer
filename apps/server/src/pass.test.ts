@@ -19,9 +19,10 @@ function newUser(): UserRow {
 }
 
 function launchTestPass(): number {
+  passMod.finishActivePass(); // no-op when nothing is active — launch is blocked otherwise
   const saved = passMod.savePassDraft({ name: 'Тест пасс', endsInDays: 30 });
   assert.ok(saved.ok);
-  const launched = passMod.launchPass();
+  const launched = passMod.launchPass(saved.draft.id);
   assert.ok(launched.ok);
   return launched.ok ? launched.pass.id : 0;
 }
@@ -70,11 +71,21 @@ test('getPassState: level, premium flag, claimed list, rewards', () => {
   assert.equal(state.levels[0]!.free?.kind, 'money');
 });
 
-test('launch resets XP and premium for everyone; old pass finishes', () => {
+test('launch resets XP and premium for everyone; blocked while another pass is active', () => {
   const first = launchTestPass();
   const user = newUser();
   db.prepare('UPDATE users SET pass_xp = 5000, pass_premium_pass_id = ? WHERE id = ?').run(first, user.id);
-  const second = launchTestPass();
+  // a second draft cannot launch while the first is active
+  const saved = passMod.savePassDraft({ name: 'Второй', endsInDays: 30 });
+  assert.ok(saved.ok);
+  const blocked = passMod.launchPass(saved.draft.id);
+  assert.equal(blocked.ok, false);
+  const activeBefore = passMod.getActivePass();
+  assert.equal(activeBefore?.id, first);
+  passMod.finishActivePass();
+  const launched = passMod.launchPass(saved.draft.id);
+  assert.ok(launched.ok);
+  const second = launched.ok ? launched.pass.id : 0;
   const row = db.prepare('SELECT pass_xp, pass_premium_pass_id FROM users WHERE id = ?').get(user.id) as { pass_xp: number; pass_premium_pass_id: number | null };
   assert.equal(row.pass_xp, 0);
   assert.equal(row.pass_premium_pass_id, null);
@@ -102,7 +113,7 @@ test('adminPassState: current pass with rewards and premiumBuyers', () => {
   assert.equal(state.current?.id, passId);
   assert.equal(state.current?.premiumBuyers, 1);
   assert.equal(state.current?.levels[4]!.free?.value, '30000');
-  assert.equal(state.draft, null);
+  assert.equal(state.drafts.length, 0);
 });
 
 test('finishActivePass finishes the active pass; claim is refused after', () => {

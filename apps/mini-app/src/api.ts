@@ -241,7 +241,7 @@ export const api = {
   playtime: () => request<{ ok: boolean }>('/api/presence/playtime', 'POST', {}),
   questClaim: (id: string) => request<{ ok: boolean; xp: number }>('/api/quests/claim', 'POST', { id }),
   adminPass: () => request<AdminPassState>('/api/admin/pass'),
-  adminSavePassDraft: (input: { name?: string; startsAt?: number; endsAt?: number; premiumPriceStars?: number }) =>
+  adminSavePassDraft: (input: { draftId?: number; name?: string; startsAt?: number; endsAt?: number; premiumPriceStars?: number }) =>
     request<AdminPassState>('/api/admin/pass', 'POST', input),
   adminSetPassReward: (
     passId: number,
@@ -250,7 +250,8 @@ export const api = {
     kind: 'money' | 'item' | null,
     value: string | null,
   ) => request<AdminPassState>(`/api/admin/pass/${passId}/reward`, 'POST', { level, track, kind, value }),
-  adminLaunchPass: () => request<AdminPassState>('/api/admin/pass/launch', 'POST', { confirm: true }),
+  adminLaunchPass: (draftId: number) =>
+    request<AdminPassState>('/api/admin/pass/launch', 'POST', { draftId, confirm: true }),
   adminFinishPass: () => request<AdminPassState>('/api/admin/pass/finish', 'POST', { confirm: true }),
   adminDiscounts: () => request<{ discounts: AdminDiscountInfo[] }>('/api/admin/discounts'),
   adminUpsertDiscount: (target: string, percent: number, endsAt: number | null) =>

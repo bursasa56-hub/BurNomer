@@ -92,7 +92,7 @@ export function AdminPromosSection() {
     setPendingCreate({
       kind,
       itemId: kind === 'item' ? itemId : null,
-      amount: kind === 'money' ? num(amount) : 1,
+      amount: kind === 'money' ? num(amount) : kind === 'item' ? Math.max(1, num(qty) || 1) : 1,
       maxUses: Math.max(1, num(maxUses) || 1),
       code: customCode.trim() || undefined,
     });

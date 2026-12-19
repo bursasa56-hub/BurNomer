@@ -26,13 +26,6 @@ export function getActivePass(): PassRow | null {
   );
 }
 
-export function getDraftPass(): PassRow | null {
-  return (
-    (db.prepare("SELECT * FROM passes WHERE status = 'draft' ORDER BY id DESC LIMIT 1").get() as PassRow | undefined) ??
-    null
-  );
-}
-
 export function passInfoOf(row: PassRow): PassInfo {
   return { id: row.id, name: row.name, startsAt: row.starts_at, endsAt: row.ends_at, premiumPriceStars: row.premium_price_stars };
 }
@@ -96,14 +89,17 @@ export function getPassState(user: UserRow): PassScreenData {
   };
 }
 
-/** One transaction: finish the active pass, wipe XP/premium/streak, promote the draft */
-export function launchPass(): { ok: true; pass: PassRow } | { ok: false; error: string } {
-  const draft = getDraftPass();
-  if (!draft) return { ok: false, error: 'Нет черновика пасса — сначала создай его' };
+/** One transaction: wipe XP/premium/streak, promote the chosen draft.
+ *  Blocked while another pass is active — finish it first */
+export function launchPass(draftId: number): { ok: true; pass: PassRow } | { ok: false; error: string } {
+  const draft = db
+    .prepare("SELECT * FROM passes WHERE id = ? AND status = 'draft'")
+    .get(draftId) as PassRow | undefined;
+  if (!draft) return { ok: false, error: 'Черновик не найден (возможно, уже запущен)' };
+  if (getActivePass()) return { ok: false, error: 'Уже идёт другой пасс — сначала заверши его' };
   const now = Date.now();
   const endsAt = Math.max(draft.ends_at, now + 3_600_000);
   const tx = db.transaction((): PassRow => {
-    db.prepare("UPDATE passes SET status = 'finished' WHERE status = 'active'").run();
     db.prepare('UPDATE users SET pass_xp = 0, pass_premium_pass_id = NULL, streak_days = 0, last_active_date = NULL').run();
     db.prepare("UPDATE passes SET status = 'active', starts_at = ?, ends_at = ? WHERE id = ?").run(now, endsAt, draft.id);
     return db.prepare('SELECT * FROM passes WHERE id = ?').get(draft.id) as PassRow;
@@ -111,25 +107,28 @@ export function launchPass(): { ok: true; pass: PassRow } | { ok: false; error: 
   return { ok: true, pass: tx() };
 }
 
-/** Admin: create or update THE single draft */
+/** Admin: create a NEW draft, or update an existing one's meta via draftId.
+ *  Drafts never reach players until launched */
 export function savePassDraft(input: {
+  draftId?: number;
   name?: string;
   startsAt?: number;
   endsAt?: number;
   endsInDays?: number;
   premiumPriceStars?: number;
-}): { ok: true } | { ok: false; error: string } {
+}): { ok: true; draft: PassRow } | { ok: false; error: string } {
   const name = (input.name ?? 'BurPass').trim().slice(0, 40) || 'BurPass';
   const premium = Math.round(input.premiumPriceStars ?? 1000);
   if (!Number.isFinite(premium) || premium < 1) return { ok: false, error: 'Некорректная цена премиума' };
-  const draft = getDraftPass();
   const now = Date.now();
-  const startsAt = Math.round(input.startsAt ?? draft?.starts_at ?? now);
-  const endsAt = Math.round(
-    input.endsAt ?? (input.endsInDays ? now + input.endsInDays * 86_400_000 : (draft?.ends_at ?? now + 30 * 86_400_000)),
-  );
-  if (endsAt <= startsAt) return { ok: false, error: 'Конец пасса должен быть позже старта' };
-  if (draft) {
+  if (input.draftId) {
+    const draft = db
+      .prepare("SELECT * FROM passes WHERE id = ? AND status = 'draft'")
+      .get(input.draftId) as PassRow | undefined;
+    if (!draft) return { ok: false, error: 'Черновик не найден' };
+    const startsAt = Math.round(input.startsAt ?? draft.starts_at);
+    const endsAt = Math.round(input.endsAt ?? (input.endsInDays ? now + input.endsInDays * 86_400_000 : draft.ends_at));
+    if (endsAt <= startsAt) return { ok: false, error: 'Конец пасса должен быть позже старта' };
     db.prepare('UPDATE passes SET name = ?, starts_at = ?, ends_at = ?, premium_price_stars = ? WHERE id = ?').run(
       name,
       startsAt,
@@ -137,12 +136,17 @@ export function savePassDraft(input: {
       premium,
       draft.id,
     );
-  } else {
-    db.prepare(
-      "INSERT INTO passes (name, starts_at, ends_at, premium_price_stars, status, created_at) VALUES (?, ?, ?, ?, 'draft', ?)",
-    ).run(name, startsAt, endsAt, premium, now);
+    return { ok: true, draft: db.prepare('SELECT * FROM passes WHERE id = ?').get(draft.id) as PassRow };
   }
-  return { ok: true };
+  const startsAt = Math.round(input.startsAt ?? now);
+  const endsAt = Math.round(input.endsAt ?? (input.endsInDays ? now + input.endsInDays * 86_400_000 : now + 30 * 86_400_000));
+  if (endsAt <= startsAt) return { ok: false, error: 'Конец пасса должен быть позже старта' };
+  const info = db
+    .prepare(
+      "INSERT INTO passes (name, starts_at, ends_at, premium_price_stars, status, created_at) VALUES (?, ?, ?, ?, 'draft', ?)",
+    )
+    .run(name, startsAt, endsAt, premium, now);
+  return { ok: true, draft: db.prepare('SELECT * FROM passes WHERE id = ?').get(info.lastInsertRowid) as PassRow };
 }
 
 export function setPassReward(
@@ -155,7 +159,7 @@ export function setPassReward(
   const pass = db.prepare('SELECT * FROM passes WHERE id = ?').get(passId) as PassRow | undefined;
   if (!pass) return { ok: false, error: 'Пасс не найден' };
   if (pass.status === 'finished') return { ok: false, error: 'Пасс уже завершён' };
-  if (!Number.isInteger(level) || level < 1 || level > MAX_PASS_LEVEL) return { ok: false, error: 'Уровень 1..100' };
+  if (!Number.isInteger(level) || level < 1 || level > MAX_PASS_LEVEL) return { ok: false, error: 'Уровень 1..50' };
   if (kind === null) {
     db.prepare('DELETE FROM pass_rewards WHERE pass_id = ? AND level = ? AND track = ?').run(passId, level, track);
     return { ok: true };
@@ -250,8 +254,10 @@ export function adminPassState(): AdminPassState {
     return { ...info, levels: passLevelsOf(row.id) };
   };
   const current = db.prepare("SELECT * FROM passes WHERE status = 'active' ORDER BY id DESC LIMIT 1").get() as PassRow | undefined;
-  const draft = getDraftPass();
-  return { current: current ? build(current) : null, draft: draft ? build(draft) : null };
+  const drafts = db
+    .prepare("SELECT * FROM passes WHERE status = 'draft' ORDER BY id ASC")
+    .all() as PassRow[];
+  return { current: current ? build(current) : null, drafts: drafts.map(build) };
 }
 
 // ---------- scheduler: auto-start drafts, auto-finish expired ----------
@@ -279,9 +285,11 @@ function passTick(): void {
     return;
   }
   if (!active) {
-    const draft = getDraftPass();
+    const draft = db
+      .prepare("SELECT * FROM passes WHERE status = 'draft' ORDER BY starts_at ASC, id ASC LIMIT 1")
+      .get() as PassRow | undefined;
     if (draft && draft.starts_at <= now) {
-      const res = launchPass();
+      const res = launchPass(draft.id);
       if (res.ok) notifyPassStart(res.pass);
     }
   }
@@ -293,7 +301,7 @@ export function notifyPassStart(pass: PassRow): void {
     [
       `🎫 <b>${escapeHtml(pass.name)} — старт!</b>`,
       '',
-      '100 уровней наград: бесплатные и платные. Выполняй задания —',
+      '50 уровней наград: бесплатные и платные. Выполняй задания —',
       '+300 XP за ежедневные и +1000 XP за недельные. 1000 XP = 1 уровень.',
       'Успей забрать всё до конца месяца!',
     ].join('\n'),

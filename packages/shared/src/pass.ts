@@ -38,7 +38,8 @@ export interface AdminPassFull extends AdminPassInfo {
 
 export interface AdminPassState {
   current: AdminPassFull | null;
-  draft: AdminPassFull | null;
+  /** Unlaunched drafts — the admin can prepare several passes ahead */
+  drafts: AdminPassFull[];
 }
 
 export interface PassQuestState {

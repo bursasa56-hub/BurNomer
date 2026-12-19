@@ -26,8 +26,10 @@ function newUser(): UserRow {
 }
 
 function launchPass(): void {
-  passMod.savePassDraft({ name: 'q', endsInDays: 30 });
-  assert.ok(passMod.launchPass().ok);
+  passMod.finishActivePass(); // no-op when nothing is active — launch is blocked otherwise
+  const saved = passMod.savePassDraft({ name: 'q', endsInDays: 30 });
+  assert.ok(saved.ok);
+  assert.ok(passMod.launchPass(saved.draft.id).ok);
 }
 
 test('no active pass: no progress, no XP', () => {
