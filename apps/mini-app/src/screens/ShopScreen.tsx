@@ -4,7 +4,6 @@ import {
   WHEEL_ITEMS,
   WHEEL_PRICE_STARS,
   WHEEL_SEASON_PRICE_STARS,
-  activeBuffs,
   priceWithDiscount,
   seasonPriceStars,
   type DiscountInfo,
@@ -416,17 +415,7 @@ function PassShopCard({ onOpenPass }: { onOpenPass(): void }) {
 export function ShopScreen({ onOpenPass }: { onOpenPass(): void }) {
   const { state, setError, refresh, mode } = useStore();
   const [busy, setBusy] = useState<ShopItemId | null>(null);
-  const [now, setNow] = useState(Date.now());
 
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, []);
-
-  const running = useMemo(
-    () => (state ? activeBuffs(state.buffs, now) : []),
-    [state, now],
-  );
   const owned = useMemo(() => new Map((state?.items ?? []).map((i) => [i.itemId, i.qty])), [state]);
 
   const discounts = (state?.discounts ?? []) as DiscountInfo[];
@@ -469,13 +458,6 @@ export function ShopScreen({ onOpenPass }: { onOpenPass(): void }) {
       <div className="shop-scroll">
       <WheelCard />
       {state.passActive && mode !== 'season' && <PassShopCard onOpenPass={onOpenPass} />}
-      <div className="buff-chips">
-        {running.length > 0 ? (
-          running.map((b) => <BuffChip key={b.category} itemId={b.itemId} expiresAt={b.expiresAt} now={now} />)
-        ) : (
-          <span className="buff-chips-empty">Нет активных баффов</span>
-        )}
-      </div>
 
       {SHOP_SECTIONS.map((section) => (
         <div className="shop-section" key={section.title}>
