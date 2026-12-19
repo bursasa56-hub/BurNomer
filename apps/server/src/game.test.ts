@@ -6,7 +6,7 @@ import type { UserRow } from './db/index.js';
 process.env.DB_PATH = ':memory:';
 
 const { db } = await import('./db/index.js');
-const { countInventory, getState, spin, computePendingIncome, sellPlate } = await import('./game.js');
+const { collect, countInventory, getState, spin, computePendingIncome, sellPlate } = await import('./game.js');
 const { plateIncomePerHour } = await import('@burnomer/shared');
 
 const now = Date.now();
@@ -171,6 +171,33 @@ test('expired money buff does not boost sell price', () => {
   assert.ok(res.ok);
   // 50000 start + base 1000 (no expired ×2)
   assert.equal(res.ok ? res.balance : 0, 51_000);
+});
+
+test('slot income stays claimable after the plate is sold', () => {
+  const user = newUser();
+  const plateId = addPlate(user, 1); // equipped at price 1000
+  const t0 = Date.now();
+  db.prepare('UPDATE plates SET equipped_at = ? WHERE id = ?').run(t0 - 120_000, plateId);
+  db.prepare('UPDATE users SET last_collect_at = ? WHERE id = ?').run(t0 - 120_000, user.id);
+  const fresh = db.prepare('SELECT * FROM users WHERE id = ?').get(user.id) as UserRow;
+
+  const withPlate = computePendingIncome(fresh);
+  assert.ok(withPlate >= 6, `accrued income should exist (${withPlate})`);
+
+  const res = sellPlate(fresh, plateId);
+  assert.ok(res.ok); // sells +1000 and freezes ~6₽ of slot income
+
+  const after = db.prepare('SELECT * FROM users WHERE id = ?').get(user.id) as UserRow;
+  const frozenOnly = computePendingIncome(after);
+  assert.ok(frozenOnly >= 5, `frozen income must survive the sale (${frozenOnly} of ${withPlate})`);
+
+  // collect pays the frozen pot on top of the sale price
+  const c = collect(after);
+  assert.equal(c.collected, frozenOnly);
+  assert.equal(c.balance, 51_000 + c.collected);
+  // pot drained
+  const drained = db.prepare('SELECT frozen_income FROM users WHERE id = ?').get(user.id) as { frozen_income: number };
+  assert.equal(drained.frozen_income, 0);
 });
 
 test('resetAllPlayersProgress wipes everyone: balance, plates, promos, quests, pass', async () => {

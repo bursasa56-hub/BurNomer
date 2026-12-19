@@ -178,7 +178,28 @@ export function computePendingIncome(user: UserRow, store: GameStore = MAIN_STOR
     const boostedHours = moneyStart ? Math.max(0, (now - Math.max(moneyStart, since)) / 3_600_000) : 0;
     total += plateIncomePerHour(p.price) * (hours + (mult - 1) * boostedHours);
   }
-  return Math.floor(total);
+  // frozen pot: income already earned by plates that have LEFT the slots —
+  // it stays claimable until collected
+  return Math.floor(total) + (user.frozen_income ?? 0);
+}
+
+/** Move a plate's accrued-but-uncollected slot income into the frozen pot so
+ *  it stays claimable after the plate leaves the slot (sold/listed/unequipped).
+ *  Call BEFORE the plate is deleted or unequipped */
+export function freezePlateIncome(user: UserRow, plate: PlateRow, store: GameStore = MAIN_STORE): void {
+  if (plate.equipped !== 1) return;
+  const now = Date.now();
+  const money = activeBuffs(getActiveBuffs(user.id, store), now).find((b) => b.category === 'money');
+  const moneyStart = money ? Math.max(money.startedAt ?? now, user.last_collect_at) : null;
+  const since = Math.max(user.last_collect_at, plate.equipped_at ?? user.last_collect_at);
+  const hours = Math.max(0, (now - since) / 3_600_000);
+  const mult = money ? money.value || 2 : 1;
+  const boostedHours = moneyStart ? Math.max(0, (now - Math.max(moneyStart, since)) / 3_600_000) : 0;
+  const earned = Math.floor(plateIncomePerHour(plate.price) * (hours + (mult - 1) * boostedHours));
+  if (earned > 0) {
+    db.prepare('UPDATE users SET frozen_income = frozen_income + ? WHERE id = ?').run(earned, user.id);
+    user.frozen_income = (user.frozen_income ?? 0) + earned;
+  }
 }
 
 export function getOwnedItems(userId: number, store: GameStore = MAIN_STORE): OwnedItem[] {
@@ -511,6 +532,8 @@ export function sellPlate(
     .get(plateId, user.id, ...store.scopeParams) as PlateRow | undefined;
   if (!plate) return { ok: false, error: 'Номер не найден' };
   if (store.market && isListed(plate.id)) return { ok: false, error: 'Номер выставлен на рынок — сначала снимите лот' };
+  // income the plate earned while in its slot stays claimable
+  freezePlateIncome(user, plate, store);
   const moneyMult = moneyMultiplier(getActiveBuffs(user.id, store), Date.now());
   const sellPrice = Math.round(plate.price * moneyMult);
   const sell = db.transaction(() => {
@@ -554,6 +577,8 @@ export function sellBulk(
     for (const id of ids) {
       const plate = find.get(id, user.id, ...store.scopeParams) as PlateRow | undefined;
       if (!plate || (store.market && isListed(plate.id))) continue;
+      // income earned in the slot stays claimable
+      freezePlateIncome(user, plate, store);
       db.prepare(`DELETE FROM ${store.t.plate} WHERE id = ?`).run(plate.id);
       total += Math.round(plate.price * moneyMult);
       sold++;
@@ -595,6 +620,10 @@ export function setEquip(
       .get(user.id, ...store.scopeParams) as { c: number };
     if (equippedCount.c >= stats.slots) return { ok: false, error: 'Все слоты заняты' };
   }
+  if (!equip) {
+    // unequip: the plate's earned income goes to the frozen pot
+    freezePlateIncome(user, plate, store);
+  }
   db.prepare(
     `UPDATE ${store.t.plate} SET equipped = ?, equipped_at = ? WHERE id = ?`,
   ).run(equip ? 1 : 0, equip ? Date.now() : null, plateId);
@@ -607,6 +636,9 @@ export function collect(user: UserRow, store: GameStore = MAIN_STORE): { ok: tru
   const now = Date.now();
   const tx = db.transaction(() => {
     store.updateUser(user.id, { balanceDelta: pending, lastCollectAt: now });
+    // the frozen pot is paid out together with the equipped accrual
+    db.prepare('UPDATE users SET frozen_income = 0 WHERE id = ?').run(user.id);
+    user.frozen_income = 0;
   });
   tx();
   user.balance += pending;
@@ -726,7 +758,8 @@ export function resetPlayerProgress(rawUsername: string): { ok: true; result: Ad
     db.prepare('DELETE FROM task_rewards WHERE user_id = ?').run(user.id);
     db.prepare(
       `UPDATE users SET balance = ?, total_sold = 0, last_collect_at = ?, last_spin_at = NULL,
-       daily_streak = 0, daily_last_claim = NULL, tutorial_done = 0, tutorial_step = 0 WHERE id = ?`,
+       daily_streak = 0, daily_last_claim = NULL, tutorial_done = 0, tutorial_step = 0,
+       frozen_income = 0 WHERE id = ?`,
     ).run(START_BALANCE, Date.now(), user.id);
     return { username: user.username ?? username, clearedBalance: user.balance, removedPlates, removedSpins };
   });
@@ -758,7 +791,8 @@ export function resetAllPlayersProgress(): { ok: true; players: number } {
       `UPDATE users SET balance = ?, total_sold = 0, last_collect_at = ?, last_spin_at = NULL,
        daily_streak = 0, daily_last_claim = NULL, tutorial_done = 0, tutorial_step = 0,
        pass_xp = 0, pass_premium_pass_id = NULL, streak_days = 0, last_active_date = NULL,
-       pass_seen_pass_id = NULL, wheel_spins = 0, spins_since_captcha = 0, captcha_solved_at = NULL`,
+       pass_seen_pass_id = NULL, wheel_spins = 0, spins_since_captcha = 0, captcha_solved_at = NULL,
+       frozen_income = 0`,
     ).run(START_BALANCE, Date.now());
   });
   tx();

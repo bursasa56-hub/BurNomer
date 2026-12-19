@@ -372,6 +372,8 @@ addColumnIfMissing('users', 'streak_days INTEGER NOT NULL DEFAULT 0');
 addColumnIfMissing('users', 'last_active_date TEXT');
 /** Id of the pass whose screen the player already opened — drives the «new pass» badge */
 addColumnIfMissing('users', 'pass_seen_pass_id INTEGER');
+/** Slot income already earned but not collected from REMOVED plates — stays claimable */
+addColumnIfMissing('users', 'frozen_income INTEGER NOT NULL DEFAULT 0');
 // quest_progress.claimed_at — added manually (not via addColumnIfMissing) so
 // the backfill runs exactly once: rows completed by the OLD build had their
 // XP paid instantly on completion, so they must land as already claimed
@@ -422,6 +424,7 @@ export interface UserRow {
   spins_since_captcha: number;
   wheel_spins: number;
   last_seen_at: number | null;
+  frozen_income: number;
   pass_xp: number;
   pass_premium_pass_id: number | null;
   streak_days: number;

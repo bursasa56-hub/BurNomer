@@ -11,7 +11,7 @@ import {
   type PublicPlate,
 } from '@burnomer/shared';
 import { db, type ListingRow, type PlateRow, type UserRow } from './db/index.js';
-import { countInventory, getSpinsCount, getUpgrades } from './game.js';
+import { countInventory, freezePlateIncome, getSpinsCount, getUpgrades } from './game.js';
 import { getActiveSeason } from './season.js';
 import { trackQuest } from './quests.js';
 
@@ -105,7 +105,8 @@ export function listPlate(
     .get(plateId);
   if (listed) return { ok: false, error: 'Номер уже выставлен на рынок' };
   const tx = db.transaction(() => {
-    // Listed plates leave the slots — they no longer earn income
+    // Listed plates leave the slots — their earned income goes to the frozen pot
+    if (plate.equipped === 1) freezePlateIncome(user, plate);
     if (plate.equipped === 1) {
       db.prepare('UPDATE plates SET equipped = 0, equipped_at = NULL WHERE id = ?').run(plate.id);
     }
