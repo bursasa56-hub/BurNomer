@@ -4356,10 +4356,13 @@ body.tutorial-lock .tabbar { z-index: 96 !important; }
 /* Shop discounts: struck-through old price */
 .shop-price-old { text-decoration: line-through; opacity: 0.55; margin-right: 5px; font-size: 12px; }
 
-/* Карточка платного пропуска: настоящий логотип BN вместо иконки */
-.pass-shop-card { overflow: hidden; background: #000; }
-.pass-shop-banner { display: block; width: 100%; height: 150px; object-fit: contain; background: #000; }
-.pass-shop-card .shop-card-body { padding: 10px 12px 12px; }
+/* Карточка платного пропуска: логотип BN (прозрачный фон) слева, текст крупнее */
+.pass-shop-card { overflow: hidden; cursor: pointer; display: flex; align-items: center; }
+.pass-shop-banner { width: 118px; height: 118px; object-fit: contain; flex: none; padding: 8px; }
+.pass-shop-card .shop-card-body { flex: 1; min-width: 0; padding: 12px 14px 12px 0; display: flex; flex-direction: column; gap: 7px; align-items: stretch; }
+.pass-shop-card .shop-card-name { font-size: 16px; }
+.pass-shop-card .shop-card-desc { font-size: 12px; opacity: 0.85; }
+.pass-shop-card .btn-shop { font-size: 15px; font-weight: 800; padding: 12px 0; justify-content: center; }
 
 /* ---------- Admin pass / discounts ---------- */
 .pass-edit-meta { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
