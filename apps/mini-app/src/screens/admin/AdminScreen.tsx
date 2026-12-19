@@ -5,6 +5,7 @@ import {
   IconChart,
   IconChat,
   IconClock,
+  IconGift,
   IconLock,
   IconMegaphone,
   IconPlus,
@@ -15,6 +16,8 @@ import { api } from '../../api';
 import { useStore } from '../../state';
 import { haptic } from '../../telegram';
 import { AdminBroadcastSection } from './AdminBroadcastSection';
+import { AdminDiscountsSection } from './AdminDiscountsSection';
+import { AdminPassSection } from './AdminPassSection';
 import { AdminPromosSection } from './AdminPromosSection';
 import { AdminResetSection } from './AdminResetSection';
 import { AdminStatsSection } from './AdminStatsSection';
@@ -31,6 +34,8 @@ export type AdminSection =
   | 'stats'
   | 'promos'
   | 'broadcast'
+  | 'pass-edit'
+  | 'discounts'
   | 'reset'
   | 'support'
   | 'season-current'
@@ -51,6 +56,8 @@ const MAIN_SECTIONS: SectionDef[] = [
   { id: 'stats', title: 'Статистика', sub: 'Игроки, крутки, номера, рынок', icon: (s) => <IconChart size={s} />, color: 'blue' },
   { id: 'promos', title: 'Промокоды', sub: 'Создать код и посмотреть активации', icon: (s) => <IconTag size={s} />, color: 'green' },
   { id: 'broadcast', title: 'Рассылка', sub: 'Сообщения всем игрокам и шаблоны', icon: (s) => <IconMegaphone size={s} />, color: 'gold' },
+  { id: 'pass-edit', title: 'Боевой пропуск', sub: 'Награды уровней, запуск пасса', icon: (s) => <IconGift size={s} />, color: 'gold' },
+  { id: 'discounts', title: 'Скидки', sub: 'Скидки на товары магазина и пасс', icon: (s) => <IconTag size={s} />, color: 'green' },
   { id: 'support', title: 'Поддержка', sub: 'Обращения игроков и ответы на них', icon: (s) => <IconChat size={s} />, color: 'green' },
   { id: 'reset', title: 'Сброс аккаунта', sub: 'Обнулить прогресс игрока в обычном режиме', icon: (s) => <IconLock size={s} />, color: 'blue' },
 ];
@@ -102,6 +109,10 @@ export function AdminScreen({ section, setSection }: AdminScreenProps) {
         return <AdminPromosSection />;
       case 'broadcast':
         return <AdminBroadcastSection />;
+      case 'pass-edit':
+        return <AdminPassSection />;
+      case 'discounts':
+        return <AdminDiscountsSection />;
       case 'reset':
         return <AdminResetSection />;
       case 'support':
