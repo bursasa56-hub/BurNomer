@@ -84,7 +84,6 @@ export function PassScreen() {
 
   const questCard = (q: PassScreenData['quests']['daily'][number]) => (
     <div className={`quest-card ${q.completed ? (q.claimed ? 'quest-done' : 'quest-claimable') : ''}`} key={q.id}>
-      <span className="quest-icon">{q.icon}</span>
       <span className="quest-body">
         <span className="quest-title">{q.title}</span>
         <span className="quest-bar">
