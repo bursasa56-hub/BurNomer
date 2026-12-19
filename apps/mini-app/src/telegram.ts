@@ -101,5 +101,9 @@ export function setupTelegram(): void {
   if (!wa) return;
   wa.ready();
   wa.expand();
-  wa.disableVerticalSwipes?.();
+  // disableVerticalSwipes() BREAKS page scrolling on Android Telegram builds
+  // (the parent consumes the vertical gesture) — apply it on iOS only, where
+  // it correctly disables the swipe-to-close gesture
+  const isIOS = /iPad|iPhone|iPod/i.test(navigator.userAgent);
+  if (isIOS) wa.disableVerticalSwipes?.();
 }
