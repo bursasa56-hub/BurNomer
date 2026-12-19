@@ -100,7 +100,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const s = await api.state();
       setState(s);
       setStateAt(Date.now());
-      if (s?.questToast) setError(s.questToast);
       // Device clock skew protection: align client countdowns to server time
       if (s) setClockOffset(s.serverNow - fetchedAt);
       // Mode at the moment this fetch RESOLVED — read from the api module:

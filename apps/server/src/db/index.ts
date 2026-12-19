@@ -304,6 +304,7 @@ CREATE TABLE IF NOT EXISTS quest_progress (
   progress INTEGER NOT NULL DEFAULT 0,
   target INTEGER NOT NULL,
   completed_at INTEGER,
+  claimed_at INTEGER,
   PRIMARY KEY (user_id, period_key, quest_id)
 );
 
@@ -371,6 +372,16 @@ addColumnIfMissing('users', 'streak_days INTEGER NOT NULL DEFAULT 0');
 addColumnIfMissing('users', 'last_active_date TEXT');
 /** Id of the pass whose screen the player already opened — drives the «new pass» badge */
 addColumnIfMissing('users', 'pass_seen_pass_id INTEGER');
+// quest_progress.claimed_at — added manually (not via addColumnIfMissing) so
+// the backfill runs exactly once: rows completed by the OLD build had their
+// XP paid instantly on completion, so they must land as already claimed
+{
+  const qcols = (db.prepare('PRAGMA table_info(quest_progress)').all() as Array<{ name: string }>).map((c) => c.name);
+  if (!qcols.includes('claimed_at')) {
+    db.exec('ALTER TABLE quest_progress ADD COLUMN claimed_at INTEGER');
+    db.exec('UPDATE quest_progress SET claimed_at = completed_at WHERE completed_at IS NOT NULL');
+  }
+}
 
 /** Every live plate combination is unique across the whole game: the same
  *  (chars, region) can not exist twice at the same time. Older duplicate rows

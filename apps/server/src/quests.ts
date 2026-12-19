@@ -1,11 +1,9 @@
 /** Battle pass quests: daily (reset 00:00 local) and weekly (reset Monday).
- *  Progress lives in quest_progress keyed by period. Completing a quest pays
- *  XP once and queues a toast delivered by the next /api/state */
+ *  Progress lives in quest_progress keyed by period. Completing a quest marks
+ *  it claimable — the player taps «Забрать» and only THEN receives the XP */
 import { DAILY_QUESTS, WEEKLY_QUESTS, activeQuestsFor, questPeriodKey, type QuestDef } from '@burnomer/shared';
 import { db, type UserRow } from './db/index.js';
 import { getActivePass } from './pass.js';
-
-const pendingToasts = new Map<number, string[]>();
 
 function defOf(questId: string): { def: QuestDef; scope: 'daily' | 'weekly' } | null {
   const daily = DAILY_QUESTS.find((q) => q.id === questId);
@@ -15,28 +13,13 @@ function defOf(questId: string): { def: QuestDef; scope: 'daily' | 'weekly' } | 
   return null;
 }
 
-/** Only quests from the current period's rotation pay XP / get progress */
-function isActiveNow(def: QuestDef, scope: 'daily' | 'weekly'): boolean {
-  return activeQuestsFor(scope, periodKeyOf(scope)).some((q) => q.id === def.id);
-}
-
 function periodKeyOf(scope: 'daily' | 'weekly'): string {
   return questPeriodKey(scope, new Date());
 }
 
-function pushToast(userId: number, message: string): void {
-  const list = pendingToasts.get(userId) ?? [];
-  list.push(message);
-  pendingToasts.set(userId, list);
-}
-
-/** Delivered by getState — the client shows it as a toast */
-export function popQuestToast(userId: number): string | null {
-  const list = pendingToasts.get(userId);
-  if (!list || list.length === 0) return null;
-  const msg = list.shift()!;
-  if (list.length === 0) pendingToasts.delete(userId);
-  return msg;
+/** Only quests from the current period's rotation can progress / pay XP */
+function isActiveNow(def: QuestDef, scope: 'daily' | 'weekly'): boolean {
+  return activeQuestsFor(scope, periodKeyOf(scope)).some((q) => q.id === def.id);
 }
 
 export function addPassXp(userId: number, xp: number): void {
@@ -52,7 +35,7 @@ function dailiesCompletedToday(userId: number): number {
 }
 
 /** Progress update WITHOUT its own transaction — always call inside one.
- *  Returns whether the quest just completed (XP paid exactly here) */
+ *  Completion marks the quest claimable; XP is paid by claimQuest() */
 function progressWithinTx(
   userId: number,
   def: QuestDef,
@@ -72,10 +55,6 @@ function progressWithinTx(
      VALUES (?, ?, ?, ?, ?, ?)
      ON CONFLICT(user_id, period_key, quest_id) DO UPDATE SET progress = excluded.progress, completed_at = excluded.completed_at`,
   ).run(userId, key, def.id, next, def.target, completed ? Date.now() : null);
-  if (completed) {
-    addPassXp(userId, def.xp);
-    pushToast(userId, `Задание выполнено: +${def.xp} XP`);
-  }
   return completed;
 }
 
@@ -96,6 +75,34 @@ export function trackQuest(userId: number, questId: string, delta = 1): void {
   })();
 }
 
+/** Player claims the XP of a completed quest. Pays exactly once */
+export function claimQuest(
+  userId: number,
+  questId: string,
+): { ok: true; xp: number } | { ok: false; error: string } {
+  const found = defOf(questId);
+  if (!found) return { ok: false, error: 'Задание не найдено' };
+  if (!getActivePass()) return { ok: false, error: 'Пасс не активен' };
+  if (!isActiveNow(found.def, found.scope)) return { ok: false, error: 'Задание недоступно' };
+  const key = periodKeyOf(found.scope);
+  const tx = db.transaction((): { ok: true; xp: number } | { ok: false; error: string } => {
+    const row = db
+      .prepare('SELECT progress, completed_at, claimed_at FROM quest_progress WHERE user_id = ? AND period_key = ? AND quest_id = ?')
+      .get(userId, key, questId) as { progress: number; completed_at: number | null; claimed_at: number | null } | undefined;
+    if (!row || row.completed_at == null) return { ok: false, error: 'Задание ещё не выполнено' };
+    if (row.claimed_at != null) return { ok: false, error: 'Награда уже забрана' };
+    db.prepare('UPDATE quest_progress SET claimed_at = ? WHERE user_id = ? AND period_key = ? AND quest_id = ?').run(
+      Date.now(),
+      userId,
+      key,
+      questId,
+    );
+    addPassXp(userId, found.def.xp);
+    return { ok: true, xp: found.def.xp };
+  });
+  return tx();
+}
+
 /** Login + streak bookkeeping on every state fetch (main mode).
  *  yesterday → streak++, today → noop, otherwise → reset to 1 */
 export function ensureDailyLogin(user: UserRow): void {
@@ -114,14 +121,14 @@ export function ensureDailyLogin(user: UserRow): void {
 }
 
 export function questStates(userId: number): {
-  daily: Array<{ id: string; title: string; icon: string; xp: number; target: number; progress: number; completed: boolean }>;
-  weekly: Array<{ id: string; title: string; icon: string; xp: number; target: number; progress: number; completed: boolean }>;
+  daily: Array<{ id: string; title: string; icon: string; xp: number; target: number; progress: number; completed: boolean; claimed: boolean }>;
+  weekly: Array<{ id: string; title: string; icon: string; xp: number; target: number; progress: number; completed: boolean; claimed: boolean }>;
 } {
   const load = (scope: 'daily' | 'weekly') => {
     const key = periodKeyOf(scope);
     const rows = db
-      .prepare('SELECT quest_id, progress, completed_at FROM quest_progress WHERE user_id = ? AND period_key = ?')
-      .all(userId, key) as Array<{ quest_id: string; progress: number; completed_at: number | null }>;
+      .prepare('SELECT quest_id, progress, completed_at, claimed_at FROM quest_progress WHERE user_id = ? AND period_key = ?')
+      .all(userId, key) as Array<{ quest_id: string; progress: number; completed_at: number | null; claimed_at: number | null }>;
     const map = new Map(rows.map((r) => [r.quest_id, r]));
     const defs = activeQuestsFor(scope, key);
     return defs.map((d) => ({
@@ -132,6 +139,7 @@ export function questStates(userId: number): {
       target: d.target,
       progress: Math.min(d.target, map.get(d.id)?.progress ?? 0),
       completed: map.get(d.id)?.completed_at != null,
+      claimed: map.get(d.id)?.claimed_at != null,
     }));
   };
   return { daily: load('daily'), weekly: load('weekly') };

@@ -83,7 +83,7 @@ export function PassScreen() {
   };
 
   const questCard = (q: PassScreenData['quests']['daily'][number]) => (
-    <div className={`quest-card ${q.completed ? 'quest-done' : ''}`} key={q.id}>
+    <div className={`quest-card ${q.completed ? (q.claimed ? 'quest-done' : 'quest-claimable') : ''}`} key={q.id}>
       <span className="quest-icon">{q.icon}</span>
       <span className="quest-body">
         <span className="quest-title">{q.title}</span>
@@ -91,9 +91,31 @@ export function PassScreen() {
           <span className="quest-bar-fill" style={{ width: `${Math.min(100, (q.progress / q.target) * 100)}%` }} />
         </span>
       </span>
-      <span className="quest-reward">{q.completed ? '✓' : `+${q.xp} XP`}</span>
+      {q.completed && !q.claimed ? (
+        <button className="quest-claim-btn" disabled={busy} onClick={() => void claimQuestXp(q.id)}>
+          Забрать +{q.xp} XP
+        </button>
+      ) : (
+        <span className="quest-reward">{q.claimed ? '✓' : `+${q.xp} XP`}</span>
+      )}
     </div>
   );
+
+  const claimQuestXp = async (id: string) => {
+    if (busy || tutorialOpen) return;
+    setBusy(true);
+    try {
+      const { xp } = await api.questClaim(id);
+      haptic('success');
+      setError(`+${xp} XP получено!`);
+      await load();
+      await refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Ошибка забора');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   if (!data) return <div className="loading">Загрузка…</div>;
 

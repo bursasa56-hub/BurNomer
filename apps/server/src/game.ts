@@ -42,7 +42,7 @@ import { broadcastRarePlate } from './notify.js';
 import { config } from './config.js';
 import { countClaimable, getActivePass } from './pass.js';
 import { activeDiscounts } from './discounts.js';
-import { popQuestToast, trackQuest } from './quests.js';
+import { trackQuest } from './quests.js';
 
 /** Rarities that count for the daily «rare plate» quest (everything above uncommon) */
 const QUEST_RARE_RARITIES = new Set(['rare', 'epic', 'mythic', 'legendary', 'secret']);
@@ -379,7 +379,6 @@ export function getState(
     passActive: store.market ? getActivePass() !== null : false,
     passBadge:
       store.market && getActivePass() !== null && user.pass_seen_pass_id !== getActivePass()!.id,
-    questToast: popQuestToast(user.id),
     devMode: config.devMode,
     serverNow: Date.now(),
     captcha: { required: isCaptchaRequired(user) },

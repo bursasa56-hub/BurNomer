@@ -239,6 +239,7 @@ export const api = {
   passPremiumInvoice: () => request<{ url: string; price: number }>('/api/pass/premium-invoice', 'POST', {}),
   passPremiumDev: () => request<{ ok: boolean }>('/api/pass/premium-dev', 'POST', {}),
   playtime: () => request<{ ok: boolean }>('/api/presence/playtime', 'POST', {}),
+  questClaim: (id: string) => request<{ ok: boolean; xp: number }>('/api/quests/claim', 'POST', { id }),
   adminPass: () => request<AdminPassState>('/api/admin/pass'),
   adminSavePassDraft: (input: { name?: string; startsAt?: number; endsAt?: number; premiumPriceStars?: number }) =>
     request<AdminPassState>('/api/admin/pass', 'POST', input),

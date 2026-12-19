@@ -49,6 +49,8 @@ export interface PassQuestState {
   target: number;
   progress: number;
   completed: boolean;
+  /** XP already claimed by the player (completed quests wait for the claim) */
+  claimed: boolean;
 }
 
 /** Full payload for GET /api/pass */

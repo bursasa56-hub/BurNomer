@@ -49,16 +49,42 @@ test('questStates shows only the active rotation (6 daily / 3 weekly)', () => {
   assert.ok(WEEKLY.every((w) => states.weekly.some((s) => s.id === w.id)));
 });
 
-test('completion pays XP once; repeat tracking is a no-op', () => {
+test('completion marks claimable without XP; claim pays once', () => {
   launchPass();
   const user = newUser();
+  const xp = () => (db.prepare('SELECT pass_xp FROM users WHERE id = ?').get(user.id) as { pass_xp: number }).pass_xp;
   questsMod.trackQuest(user.id, 'login', 1);
   const s = questsMod.questStates(user.id).daily.find((q) => q.id === 'login')!;
   assert.equal(s.completed, true);
-  const xp = () => (db.prepare('SELECT pass_xp FROM users WHERE id = ?').get(user.id) as { pass_xp: number }).pass_xp;
+  assert.equal(s.claimed, false);
+  assert.equal(xp(), 0, 'completion must NOT pay XP by itself');
+
+  const claim = questsMod.claimQuest(user.id, 'login');
+  assert.ok(claim.ok);
+  assert.equal(claim.ok ? claim.xp : 0, 300);
   assert.equal(xp(), 300);
-  questsMod.trackQuest(user.id, 'login', 1);
+
+  const again = questsMod.claimQuest(user.id, 'login');
+  assert.equal(again.ok, false);
   assert.equal(xp(), 300);
+  const s2 = questsMod.questStates(user.id).daily.find((q) => q.id === 'login')!;
+  assert.equal(s2.claimed, true);
+});
+
+test('claimQuest refuses incomplete quests, pays completed ones', () => {
+  launchPass();
+  const user = newUser();
+  const def = DAILY.find((q) => q.target > 1);
+  if (def) {
+    questsMod.trackQuest(user.id, def.id, Math.max(1, Math.ceil(def.target / 2)));
+    assert.equal(questsMod.claimQuest(user.id, def.id).ok, false, 'incomplete quest must not pay');
+    questsMod.trackQuest(user.id, def.id, def.target);
+    assert.ok(questsMod.claimQuest(user.id, def.id).ok);
+  } else {
+    // rotation with only instant quests: complete login and claim it
+    questsMod.trackQuest(user.id, 'login', 1);
+    assert.ok(questsMod.claimQuest(user.id, 'login').ok);
+  }
 });
 
 test('quests outside today rotation do not progress', () => {
@@ -110,12 +136,4 @@ test('ensureDailyLogin: streak increments on consecutive days, noop same day', (
     const weekly = questsMod.questStates(fresh.id).weekly.find((q) => q.id === 'streak_3')!;
     assert.equal(weekly.progress, 3);
   }
-});
-
-test('popQuestToast returns and clears the pending toast', () => {
-  const user = newUser();
-  questsMod.trackQuest(user.id, 'login', 1);
-  const toast = questsMod.popQuestToast(user.id);
-  assert.ok(toast !== null && toast.includes('300'));
-  assert.equal(questsMod.popQuestToast(user.id), null);
 });

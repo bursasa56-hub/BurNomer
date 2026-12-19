@@ -85,7 +85,7 @@ import { createWheelSpin } from './wheel.js';
 import { dismissCaptchaFlag, forceCaptcha, issueCaptcha, listCaptchaFlags, solveCaptcha } from './captcha.js';
 import { adminPassState, claimPassReward, finishActivePass, getActivePass, getPassState, grantPremium, launchPass, notifyPassStart, savePassDraft, setPassReward } from './pass.js';
 import { activeDiscounts, deleteDiscount, discountPercentFor, listAdminDiscounts, upsertDiscount } from './discounts.js';
-import { ensureDailyLogin, recordPlayMinute } from './quests.js';
+import { claimQuest, ensureDailyLogin, recordPlayMinute } from './quests.js';
 import { config } from './config.js';
 import type { AdminPromoCreateInput } from '@burnomer/shared';
 
@@ -193,6 +193,14 @@ export function registerApi(app: FastifyInstance): void {
     const user = (request as unknown as { user: UserRow }).user;
     recordPlayMinute(user.id);
     return { ok: true };
+  });
+
+  app.post('/api/quests/claim', async (request, reply) => {
+    const user = (request as unknown as { user: UserRow }).user;
+    const body = request.body as { id?: string } | null;
+    const result = claimQuest(user.id, body?.id ?? '');
+    if (!result.ok) return reply.code(400).send({ error: result.error });
+    return result;
   });
 
   app.post('/api/daily', async (request, reply) => {

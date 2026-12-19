@@ -4315,17 +4315,20 @@ body.tutorial-lock .tabbar { z-index: 96 !important; }
 .pass-tile-intro-sub { font-size: 8.5px; color: var(--text-dim); }
 
 .pass-quests { display: flex; flex-direction: column; gap: 8px; }
-.pass-quest-switch { margin-bottom: 2px; }
+.pass-quest-switch { margin: 0 auto 2px; width: fit-content; }
 .quest-list { display: flex; flex-direction: column; gap: 8px; }
 .quest-card { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px;
   background: var(--surface); border: 1px solid var(--border); }
 .quest-done { opacity: 0.55; }
+.quest-claimable { border-color: var(--green-bright); }
 .quest-icon { font-size: 20px; }
 .quest-body { flex: 1; display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .quest-title { font-size: 12.5px; }
 .quest-bar { height: 5px; border-radius: 3px; background: var(--surface-3); overflow: hidden; }
 .quest-bar-fill { display: block; height: 100%; background: var(--gold); border-radius: 3px; }
 .quest-reward { font-size: 11px; font-weight: 700; color: var(--gold); white-space: nowrap; }
+.quest-claim-btn { background: var(--green-bright); color: #04180c; font-size: 11px; font-weight: 700;
+  border-radius: 10px; padding: 7px 10px; white-space: nowrap; font-family: inherit; cursor: pointer; }
 
 .tutorial-cta { margin-top: 8px; width: 100%; }
 
@@ -4333,7 +4336,8 @@ body.tutorial-lock .tabbar { z-index: 96 !important; }
 .shop-price-old { text-decoration: line-through; opacity: 0.55; margin-right: 5px; font-size: 12px; }
 
 /* ---------- Admin pass / discounts ---------- */
-.pass-edit-meta { display: flex; flex-direction: column; gap: 8px; }
+.pass-edit-meta { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+.pass-admin .btn { margin-top: 10px; }
 .pass-edit-meta label { font-size: 11px; color: #8b8fa3; display: flex; flex-direction: column; gap: 4px; }
 .pass-edit-meta input, .pass-edit-meta select { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1);
   border-radius: 10px; padding: 8px 10px; color: inherit; }
