@@ -4,6 +4,7 @@ import { api } from '../api';
 import { useStore } from '../state';
 import { haptic, openInvoice } from '../telegram';
 import { PassStrip } from './PassStrip';
+import { GiftModal } from './ShopScreen';
 import passBannerUrl from '../assets/pass-banner.png';
 
 type QuestTab = 'daily' | 'weekly';
@@ -20,6 +21,7 @@ export function PassScreen() {
   const [data, setData] = useState<PassScreenData | null>(null);
   const [now, setNow] = useState(Date.now());
   const [busy, setBusy] = useState(false);
+  const [giftOpen, setGiftOpen] = useState(false);
   const [questTab, setQuestTab] = useState<QuestTab>('daily');
 
   useEffect(() => {
@@ -78,6 +80,37 @@ export function PassScreen() {
       await refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Ошибка покупки');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const giftPremiumTo = async (rec: { id: number; username: string }) => {
+    if (busy || tutorialOpen || !data?.pass) return;
+    setBusy(true);
+    try {
+      if (state?.devMode) {
+        await api.passGiftDev(rec.id);
+        haptic('success');
+        setError(`[DEV] Платный пропуск отправлен @${rec.username}`);
+      } else {
+        const { url } = await api.passGiftInvoice(rec.id);
+        const status = await openInvoice(url);
+        if (status === 'paid') {
+          haptic('success');
+          setError(`🎁 Платный пропуск отправлен @${rec.username}!`);
+        } else if (status === 'failed') {
+          setError('Оплата не прошла');
+        } else {
+          setBusy(false);
+          return;
+        }
+      }
+      await load();
+      await refresh();
+      setGiftOpen(false);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Ошибка подарка');
     } finally {
       setBusy(false);
     }
@@ -153,8 +186,18 @@ export function PassScreen() {
             premiumOriginal={data.premiumOriginal}
             showBuyButton={!data.premium}
             onBuyPremium={() => void buyPremium()}
+            onGiftPremium={() => setGiftOpen(true)}
             onClaim={(l, t) => void claim(l, t)}
           />
+          {giftOpen && !data.premium && (
+            <GiftModal
+              title={`ПОДАРИТЬ «${data.pass.name.toUpperCase()}»`}
+              price={data.premiumPrice}
+              busy={busy}
+              onGift={(rec) => void giftPremiumTo(rec)}
+              onClose={() => setGiftOpen(false)}
+            />
+          )}
           <div className="pass-quests">
             <div className="pass-quests-head">
               <div className="mode-switch pp-mode-switch pass-quest-switch">

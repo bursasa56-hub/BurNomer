@@ -412,21 +412,25 @@ function PassShopCard({ onOpenPass }: { onOpenPass(): void }) {
   );
 }
 
-/** Подарок другу: ник → найти игрок → оплатить звёздами → предмет в его инвентарь */
-function GiftModal({
-  item,
+/** Подарок другу: ник → найти игрок → оплатить звёздами → награда получателю */
+export function GiftModal({
+  title,
   price,
+  busy,
+  onGift,
   onClose,
 }: {
-  item: ShopItem;
+  title: string;
   price: number;
+  busy: boolean;
+  /** runs the payment/credit flow; toasts handled by the parent */
+  onGift(recipient: { id: number; username: string }): void;
   onClose(): void;
 }) {
-  const { state, setError, refresh } = useStore();
+  const { setError } = useStore();
   const [username, setUsername] = useState('');
   const [recipient, setRecipient] = useState<{ id: number; username: string } | null>(null);
   const [looking, setLooking] = useState(false);
-  const [busy, setBusy] = useState(false);
 
   const lookup = async () => {
     if (looking || username.trim().length < 3) return;
@@ -443,39 +447,10 @@ function GiftModal({
     }
   };
 
-  const gift = async () => {
-    if (busy || !recipient) return;
-    setBusy(true);
-    try {
-      if (state?.devMode) {
-        await api.giftDev(item.id, recipient.id);
-        setError(`[DEV] Подарок «${item.name}» отправлен @${recipient.username}`);
-      } else {
-        const { url } = await api.giftInvoice(item.id, recipient.id);
-        const status = await openInvoice(url);
-        if (status === 'paid') {
-          haptic('success');
-          setError(`🎁 Подарок «${item.name}» отправлен @${recipient.username}!`);
-        } else if (status === 'failed') {
-          setError('Оплата не прошла');
-        } else {
-          setBusy(false);
-          return;
-        }
-      }
-      await refresh();
-      onClose();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Ошибка подарка');
-    } finally {
-      setBusy(false);
-    }
-  };
-
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal card" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-head">🎁 ПОДАРИТЬ «{item.name.toUpperCase()}»</div>
+        <div className="modal-head">🎁 {title}</div>
         <div className="pass-edit-meta">
           <label>
             Юзернейм получателя
@@ -507,11 +482,11 @@ function GiftModal({
         <button
           className="btn btn-primary"
           disabled={busy || !recipient}
-          onClick={() => void gift()}
+          onClick={() => recipient && onGift(recipient)}
         >
-          {state?.devMode ? '🎁 ПОДАРИТЬ [DEV]' : `🎁 ПОДАРИТЬ ЗА ${price}⭐`}
+          🎁 ПОДАРИТЬ ЗА {price}⭐
         </button>
-        <div className="gift-note">Подарок попадёт в инвентарь получателя сразу после оплаты.</div>
+        <div className="gift-note">Подарок попадёт к получателю сразу после оплаты.</div>
       </div>
     </div>
   );
@@ -521,6 +496,37 @@ export function ShopScreen({ onOpenPass }: { onOpenPass(): void }) {
   const { state, setError, refresh, mode } = useStore();
   const [busy, setBusy] = useState<ShopItemId | null>(null);
   const [giftItem, setGiftItem] = useState<ShopItem | null>(null);
+  const [giftBusy, setGiftBusy] = useState(false);
+
+  const giftItemTo = async (rec: { id: number; username: string }) => {
+    if (giftBusy) return;
+    setGiftBusy(true);
+    try {
+      if (state?.devMode) {
+        await api.giftDev(giftItem!.id, rec.id);
+        haptic('success');
+        setError(`[DEV] Подарок «${giftItem!.name}» отправлен @${rec.username}`);
+      } else {
+        const { url } = await api.giftInvoice(giftItem!.id, rec.id);
+        const status = await openInvoice(url);
+        if (status === 'paid') {
+          haptic('success');
+          setError(`🎁 Подарок «${giftItem!.name}» отправлен @${rec.username}!`);
+        } else if (status === 'failed') {
+          setError('Оплата не прошла');
+        } else {
+          setGiftBusy(false);
+          return;
+        }
+      }
+      await refresh();
+      setGiftItem(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Ошибка подарка');
+    } finally {
+      setGiftBusy(false);
+    }
+  };
 
   const owned = useMemo(() => new Map((state?.items ?? []).map((i) => [i.itemId, i.qty])), [state]);
 
@@ -624,8 +630,10 @@ export function ShopScreen({ onOpenPass }: { onOpenPass(): void }) {
       ))}
       {giftItem && mode !== 'season' && (
         <GiftModal
-          item={giftItem}
+          title={`ПОДАРИТЬ «${giftItem.name.toUpperCase()}»`}
           price={itemPrice(giftItem.priceStars, `item:${giftItem.id}`)}
+          busy={giftBusy}
+          onGift={(rec) => void giftItemTo(rec)}
           onClose={() => setGiftItem(null)}
         />
       )}

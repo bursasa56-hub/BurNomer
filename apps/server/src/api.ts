@@ -265,6 +265,49 @@ export function registerApi(app: FastifyInstance): void {
     return { ok: true };
   });
 
+  // Подарок: платный пропуск другому игроку
+  app.post('/api/pass/gift-invoice', async (request, reply) => {
+    const user = (request as unknown as { user: UserRow }).user;
+    const pass = getActivePass();
+    if (!pass) return reply.code(400).send({ error: 'Пасс не активен' });
+    const body = request.body as { recipientId?: number } | null;
+    const rec = Number.isInteger(Number(body?.recipientId))
+      ? (db.prepare('SELECT id, username, pass_premium_pass_id FROM users WHERE id = ?').get(Number(body!.recipientId)) as
+          | { id: number; username: string | null; pass_premium_pass_id: number | null }
+          | undefined)
+      : undefined;
+    if (!rec) return reply.code(400).send({ error: 'Получатель не найден' });
+    if (rec.id === user.id) return reply.code(400).send({ error: 'Себе подарок не нужен — купи обычной кнопкой 🙂' });
+    if (rec.pass_premium_pass_id === pass.id) return reply.code(400).send({ error: 'У получателя уже есть пропуск на этот пасс' });
+    const bot = getBot();
+    if (!bot) return reply.code(503).send({ error: 'Платежи недоступны' });
+    const price = discountedPrice(pass.premium_price_stars, discountPercentFor('pass'));
+    const url = await bot.api.createInvoiceLink(
+      'Подарок: Платный пропуск'.slice(0, 32),
+      `Подарок игроку @${rec.username ?? rec.id}: пропуск «${pass.name}»`.slice(0, 255),
+      `passgift:${pass.id}:${rec.id}:${user.tg_id}`,
+      '',
+      'XTR',
+      [{ label: 'Подарок: Платный пропуск'.slice(0, 32), amount: price }],
+    );
+    return { url, price };
+  });
+
+  app.post('/api/pass/gift-dev', async (request, reply) => {
+    if (!config.devMode) return reply.code(403).send({ error: 'Доступно только в dev-режиме' });
+    const user = (request as unknown as { user: UserRow }).user;
+    const pass = getActivePass();
+    if (!pass) return reply.code(400).send({ error: 'Пасс не активен' });
+    const body = request.body as { recipientId?: number } | null;
+    const rec = Number.isInteger(Number(body?.recipientId))
+      ? (db.prepare('SELECT id FROM users WHERE id = ?').get(Number(body!.recipientId)) as { id: number } | undefined)
+      : undefined;
+    if (!rec) return reply.code(400).send({ error: 'Получатель не найден' });
+    if (rec.id === user.id) return reply.code(400).send({ error: 'Себе — обычной кнопкой' });
+    grantPremium(rec.id, pass.id);
+    return { ok: true };
+  });
+
   app.post('/api/upgrades/:nodeId', async (request, reply) => {
     const user = (request as unknown as { user: UserRow }).user;
     const nodeId = (request.params as { nodeId: string }).nodeId;

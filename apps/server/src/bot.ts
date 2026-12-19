@@ -175,6 +175,40 @@ export function createBot(): Bot | null {
         .catch(() => {});
       return;
     }
+    if (kind === 'passgift') {
+      // payload: passgift:<passId>:<recipientUserId>:<gifterTgId>
+      const passId = Number(seg[1]);
+      const rec = Number.isInteger(Number(seg[2]))
+        ? (db.prepare('SELECT id, tg_id, username, pass_premium_pass_id FROM users WHERE id = ?').get(Number(seg[2])) as
+            | { id: number; tg_id: number; username: string | null; pass_premium_pass_id: number | null }
+            | undefined)
+        : undefined;
+      const pass = getActivePass();
+      const gifterName = ctx.from?.username ? `@${ctx.from.username}` : 'Друг';
+      const already = rec && pass && rec.pass_premium_pass_id === pass.id;
+      if (!pass || pass.id !== passId || !rec || already) {
+        // stale pass / duplicate premium — refund the stars, never eat them
+        try {
+          await ctx.api.refundStarPayment(rec?.tg_id ?? ctx.from?.id ?? gifterName, payment.telegram_payment_charge_id);
+          await ctx.reply('⏳ Пасс уже завершился (или пропуск уже есть) — платёж возвращён.', appKeyboardBody()).catch(() => {});
+        } catch {
+          await ctx.reply('⚠️ Пасс уже завершился. Напиши в поддержку — вернём звёзды вручную.').catch(() => {});
+        }
+        return;
+      }
+      grantPremium(rec.id, passId);
+      await bot.api
+        .sendMessage(
+          rec.tg_id,
+          `🎁 ${gifterName} подарил тебе Платный пропуск «${pass.name}»! Премиум-награды ждут в пассе.`,
+          appKeyboardBody(),
+        )
+        .catch(() => {});
+      await ctx
+        .reply(`✅ Подарок «Платный пропуск» отправлен игроку ${rec.username ? '@' + rec.username : `ID ${rec.id}`}!`, appKeyboardBody())
+        .catch(() => {});
+      return;
+    }
     if (kind !== 'item') return;
     const item = SHOP_ITEMS[seg[1] as ShopItemId];
     if (!item) return;

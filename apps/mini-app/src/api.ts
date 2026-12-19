@@ -245,6 +245,10 @@ export const api = {
     request<{ ok: boolean }>('/api/pass/claim', 'POST', { level, track }),
   passPremiumInvoice: () => request<{ url: string; price: number }>('/api/pass/premium-invoice', 'POST', {}),
   passPremiumDev: () => request<{ ok: boolean }>('/api/pass/premium-dev', 'POST', {}),
+  passGiftInvoice: (recipientId: number) =>
+    request<{ url: string; price: number }>('/api/pass/gift-invoice', 'POST', { recipientId }),
+  passGiftDev: (recipientId: number) =>
+    request<{ ok: boolean }>('/api/pass/gift-dev', 'POST', { recipientId }),
   playtime: () => request<{ ok: boolean }>('/api/presence/playtime', 'POST', {}),
   questClaim: (id: string) => request<{ ok: boolean; xp: number }>('/api/quests/claim', 'POST', { id }),
   adminPass: () => request<AdminPassState>('/api/admin/pass'),
