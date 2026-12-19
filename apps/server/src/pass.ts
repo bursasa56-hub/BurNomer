@@ -63,12 +63,13 @@ export function getPassState(user: UserRow): PassScreenData {
       premium: false,
       premiumPrice: 0,
       premiumOriginal: 0,
-      xp: u.pass_xp,
-      level: passLevelFromXp(u.pass_xp),
+      xp: user.pass_xp,
+      level: passLevelFromXp(user.pass_xp),
       levels: [],
       claimed: [],
       quests: { daily: [], weekly: [] },
-      streak: u.streak_days,
+      streak: user.streak_days,
+      questsResetIn: questsResetIn(),
     };
   }
   const claimedRows = db
@@ -86,7 +87,19 @@ export function getPassState(user: UserRow): PassScreenData {
     claimed: claimedRows.map((c) => `${c.level}:${c.track}`),
     quests: questStates(user.id),
     streak: u.streak_days,
+    questsResetIn: questsResetIn(),
   };
+}
+
+/** ms until the next daily (midnight) and weekly (Monday 00:00) rotation */
+function questsResetIn(): { daily: number; weekly: number } {
+  const now = new Date();
+  const mid = new Date(now);
+  mid.setHours(24, 0, 0, 0);
+  const mon = new Date(now);
+  mon.setDate(mon.getDate() + ((8 - mon.getDay()) % 7 || 7));
+  mon.setHours(0, 0, 0, 0);
+  return { daily: mid.getTime() - now.getTime(), weekly: mon.getTime() - now.getTime() };
 }
 
 /** One transaction: wipe XP/premium/streak, promote the chosen draft.

@@ -68,6 +68,8 @@ export interface PassScreenData {
   claimed: string[];
   quests: { daily: PassQuestState[]; weekly: PassQuestState[] };
   streak: number;
+  /** ms until the daily / weekly quests rotate (server clock) */
+  questsResetIn: { daily: number; weekly: number };
 }
 
 export function passLevelFromXp(xp: number): number {
