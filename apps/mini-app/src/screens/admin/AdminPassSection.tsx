@@ -45,7 +45,17 @@ function RewardEditor(props: {
         <div className="pass-edit-meta">
           <label>
             Тип награды
-            <select value={kind ?? ''} onChange={(e) => setKind(e.target.value === '' ? null : (e.target.value as PassRewardKind))}>
+            <select
+              value={kind ?? ''}
+              onChange={(e) => {
+                const next = e.target.value === '' ? null : (e.target.value as PassRewardKind);
+                setKind(next);
+                // fresh money pick: sensible default per track — premium 25k, free 10k
+                if (next === 'money' && props.current?.kind !== 'money') {
+                  setMoney(props.track === 'premium' ? '25000' : '10000');
+                }
+              }}
+            >
               <option value="">— пусто —</option>
               <option value="money">Деньги ₽</option>
               <option value="item">Предмет магазина</option>
