@@ -115,13 +115,13 @@ function wheelEase(x: number): number {
   return ((ay * t + by) * t + cy) * t;
 }
 
-// Цвета секторов = категории магазина (как фон карточек баффов)
-const WHEEL_CAT: Record<ShopItem['category'], { color: string; bg: string }> = {
-  luck: { color: '#4ade80', bg: 'linear-gradient(165deg, rgba(74, 222, 128, 0.38), rgba(74, 222, 128, 0.14))' },
-  speed: { color: '#fbbf24', bg: 'linear-gradient(165deg, rgba(251, 191, 36, 0.38), rgba(251, 191, 36, 0.14))' },
-  money: { color: '#7cc4ff', bg: 'linear-gradient(165deg, rgba(124, 196, 255, 0.38), rgba(124, 196, 255, 0.14))' },
-  guarantee: { color: '#c084fc', bg: 'linear-gradient(165deg, rgba(192, 132, 252, 0.38), rgba(192, 132, 252, 0.14))' },
-  wheel: { color: '#e5e7eb', bg: 'linear-gradient(165deg, rgba(229, 231, 235, 0.38), rgba(229, 231, 235, 0.14))' },
+// Плоские цвета секторов колеса (по категориям магазина)
+const WHEEL_SLICE: Record<ShopItem['category'], string> = {
+  luck: '#66bb6a',
+  speed: '#f2c14c',
+  money: '#e5696e',
+  guarantee: '#9575cd',
+  wheel: '#e9ebf2',
 };
 
 function wheelName(item: ShopItem): string {
@@ -167,12 +167,11 @@ function WheelCard() {
   const freeSpins = state?.user.wheelSpins ?? 0;
   const price = mode === 'season' ? WHEEL_SEASON_PRICE_STARS : WHEEL_PRICE_STARS;
   const finalPrice = priceWithDiscount(price, (state?.discounts ?? []) as DiscountInfo[], 'wheel');
-  // сектора окрашены в цвета категорий магазина; между секторами — тонкий
-  // чёрный пробел, ровно между секторами, не залезает на ободку и ступицу
+  // плоские цветные сектора с тонкими светлыми пробелами между ними
   const gradient = WHEEL_ITEMS.map((w, i) => {
     const from = i * WHEEL_SEG;
     const to = (i + 1) * WHEEL_SEG;
-    return `${WHEEL_CAT[SHOP_ITEMS[w.itemId].category].color} ${from}deg ${to - 1}deg, #000 ${to - 1}deg ${to}deg`;
+    return `${WHEEL_SLICE[SHOP_ITEMS[w.itemId].category]} ${from}deg ${to - 1.4}deg, #e9ebf2 ${to - 1.4}deg ${to}deg`;
   }).join(', ');
 
   // Idle: the wheel rotates slowly and continuously (rAF, ~4°/s). It stops
@@ -269,6 +268,7 @@ function WheelCard() {
       <div className="shop-section-title">🎰 КОЛЕСО ФОРТУНЫ</div>
       <div className="wheel-hint">Любой бафф из магазина — крутись и забирай{mode === 'season' ? ' (инвентарь розыгрыша)' : ''}</div>
       <div className="wheel-wrap">
+        <div className="wheel-rim" aria-hidden />
         <div className="wheel-pointer" aria-hidden />
         <div
           ref={wheelRef}
@@ -282,22 +282,38 @@ function WheelCard() {
           {WHEEL_ITEMS.map((w, i) => {
             const angle = (i + 0.5) * WHEEL_SEG;
             const item = SHOP_ITEMS[w.itemId];
-            // подпись на секторе: повёрнута по спице, читается от обода к центру
             return (
-              <span
-                key={w.itemId}
-                className="wheel-label"
-                style={{ transform: `rotate(${angle + 90}deg) translate(0, -84px)` }}
-              >
-                <span className="wheel-label-icon" style={{ color: WHEEL_CAT[item.category].color }}>
-                  {itemBigIcon(item, 13)}
+              <span key={w.itemId} style={{ display: 'contents' }}>
+                {/* белая точка у обода */}
+                <span className="wheel-dot" style={{ transform: `rotate(${angle}deg) translate(0, -134px)` }} aria-hidden />
+                {/* подпись по спице, читается от обода к центру */}
+                <span className="wheel-label" style={{ transform: `rotate(${angle + 90}deg) translate(0, -100px)` }}>
+                  <span className="wheel-label-icon" style={{ color: WHEEL_SLICE[item.category] }}>
+                    {itemBigIcon(item, 14)}
+                  </span>
+                  <span className="wheel-label-name">{wheelName(item)}</span>
+                  <span className="wheel-label-sub">{wheelSub(item)}</span>
                 </span>
-                <span className="wheel-label-name">{wheelName(item)}</span>
-                <span className="wheel-label-sub">{wheelSub(item)}</span>
               </span>
             );
           })}
-          <span className="wheel-hub" aria-hidden />
+        </div>
+        <div className="wheel-hub">
+          {prize ? (
+            <>
+              <span className="wheel-hub-icon" style={{ color: WHEEL_SLICE[SHOP_ITEMS[prize].category] }}>
+                {itemBigIcon(SHOP_ITEMS[prize], 26)}
+              </span>
+              <span className="wheel-hub-name">{SHOP_ITEMS[prize].name}</span>
+              <span className="wheel-hub-sub">{wheelSub(SHOP_ITEMS[prize])}</span>
+            </>
+          ) : (
+            <span className="wheel-hub-skeleton" aria-hidden>
+              <i />
+              <i />
+              <i />
+            </span>
+          )}
         </div>
       </div>
       {prizeName && <div className="wheel-prize">Выпало: <b>{prizeName}</b> — активируй в «Мои баффы»</div>}
