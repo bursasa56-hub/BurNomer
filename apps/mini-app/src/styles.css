@@ -4346,10 +4346,6 @@ body.tutorial-lock .tabbar { z-index: 96 !important; }
 .pass-tile-intro-price s { color: var(--text-dim); font-size: 10px; margin-right: 4px; }
 .pass-tile-intro-owned { color: var(--green-bright); font-size: 11px; font-weight: 700; }
 .pass-tile-intro-sub { font-size: 7.5px; color: var(--text-dim); }
-.pass-tile-intro-buy-row { display: flex; gap: 4px; width: 100%; padding: 0 6px; }
-.pass-tile-intro-buy-row .pass-tile-claim-btn { position: static; flex: 1; }
-.pass-tile-gift-btn { flex: none; width: 26px; background: rgba(59, 130, 246, 0.25); border: 1px solid rgba(59, 130, 246, 0.6);
-  border-radius: 8px; text-align: center; font-size: 12px; line-height: 1; padding: 3px 0; }
 
 .pass-quests { display: flex; flex-direction: column; gap: 8px; }
 .pass-quests-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

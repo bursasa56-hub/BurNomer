@@ -12,7 +12,6 @@ interface PassStripProps {
   premiumOriginal: number;
   showBuyButton?: boolean;
   onBuyPremium?: () => void;
-  onGiftPremium?: () => void;
   onClaim?: (level: number, track: PassTrack) => void;
   /** admin editor: tapping a tile calls this instead of claiming */
   onEditTile?: (level: number, track: PassTrack) => void;
@@ -124,29 +123,7 @@ export function PassStrip(props: PassStripProps) {
               <span className="pass-tile-intro-price">
                 {props.premiumOriginal !== props.premiumPrice && <s>{props.premiumOriginal}⭐</s>} {props.premiumPrice}⭐
               </span>
-              {props.showBuyButton && (
-                <span className="pass-tile-intro-buy-row">
-                  <span
-                    className="pass-tile-claim-btn"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      props.onBuyPremium?.();
-                    }}
-                  >
-                    Купить
-                  </span>
-                  <span
-                    className="pass-tile-gift-btn"
-                    title="Подарить пропуск другу"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      props.onGiftPremium?.();
-                    }}
-                  >
-                    🎁
-                  </span>
-                </span>
-              )}
+              {props.showBuyButton && <span className="pass-tile-claim-btn">Купить</span>}
             </>
           )}
         </button>
