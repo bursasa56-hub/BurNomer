@@ -6,7 +6,7 @@ import type { UserRow } from './db/index.js';
 process.env.DB_PATH = ':memory:';
 
 const { db } = await import('./db/index.js');
-const { countInventory, getState, spin, computePendingIncome } = await import('./game.js');
+const { countInventory, getState, spin, computePendingIncome, sellPlate } = await import('./game.js');
 const { plateIncomePerHour } = await import('@burnomer/shared');
 
 const now = Date.now();
@@ -154,4 +154,21 @@ test('expired money buff does not boost pending income', () => {
     Math.abs(pending - base) <= 2,
     `pending ${pending} must be ~base ${base} (expired boost must not apply)`,
   );
+});
+
+test('expired money buff does not boost sell price', () => {
+  const user = newUser();
+  const plateId = addPlate(user); // base price 1000
+  const t0 = Date.now();
+  db
+    .prepare(
+      "INSERT INTO buffs (user_id, category, item_id, value, expires_at, started_at) VALUES (?, 'money', 'money_5', 2, ?, ?)",
+    )
+    .run(user.id, t0 - 60_000, t0 - 120_000);
+  const fresh = db.prepare('SELECT * FROM users WHERE id = ?').get(user.id) as UserRow;
+
+  const res = sellPlate(fresh, plateId);
+  assert.ok(res.ok);
+  // 50000 start + base 1000 (no expired ×2)
+  assert.equal(res.ok ? res.balance : 0, 51_000);
 });

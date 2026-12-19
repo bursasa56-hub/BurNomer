@@ -4355,6 +4355,7 @@ body.tutorial-lock .tabbar { z-index: 96 !important; }
 .quest-icon { font-size: 20px; }
 .quest-body { flex: 1; display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .quest-title { font-size: 12.5px; }
+.quest-progress { font-size: 10.5px; color: var(--text-dim); line-height: 1; }
 .quest-bar { height: 5px; border-radius: 3px; background: var(--surface-3); overflow: hidden; }
 .quest-bar-fill { display: block; height: 100%; background: var(--gold); border-radius: 3px; }
 .quest-reward { font-size: 11px; font-weight: 700; color: var(--gold); white-space: nowrap; }

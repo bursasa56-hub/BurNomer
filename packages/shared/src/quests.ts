@@ -1,4 +1,5 @@
 export type QuestMode = 'sum' | 'max';
+import { formatMoney } from './economy';
 
 export interface QuestDef {
   id: string;
@@ -33,6 +34,16 @@ export const WEEKLY_QUESTS: QuestDef[] = [
 ];
 
 export const ALL_QUESTS: QuestDef[] = [...DAILY_QUESTS, ...WEEKLY_QUESTS];
+
+/** Human-readable «X из Y» per quest type: money ₽, days, minutes, counts */
+export function questProgressLabel(id: string, progress: number, target: number): string {
+  if (id === 'slots_200k' || id === 'sales_100k' || id === 'slots_500k')
+    return `${formatMoney(progress)} из ${formatMoney(target)}`;
+  if (id === 'streak_3') return `${progress} из ${target} дн. подряд`;
+  if (id === 'play_30m') return `${progress} из ${target} мин`;
+  if (id === 'dailies_6') return `${progress} из ${target} за день`;
+  return `${progress} из ${target}`;
+}
 
 /** 'd:YYYY-MM-DD' (server-local) / 'w:YYYY-Wnn' (ISO week, Monday start) */
 export function questPeriodKey(scope: 'daily' | 'weekly', now: Date = new Date()): string {

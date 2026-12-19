@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { MAX_PASS_LEVEL, XP_PER_LEVEL, type PassScreenData, type PassTrack } from '@burnomer/shared';
+import { MAX_PASS_LEVEL, XP_PER_LEVEL, questProgressLabel, type PassScreenData, type PassTrack } from '@burnomer/shared';
 import { api } from '../api';
 import { useStore } from '../state';
 import { haptic, openInvoice } from '../telegram';
@@ -87,6 +87,7 @@ export function PassScreen() {
     <div className={`quest-card ${q.completed ? (q.claimed ? 'quest-done' : 'quest-claimable') : ''}`} key={q.id}>
       <span className="quest-body">
         <span className="quest-title">{q.title}</span>
+        <span className="quest-progress">{questProgressLabel(q.id, q.progress, q.target)}</span>
         <span className="quest-bar">
           <span className="quest-bar-fill" style={{ width: `${Math.min(100, (q.progress / q.target) * 100)}%` }} />
         </span>
