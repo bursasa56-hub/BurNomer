@@ -44,7 +44,8 @@ function GuaranteePlate({ item, size }: { item: ShopItem; size: number }) {
         background: `${color}2e`,
         fontSize: Math.max(8, Math.round(size * 0.42)),
         borderWidth: Math.max(1, Math.round(size / 14)),
-        padding: `${Math.max(1, Math.round(size / 12))}px ${Math.max(3, Math.round(size / 5))}px`,
+        borderRadius: Math.max(6, Math.min(14, Math.round(size / 3))),
+        padding: `${Math.max(2, Math.round(size / 10))}px ${Math.max(4, Math.round(size / 4))}px`,
       }}
     >
       ???
@@ -285,10 +286,10 @@ function WheelCard() {
               <span key={w.itemId} style={{ display: 'contents' }}>
                 {/* белая точка у обода */}
                 <span className="wheel-dot" style={{ transform: `rotate(${angle}deg) translate(0, -134px)` }} aria-hidden />
-                {/* бафф на белом бейдже, «смотрит» в центр колеса */}
+                {/* бафф на белом бейдже, «смотрит» в центр другой стороной */}
                 <span
                   className="wheel-slice-badge"
-                  style={{ transform: `rotate(${angle}deg) translate(0, -104px) rotate(180deg)` }}
+                  style={{ transform: `rotate(${angle}deg) translate(0, -104px)` }}
                 >
                   <span style={{ color: WHEEL_SLICE[item.category], display: 'flex' }}>{wheelIcon(item, 26)}</span>
                 </span>

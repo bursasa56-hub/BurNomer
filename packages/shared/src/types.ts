@@ -122,7 +122,7 @@ export interface LeaderboardEntry {
   balance: number;
   collectionValue: number;
 }
-export type PromoKind = 'money' | 'item' | 'wheel';
+export type PromoKind = 'money' | 'item' | 'pass';
 
 export interface PromoCodeInfo {
   id: number;

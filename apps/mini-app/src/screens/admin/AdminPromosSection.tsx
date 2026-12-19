@@ -26,7 +26,8 @@ function itemOptionLabel(item: ShopItem): string {
 
 function promoTitle(p: PromoCodeInfo): string {
   if (p.kind === 'money') return `Деньги · ${formatMoney(p.amount)}`;
-  if (p.kind === 'wheel') return `Колесо · ${p.amount} прокруток`;
+  if ((p.kind as string) === 'wheel') return `Колесо · ${p.amount} прокруток`;
+  if (p.kind === 'pass') return '🎫 Платный пропуск пасса';
   const item = p.itemId ? SHOP_ITEMS[p.itemId] : undefined;
   return `Предмет · ${item ? item.name : p.itemId ?? '?'}${p.amount > 1 ? ` ×${p.amount}` : ''}`;
 }
@@ -34,7 +35,7 @@ function promoTitle(p: PromoCodeInfo): string {
 /** Human summary of a promo input for the confirmation modal */
 function describePromoInput(input: AdminPromoCreateInput): string {
   if (input.kind === 'money') return `Деньги · ${formatMoney(input.amount ?? 0)}`;
-  if (input.kind === 'wheel') return `Колесо фортуны · ${input.amount ?? 1} бесплатных прокруток`;
+  if (input.kind === 'pass') return '🎫 Платный пропуск текущего пасса';
   const item = input.itemId ? SHOP_ITEMS[input.itemId] : undefined;
   return `Предмет · ${item ? item.name : '?'}${(input.amount ?? 1) > 1 ? ` ×${input.amount}` : ''}`;
 }
@@ -91,7 +92,7 @@ export function AdminPromosSection() {
     setPendingCreate({
       kind,
       itemId: kind === 'item' ? itemId : null,
-      amount: kind === 'money' ? num(amount) : Math.max(1, num(qty) || 1),
+      amount: kind === 'money' ? num(amount) : 1,
       maxUses: Math.max(1, num(maxUses) || 1),
       code: customCode.trim() || undefined,
     });
@@ -143,8 +144,8 @@ export function AdminPromosSection() {
           <button className={`filter-chip ${kind === 'item' ? 'on' : ''}`} onClick={() => setKind('item')}>
             ⭐ Предмет
           </button>
-          <button className={`filter-chip ${kind === 'wheel' ? 'on' : ''}`} onClick={() => setKind('wheel')}>
-            🎰 Колесо
+          <button className={`filter-chip ${kind === 'pass' ? 'on' : ''}`} onClick={() => setKind('pass')}>
+            🎫 Пасс
           </button>
         </div>
 
@@ -174,18 +175,20 @@ export function AdminPromosSection() {
                 </select>
               </div>
             )}
-            <div className="detail-row">
-              <span>{kind === 'wheel' ? 'Бесплатных прокруток' : 'Количество'}</span>
-              <input
-                className="price-input price-input-modal"
-                type="number"
-                inputMode="numeric"
-                min={1}
-                max={100}
-                value={qty}
-                onChange={(e) => setQty(e.target.value)}
-              />
-            </div>
+            {kind === 'item' && (
+              <div className="detail-row">
+                <span>Количество</span>
+                <input
+                  className="price-input price-input-modal"
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={100}
+                  value={qty}
+                  onChange={(e) => setQty(e.target.value)}
+                />
+              </div>
+            )}
           </>
         )}
 

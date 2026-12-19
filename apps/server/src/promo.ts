@@ -12,6 +12,7 @@ import {
 import { db, type BroadcastTemplateRow, type PromoRow, type UserRow } from './db/index.js';
 import { grantItem } from './game.js';
 import { countOnline } from './presence.js';
+import { getActivePass, grantPremium } from './pass.js';
 
 /** No visually confusing chars (0/O, 1/I) in generated codes */
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -45,7 +46,7 @@ export function createPromo(
   input: AdminPromoCreateInput,
 ): { ok: true; promo: PromoCodeInfo } | { ok: false; error: string } {
   const kind = input.kind;
-  if (kind !== 'money' && kind !== 'item' && kind !== 'wheel') return { ok: false, error: 'Неверный тип промокода' };
+  if (kind !== 'money' && kind !== 'item' && kind !== 'pass') return { ok: false, error: 'Неверный тип промокода' };
 
   let amount = Math.round(Number(input.amount ?? 1));
   let itemId: string | null = null;
@@ -53,11 +54,10 @@ export function createPromo(
     if (!Number.isFinite(amount) || amount < 1 || amount > 1_000_000_000) {
       return { ok: false, error: 'Сумма от 1 ₽' };
     }
-  } else if (kind === 'wheel') {
-    // бесплатные прокрутки колеса фортуны
+  } else if (kind === 'pass') {
+    // платный пропуск активного пасса — количество не используется
     itemId = null;
-    if (!Number.isFinite(amount) || amount < 1) amount = 1;
-    amount = Math.min(amount, 100);
+    amount = 1;
   } else {
     itemId = input.itemId ?? null;
     if (!itemId || !SHOP_ITEMS[itemId as ShopItemId]) return { ok: false, error: 'Предмет не найден' };
@@ -110,6 +110,17 @@ export function redeemPromo(
   const now = Date.now();
 
   const tx = db.transaction((): { ok: true; message: string } | { ok: false; error: string } => {
+    // pass promos validate BEFORE consuming an activation: a failed check
+    // must not burn one of the code's uses
+    let activePassId: number | null = null;
+    let activePassName = '';
+    if (promo.kind === 'pass') {
+      const pass = getActivePass();
+      if (!pass) return { ok: false, error: 'Пасс сейчас не активен — промокод нельзя использовать' };
+      if (user.pass_premium_pass_id === pass.id) return { ok: false, error: 'У тебя уже есть платный пропуск на этот пасс' };
+      activePassId = pass.id;
+      activePassName = pass.name;
+    }
     const used = (db.prepare('SELECT COUNT(*) AS c FROM promo_redeems WHERE code_id = ?').get(promo.id) as { c: number }).c;
     if (used >= promo.max_uses) return { ok: false, error: 'Лимит активаций промокода исчерпан' };
     const mine = db.prepare('SELECT 1 FROM promo_redeems WHERE code_id = ? AND user_id = ?').get(promo.id, user.id);
@@ -123,7 +134,11 @@ export function redeemPromo(
     if (promo.kind === 'money') {
       db.prepare('UPDATE users SET balance = balance + ? WHERE id = ?').run(promo.amount, user.id);
       message = `Промокод активирован: +${formatMoney(promo.amount)}`;
+    } else if (promo.kind === 'pass') {
+      grantPremium(user.id, activePassId!);
+      message = `🎫 Промокод активирован: платный пропуск «${activePassName}»! Премиум-награды уже пройденных уровней ждут в пассе`;
     } else if (promo.kind === 'wheel') {
+      // legacy: выданные ранее коды на прокрутки колеса ещё активируются
       const spins = Math.max(1, Math.min(100, promo.amount));
       // выдаём предметом-активацией: появляется в «Мои баффы» инвентаря,
       // активация каждой штуки даёт бесплатную прокрутку колеса
