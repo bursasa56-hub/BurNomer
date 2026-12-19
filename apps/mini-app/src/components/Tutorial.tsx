@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+﻿import { useEffect, useRef, useState } from 'react';
 import { Confetti } from './Confetti';
 import { api } from '../api';
 import { useStore } from '../state';
@@ -43,6 +43,8 @@ interface ClickStepDef {
   readyText?: string;
   /** Show-a-tile step: the coach bar gets a «ДАЛЬШЕ» button — no game action required */
   cta?: string;
+  /** Free screen: no dim, no scroll lock — the player can scroll/tap freely */
+  unlocked?: boolean;
 }
 
 interface CenterStepDef {
@@ -193,6 +195,7 @@ const STEPS: Record<number, StepDef> = {
     title: 'Платный пропуск',
     text: '1000⭐ открывают премиум-награды на всех уровнях. Купить можно здесь или в магазине.',
     cta: 'ДАЛЬШЕ',
+    unlocked: true,
   },
   [PASS_FREE]: {
     kind: 'click',
@@ -203,6 +206,7 @@ const STEPS: Record<number, StepDef> = {
     title: 'Бесплатные награды',
     text: 'Нижний ряд — награды для всех. Когда награда доступна, внизу плитки появится кнопка «Собрать».',
     cta: 'ДАЛЬШЕ',
+    unlocked: true,
   },
   [PASS_LOCK]: {
     kind: 'click',
@@ -213,6 +217,7 @@ const STEPS: Record<number, StepDef> = {
     title: 'Замок = уровень впереди',
     text: 'Уровни с замком ещё не открыты. Качай опыт — и они откроются. Листай ленту вправо!',
     cta: 'ДАЛЬШЕ',
+    unlocked: true,
   },
   [PASS_QUESTS_DAILY]: {
     kind: 'click',
@@ -223,6 +228,7 @@ const STEPS: Record<number, StepDef> = {
     title: 'Ежедневные задания',
     text: 'Каждый день — список заданий. Выполнил — получил +300 XP автоматически.',
     cta: 'ДАЛЬШЕ',
+    unlocked: true,
   },
   [PASS_QUESTS_WEEKLY]: {
     kind: 'click',
@@ -233,6 +239,7 @@ const STEPS: Record<number, StepDef> = {
     title: 'Недельные задания',
     text: 'Нажми «Еженедельные» — крупные задания на неделю: +1000 XP за каждое. Сброс в понедельник.',
     cta: 'ДАЛЬШЕ',
+    unlocked: true,
   },
   [PASS_XP]: {
     kind: 'click',
@@ -243,6 +250,7 @@ const STEPS: Record<number, StepDef> = {
     title: '1000 XP = 1 уровень',
     text: 'Следи за прогрессом здесь. Выполняй задания, качай пасс и забирай награды!',
     cta: 'ДАЛЬШЕ',
+    unlocked: true,
   },
   [FINISH]: {
     kind: 'center',
@@ -393,9 +401,12 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
     if (backdrop) backdrop.classList.add('tutorial-target');
   };
 
-  // Block manual scrolling while the coach is on screen
+  // Block manual scrolling while the coach is on screen — except on unlocked
+  // steps where the player must be able to scroll the screen freely
   useEffect(() => {
     if (!open) return;
+    const cur = STEPS[stepId];
+    if (cur?.kind === 'click' && cur.unlocked) return;
     const block = (e: Event) => e.preventDefault();
     document.addEventListener('wheel', block, { passive: false, capture: true });
     document.addEventListener('touchmove', block, { passive: false, capture: true });
@@ -403,7 +414,7 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
       document.removeEventListener('wheel', block, { capture: true } as EventListenerOptions);
       document.removeEventListener('touchmove', block, { capture: true } as EventListenerOptions);
     };
-  }, [open]);
+  }, [open, stepId]);
 
   // Reset transient state + scroll pin on every step change
   useEffect(() => {
@@ -460,6 +471,16 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
       }
       if (!cur || cur.kind !== 'click') {
         hideAll(layers);
+        if (dbgRef.current) {
+          dbgRef.current.textContent = `шаг ${stepId}`;
+        }
+        return;
+      }
+      // unlocked step: screen stays fully interactive — no dim, no rings,
+      // no scroll pinning; only the coach bar with «ДАЛЬШЕ» is shown
+      if (cur.unlocked) {
+        hideAll(layers);
+        clearElevation();
         if (dbgRef.current) {
           dbgRef.current.textContent = `шаг ${stepId}`;
         }
@@ -633,3 +654,4 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
     </div>
   );
 }
+
