@@ -282,22 +282,18 @@ function WheelCard() {
           {WHEEL_ITEMS.map((w, i) => {
             const angle = (i + 0.5) * WHEEL_SEG;
             const item = SHOP_ITEMS[w.itemId];
-            const cat = WHEEL_CAT[item.category];
+            // подпись на секторе: повёрнута по спице, читается от обода к центру
             return (
               <span
                 key={w.itemId}
-                className="wheel-chip"
-                style={{
-                  transform: `rotate(${angle}deg) translate(0, -74px) rotate(${-angle}deg)`,
-                  borderColor: cat.color,
-                  background: cat.bg,
-                }}
+                className="wheel-label"
+                style={{ transform: `rotate(${angle + 90}deg) translate(0, -84px)` }}
               >
-                <span className="wheel-chip-icon" style={{ color: cat.color }}>
+                <span className="wheel-label-icon" style={{ color: WHEEL_CAT[item.category].color }}>
                   {itemBigIcon(item, 13)}
                 </span>
-                <span className="wheel-chip-name">{wheelName(item)}</span>
-                <span className="wheel-chip-sub">{wheelSub(item)}</span>
+                <span className="wheel-label-name">{wheelName(item)}</span>
+                <span className="wheel-label-sub">{wheelSub(item)}</span>
               </span>
             );
           })}

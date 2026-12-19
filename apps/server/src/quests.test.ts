@@ -111,7 +111,7 @@ test('sum quest accumulates and caps at target (generic over rotation)', () => {
 
 test('dailies_6 weekly max = active dailies completed today', () => {
   const user = newUser();
-  for (const q of DAILY) questsMod.trackQuest(user.id, q.id, 999);
+  for (const q of DAILY) questsMod.trackQuest(user.id, q.id, 999_999);
   const weekly = questsMod.questStates(user.id).weekly.find((q) => q.id === 'dailies_6')!;
   assert.equal(weekly.progress, 6);
   assert.equal(weekly.completed, true);

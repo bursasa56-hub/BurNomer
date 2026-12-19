@@ -18,7 +18,6 @@ export const DAILY_QUESTS: QuestDef[] = [
   { id: 'slots_200k', title: 'Заработай 200 000₽ на слотах', icon: '💰', xp: 300, target: 200_000, mode: 'sum' },
   { id: 'sales_100k', title: 'Заработай 100 000₽ с продаж', icon: '📈', xp: 300, target: 100_000, mode: 'sum' },
   { id: 'collect_income', title: 'Собери доход со слотов', icon: '🏦', xp: 300, target: 1, mode: 'sum' },
-  { id: 'activate_buff', title: 'Активируй любой баф', icon: '⚗️', xp: 300, target: 1, mode: 'sum' },
   { id: 'buy_upgrade', title: 'Прокачай любое улучшение', icon: '⚙️', xp: 300, target: 1, mode: 'sum' },
   { id: 'rare_plate', title: 'Поймай редкий номер или выше', icon: '🌟', xp: 300, target: 1, mode: 'sum' },
   { id: 'equip_plate', title: 'Экипируй номер в слот', icon: '📍', xp: 300, target: 1, mode: 'sum' },

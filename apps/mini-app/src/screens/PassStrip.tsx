@@ -75,10 +75,7 @@ export function PassStrip(props: PassStripProps) {
               {reward.kind === 'money' ? (
                 <span className="pass-money-icon">₽</span>
               ) : reward.value === 'wheel_spin' ? (
-                <span className="pass-wheel777">
-                  <span className="pass-wheel777-slot">🎰</span>
-                  <span className="pass-wheel777-digits">777</span>
-                </span>
+                <span className="pass-wheel777">🎰</span>
               ) : (
                 itemBigIcon(SHOP_ITEMS[reward.value as ShopItemId] ?? SHOP_ITEMS.luck_x2, 28)
               )}
