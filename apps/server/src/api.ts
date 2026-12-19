@@ -37,6 +37,7 @@ import {
   getState,
   getUpgrades,
   grantItem,
+  resetAllPlayersProgress,
   resetPlayerProgress,
   sellBulk,
   sellPlate,
@@ -841,6 +842,12 @@ export function registerApi(app: FastifyInstance): void {
     const result = resetPlayerProgress(body?.username ?? '');
     if (!result.ok) return reply.code(400).send({ error: result.error });
     return result.result;
+  });
+
+  app.post('/api/admin/reset-all', async (request, reply) => {
+    const body = request.body as { confirm?: boolean } | null;
+    if (body?.confirm !== true) return reply.code(400).send({ error: 'Требуется подтверждение' });
+    return resetAllPlayersProgress();
   });
 
   app.post('/api/admin/broadcast', async (request, reply) => {

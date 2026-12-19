@@ -171,6 +171,7 @@ export const api = {
     request<AdminPlayerPreview>(`/api/admin/find-user?username=${encodeURIComponent(username)}`),
   adminResetAccount: (username: string) =>
     request<AdminResetResult>('/api/admin/reset-account', 'POST', { username }),
+  adminResetAll: () => request<{ players: number }>('/api/admin/reset-all', 'POST', { confirm: true }),
   adminBroadcast: (text: string, attachButton: boolean, mediaId?: number) =>
     request<AdminBroadcastResult>('/api/admin/broadcast', 'POST', {
       text,

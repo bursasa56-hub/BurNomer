@@ -14,6 +14,26 @@ export function AdminResetSection() {
   const [confirmReset, setConfirmReset] = useState(false);
   const [resetBusy, setResetBusy] = useState(false);
   const [resetDone, setResetDone] = useState<AdminResetResult | null>(null);
+  const [confirmResetAll, setConfirmResetAll] = useState(false);
+  const [resetAllBusy, setResetAllBusy] = useState(false);
+  const [resetAllDone, setResetAllDone] = useState<number | null>(null);
+
+  const doResetAll = async () => {
+    if (resetAllBusy) return;
+    setResetAllBusy(true);
+    try {
+      const r = await api.adminResetAll();
+      haptic('success');
+      setResetAllDone(r.players);
+      setConfirmResetAll(false);
+      setResetCandidate(null);
+      setResetDone(null);
+    } catch (e) {
+      setError(errorText(e, 'Ошибка сброса'));
+    } finally {
+      setResetAllBusy(false);
+    }
+  };
 
   const findResetPlayer = useCallback(async () => {
     const username = resetUsername.trim();
@@ -134,6 +154,43 @@ export function AdminResetSection() {
               прокачка и <b>{formatMoney(resetCandidate.balance)}</b> баланса
             </>,
             'Игрок начнёт с нуля. Отменить это нельзя.',
+          ]}
+        />
+      )}
+
+      <div className="card admin-reset" style={{ borderColor: 'rgba(248, 113, 113, 0.5)' }}>
+        <div className="modal-head" style={{ color: '#f87171' }}>
+          СБРОС ВСЕХ ИГРОКОВ
+        </div>
+        <div className="detail-row">
+          <span style={{ fontSize: 11.5, opacity: 0.8 }}>
+            Обнуляет прогресс ВСЕХ игроков: баланс, номера, крутки, прокачку, активации промокодов, задания и пасс.
+            Розыгрыш не затрагивается. Коды промокодов останутся в списке.
+          </span>
+        </div>
+        <button className="btn" disabled={resetAllBusy} onClick={() => setConfirmResetAll(true)}>
+          СБРОСИТЬ ВСЕХ ИГРОКОВ
+        </button>
+        {resetAllDone !== null && (
+          <div className="admin-reset-preview">
+            <span>
+              ✅ Прогресс <b>{resetAllDone}</b> игроков обнулён
+            </span>
+          </div>
+        )}
+      </div>
+
+      {confirmResetAll && (
+        <AdminConfirmModal
+          title="СБРОС ВСЕХ ИГРОКОВ"
+          confirmLabel="ДА, ОБНУЛИТЬ ВСЕХ"
+          busy={resetAllBusy}
+          onConfirm={() => void doResetAll()}
+          onCancel={() => setConfirmResetAll(false)}
+          lines={[
+            'Будет удалено у ВСЕХ игроков: баланс, номера, крутки, прокачка,',
+            'активации промокодов, задания, пасс (XP и премиум).',
+            'Каждый начнёт с 50 000 ₽ с нуля. Отменить это нельзя.',
           ]}
         />
       )}

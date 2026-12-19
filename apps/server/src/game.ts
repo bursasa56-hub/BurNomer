@@ -731,3 +731,32 @@ export function resetPlayerProgress(rawUsername: string): { ok: true; result: Ad
   });
   return { ok: true, result: tx() };
 }
+
+/** Wipe ALL players' main-mode progress in one shot: balances, plates, spins,
+ *  upgrades, items, buffs, listings, promo redemptions, quests, pass claims.
+ *  Keeps: accounts (tg_id/username), promo CODES (deletable in admin),
+ *  passes/seasons history, discounts, support chats. Destructive */
+export function resetAllPlayersProgress(): { ok: true; players: number } {
+  const players = (db.prepare('SELECT COUNT(*) AS c FROM users').get() as { c: number }).c;
+  const tx = db.transaction(() => {
+    db.prepare('DELETE FROM market_listings').run();
+    db.prepare('DELETE FROM plates').run();
+    db.prepare('DELETE FROM spins').run();
+    db.prepare('DELETE FROM items').run();
+    db.prepare('DELETE FROM buffs').run();
+    db.prepare('DELETE FROM upgrades').run();
+    db.prepare('DELETE FROM task_rewards').run();
+    db.prepare('DELETE FROM promo_redeems').run();
+    db.prepare('DELETE FROM quest_progress').run();
+    db.prepare('DELETE FROM pass_claims').run();
+    db.prepare('DELETE FROM captcha_challenges').run();
+    db.prepare(
+      `UPDATE users SET balance = ?, total_sold = 0, last_collect_at = ?, last_spin_at = NULL,
+       daily_streak = 0, daily_last_claim = NULL, tutorial_done = 0, tutorial_step = 0,
+       pass_xp = 0, pass_premium_pass_id = NULL, streak_days = 0, last_active_date = NULL,
+       pass_seen_pass_id = NULL, wheel_spins = 0, spins_since_captcha = 0, captcha_solved_at = NULL`,
+    ).run(START_BALANCE, Date.now());
+  });
+  tx();
+  return { ok: true, players };
+}

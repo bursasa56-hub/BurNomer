@@ -172,3 +172,36 @@ test('expired money buff does not boost sell price', () => {
   // 50000 start + base 1000 (no expired ×2)
   assert.equal(res.ok ? res.balance : 0, 51_000);
 });
+
+test('resetAllPlayersProgress wipes everyone: balance, plates, promos, quests, pass', async () => {
+  const { resetAllPlayersProgress } = await import('./game.js');
+  const a = newUser();
+  const b = newUser();
+  addPlate(a);
+  db.prepare('UPDATE users SET balance = 777777, pass_xp = 4200 WHERE id = ?').run(b.id);
+  db.prepare(
+    "INSERT INTO promo_codes (code, kind, item_id, amount, max_uses, created_by, created_at) VALUES ('TEST10', 'item', 'luck_x2', 1, 10, 1, ?)",
+  ).run(Date.now());
+  const code = db.prepare("SELECT id FROM promo_codes WHERE code = 'TEST10'").get() as { id: number };
+  db.prepare('INSERT INTO promo_redeems (code_id, user_id, redeemed_at) VALUES (?, ?, ?)').run(code.id, a.id, Date.now());
+  db.prepare(
+    "INSERT INTO quest_progress (user_id, period_key, quest_id, progress, target, completed_at) VALUES (?, 'd:x', 'login', 1, 1, ?)",
+  ).run(a.id, Date.now());
+  db.prepare(
+    "INSERT INTO pass_claims (user_id, pass_id, level, track, claimed_at) VALUES (?, 1, 1, 'free', ?)",
+  ).run(b.id, Date.now());
+
+  const res = resetAllPlayersProgress();
+  assert.ok(res.ok);
+  assert.ok(res.players >= 2);
+
+  const ba = (db.prepare('SELECT balance, pass_xp, pass_premium_pass_id FROM users WHERE id = ?').get(a.id) as { balance: number; pass_xp: number }).balance;
+  assert.equal(ba, 50000);
+  assert.equal((db.prepare('SELECT pass_xp FROM users WHERE id = ?').get(b.id) as { pass_xp: number }).pass_xp, 0);
+  assert.equal((db.prepare('SELECT COUNT(*) AS c FROM plates').get() as { c: number }).c, 0);
+  assert.equal((db.prepare('SELECT COUNT(*) AS c FROM promo_redeems').get() as { c: number }).c, 0);
+  assert.equal((db.prepare('SELECT COUNT(*) AS c FROM quest_progress').get() as { c: number }).c, 0);
+  assert.equal((db.prepare('SELECT COUNT(*) AS c FROM pass_claims').get() as { c: number }).c, 0);
+  // promo CODES stay in the list (deletable manually)
+  assert.equal((db.prepare("SELECT COUNT(*) AS c FROM promo_codes WHERE code = 'TEST10'").get() as { c: number }).c, 1);
+});
