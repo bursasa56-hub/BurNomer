@@ -175,10 +175,19 @@ test('expired money buff does not boost sell price', () => {
 
 test('resetAllPlayersProgress wipes everyone: balance, plates, promos, quests, pass', async () => {
   const { resetAllPlayersProgress } = await import('./game.js');
+  const passMod = await import('./pass.js');
+  // an ACTIVE pass with rewards exists
+  const saved = passMod.savePassDraft({ name: 't', endsInDays: 30 });
+  assert.ok(saved.ok);
+  const launched = passMod.launchPass(saved.draft.id);
+  assert.ok(launched.ok);
+  const activePassId = launched.ok ? launched.pass.id : 0;
+  passMod.setPassReward(activePassId, 1, 'free', 'money', '5000');
+
   const a = newUser();
   const b = newUser();
   addPlate(a);
-  db.prepare('UPDATE users SET balance = 777777, pass_xp = 4200 WHERE id = ?').run(b.id);
+  db.prepare('UPDATE users SET balance = 777777, pass_xp = 4200, pass_premium_pass_id = ? WHERE id = ?').run(activePassId, b.id);
   db.prepare(
     "INSERT INTO promo_codes (code, kind, item_id, amount, max_uses, created_by, created_at) VALUES ('TEST10', 'item', 'luck_x2', 1, 10, 1, ?)",
   ).run(Date.now());
@@ -197,11 +206,16 @@ test('resetAllPlayersProgress wipes everyone: balance, plates, promos, quests, p
 
   const ba = (db.prepare('SELECT balance, pass_xp, pass_premium_pass_id FROM users WHERE id = ?').get(a.id) as { balance: number; pass_xp: number }).balance;
   assert.equal(ba, 50000);
-  assert.equal((db.prepare('SELECT pass_xp FROM users WHERE id = ?').get(b.id) as { pass_xp: number }).pass_xp, 0);
+  assert.equal((db.prepare('SELECT pass_xp, pass_premium_pass_id FROM users WHERE id = ?').get(b.id) as { pass_xp: number; pass_premium_pass_id: number | null }).pass_xp, 0);
+  assert.equal((db.prepare('SELECT pass_premium_pass_id FROM users WHERE id = ?').get(b.id) as { pass_premium_pass_id: number | null }).pass_premium_pass_id, null);
   assert.equal((db.prepare('SELECT COUNT(*) AS c FROM plates').get() as { c: number }).c, 0);
   assert.equal((db.prepare('SELECT COUNT(*) AS c FROM promo_redeems').get() as { c: number }).c, 0);
   assert.equal((db.prepare('SELECT COUNT(*) AS c FROM quest_progress').get() as { c: number }).c, 0);
   assert.equal((db.prepare('SELECT COUNT(*) AS c FROM pass_claims').get() as { c: number }).c, 0);
+  // the pass itself (active + drafts + rewards) is gone
+  assert.equal((db.prepare('SELECT COUNT(*) AS c FROM passes').get() as { c: number }).c, 0);
+  assert.equal((db.prepare('SELECT COUNT(*) AS c FROM pass_rewards').get() as { c: number }).c, 0);
+  assert.equal(passMod.getActivePass(), null);
   // promo CODES stay in the list (deletable manually)
   assert.equal((db.prepare("SELECT COUNT(*) AS c FROM promo_codes WHERE code = 'TEST10'").get() as { c: number }).c, 1);
 });

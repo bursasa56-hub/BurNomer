@@ -22,6 +22,32 @@ function isActiveNow(def: QuestDef, scope: 'daily' | 'weekly'): boolean {
   return activeQuestsFor(scope, periodKeyOf(scope)).some((q) => q.id === def.id);
 }
 
+/** Server-initiated toast queue: delivered to the player by the next /api/state
+ *  (pass start etc.) */
+const pendingToasts = new Map<number, string[]>();
+
+export function pushToastTo(userId: number, message: string): void {
+  const list = pendingToasts.get(userId) ?? [];
+  list.push(message);
+  pendingToasts.set(userId, list);
+}
+
+/** Toast for EVERY player (new pass launched) */
+export function pushToastToAll(message: string): void {
+  for (const row of db.prepare('SELECT id FROM users').all() as Array<{ id: number }>) {
+    pushToastTo(row.id, message);
+  }
+}
+
+/** Pop one pending toast (getState) — null when the queue is empty */
+export function popQuestToast(userId: number): string | null {
+  const list = pendingToasts.get(userId);
+  if (!list || list.length === 0) return null;
+  const msg = list.shift()!;
+  if (list.length === 0) pendingToasts.delete(userId);
+  return msg;
+}
+
 export function addPassXp(userId: number, xp: number): void {
   db.prepare('UPDATE users SET pass_xp = pass_xp + ? WHERE id = ?').run(xp, userId);
 }

@@ -397,14 +397,14 @@ function PassShopCard({ onOpenPass }: { onOpenPass(): void }) {
           ) : prices ? (
             prices.p !== prices.o ? (
               <>
-                <s className="shop-price-old">{prices.o}⭐</s>
-                {prices.p}⭐
+                <s className="shop-price-old">{prices.o}</s>
+                {prices.p}
               </>
             ) : (
-              <>{prices.o}⭐</>
+              <>{prices.o}</>
             )
           ) : (
-            '1000⭐'
+            '1000'
           )}
         </button>
       </div>

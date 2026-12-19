@@ -129,3 +129,18 @@ test('finishActivePass finishes the active pass; claim is refused after', () => 
   const statuses = db.prepare('SELECT id, status FROM passes ORDER BY id').all() as Array<{ id: number; status: string }>;
   assert.equal(statuses.find((p) => p.id === passId)!.status, 'finished');
 });
+
+test('duplicatePass copies a pass with rewards into a new draft', () => {
+  const sourceId = launchTestPass();
+  passMod.setPassReward(sourceId, 3, 'free', 'money', '15000');
+  passMod.setPassReward(sourceId, 3, 'premium', 'item', 'luck_x5');
+  const res = passMod.duplicatePass(sourceId);
+  assert.ok(res.ok);
+  const draft = res.ok ? res.draft : null;
+  assert.equal(draft?.status, 'draft');
+  assert.ok(draft!.name.includes('копия'));
+  assert.equal(draft!.premium_price_stars, 1000);
+  const rewards = db.prepare('SELECT level, track, kind, value FROM pass_rewards WHERE pass_id = ? ORDER BY level, track').all(draft!.id) as Array<{ level: number; track: string; kind: string; value: string }>;
+  assert.equal(rewards.length, 2);
+  assert.deepEqual(rewards.map((r) => [r.level, r.track, r.value]), [[3, 'free', '15000'], [3, 'premium', 'luck_x5']]);
+});

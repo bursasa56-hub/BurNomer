@@ -84,7 +84,7 @@ import {
 import { consumeBroadcastMedia, decodeBroadcastMedia, saveBroadcastMedia } from './broadcast.js';
 import { createWheelSpin } from './wheel.js';
 import { dismissCaptchaFlag, forceCaptcha, issueCaptcha, listCaptchaFlags, solveCaptcha } from './captcha.js';
-import { adminPassState, claimPassReward, deleteDraft, finishActivePass, getActivePass, getPassState, grantPremium, launchPass, notifyPassStart, savePassDraft, setPassReward } from './pass.js';
+import { adminPassState, claimPassReward, deleteDraft, duplicatePass, finishActivePass, getActivePass, getPassState, grantPremium, launchPass, notifyPassStart, savePassDraft, setPassReward } from './pass.js';
 import { activeDiscounts, deleteDiscount, discountPercentFor, listAdminDiscounts, upsertDiscount } from './discounts.js';
 import { claimQuest, ensureDailyLogin, recordPlayMinute } from './quests.js';
 import { config } from './config.js';
@@ -1014,6 +1014,13 @@ export function registerApi(app: FastifyInstance): void {
   app.delete('/api/admin/pass/:id', async (request, reply) => {
     const id = Number((request.params as { id: string }).id);
     const res = deleteDraft(id);
+    if (!res.ok) return reply.code(400).send({ error: res.error });
+    return adminPassState();
+  });
+
+  app.post('/api/admin/pass/:id/duplicate', async (request, reply) => {
+    const id = Number((request.params as { id: string }).id);
+    const res = duplicatePass(id);
     if (!res.ok) return reply.code(400).send({ error: res.error });
     return adminPassState();
   });

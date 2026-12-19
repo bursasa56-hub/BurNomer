@@ -17,7 +17,7 @@ import {
 import { db, type PassRow, type UserRow } from './db/index.js';
 import { discountPercentFor } from './discounts.js';
 import { broadcastPassPhoto, broadcastText, passBannerPath } from './notify.js';
-import { questStates } from './quests.js';
+import { pushToastToAll, questStates } from './quests.js';
 
 export function getActivePass(): PassRow | null {
   return (
@@ -117,7 +117,30 @@ export function launchPass(draftId: number): { ok: true; pass: PassRow } | { ok:
     db.prepare("UPDATE passes SET status = 'active', starts_at = ?, ends_at = ? WHERE id = ?").run(now, endsAt, draft.id);
     return db.prepare('SELECT * FROM passes WHERE id = ?').get(draft.id) as PassRow;
   });
-  return { ok: true, pass: tx() };
+  const pass = tx();
+  // in-app toast for every player — shows on their next state fetch
+  pushToastToAll(`🎫 ${pass.name} начался! Выполняй задания и забирай награды`);
+  return { ok: true, pass };
+}
+
+/** Admin: copy any pass (draft or current) into a NEW draft with the same
+ *  rewards, name + «(копия)», same duration */
+export function duplicatePass(sourceId: number): { ok: true; draft: PassRow } | { ok: false; error: string } {
+  const src = db.prepare('SELECT * FROM passes WHERE id = ?').get(sourceId) as PassRow | undefined;
+  if (!src) return { ok: false, error: 'Пасс не найден' };
+  const now = Date.now();
+  const dur = Math.max(86_400_000, src.ends_at - src.starts_at);
+  const name = (src.name + ' (копия)').slice(0, 40);
+  const info = db
+    .prepare(
+      "INSERT INTO passes (name, starts_at, ends_at, premium_price_stars, status, created_at) VALUES (?, ?, ?, ?, 'draft', ?)",
+    )
+    .run(name, now, now + dur, src.premium_price_stars, now);
+  const id = Number(info.lastInsertRowid);
+  db.prepare(
+    'INSERT INTO pass_rewards (pass_id, level, track, kind, value) SELECT ?, level, track, kind, value FROM pass_rewards WHERE pass_id = ?',
+  ).run(id, sourceId);
+  return { ok: true, draft: db.prepare('SELECT * FROM passes WHERE id = ?').get(id) as PassRow };
 }
 
 /** Admin: create a NEW draft, or update an existing one's meta via draftId.

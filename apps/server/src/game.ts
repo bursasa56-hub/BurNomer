@@ -42,7 +42,7 @@ import { broadcastRarePlate } from './notify.js';
 import { config } from './config.js';
 import { countClaimable, getActivePass } from './pass.js';
 import { activeDiscounts } from './discounts.js';
-import { trackQuest } from './quests.js';
+import { popQuestToast, trackQuest } from './quests.js';
 
 /** Rarities that count for the daily «rare plate» quest (everything above uncommon) */
 const QUEST_RARE_RARITIES = new Set(['rare', 'epic', 'mythic', 'legendary', 'secret']);
@@ -380,6 +380,7 @@ export function getState(
     passActive: store.market ? getActivePass() !== null : false,
     passBadge:
       store.market && getActivePass() !== null && user.pass_seen_pass_id !== getActivePass()!.id,
+    questToast: store.market ? popQuestToast(user.id) : null,
     devMode: config.devMode,
     serverNow: Date.now(),
     captcha: { required: isCaptchaRequired(user) },
@@ -733,9 +734,10 @@ export function resetPlayerProgress(rawUsername: string): { ok: true; result: Ad
 }
 
 /** Wipe ALL players' main-mode progress in one shot: balances, plates, spins,
- *  upgrades, items, buffs, listings, promo redemptions, quests, pass claims.
- *  Keeps: accounts (tg_id/username), promo CODES (deletable in admin),
- *  passes/seasons history, discounts, support chats. Destructive */
+ *  upgrades, items, buffs, listings, promo redemptions, quests, pass claims,
+ *  and the pass itself (active + drafts + rewards) — the section shows the
+ *  «next pass soon» placeholder afterwards. Keeps: accounts, promo CODES,
+ *  discounts, support chats. Destructive */
 export function resetAllPlayersProgress(): { ok: true; players: number } {
   const players = (db.prepare('SELECT COUNT(*) AS c FROM users').get() as { c: number }).c;
   const tx = db.transaction(() => {
@@ -749,6 +751,8 @@ export function resetAllPlayersProgress(): { ok: true; players: number } {
     db.prepare('DELETE FROM promo_redeems').run();
     db.prepare('DELETE FROM quest_progress').run();
     db.prepare('DELETE FROM pass_claims').run();
+    db.prepare('DELETE FROM pass_rewards').run();
+    db.prepare('DELETE FROM passes').run();
     db.prepare('DELETE FROM captcha_challenges').run();
     db.prepare(
       `UPDATE users SET balance = ?, total_sold = 0, last_collect_at = ?, last_spin_at = NULL,

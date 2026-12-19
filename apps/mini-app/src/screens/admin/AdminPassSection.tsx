@@ -121,6 +121,7 @@ function DraftEditor(props: {
   activeExists: boolean;
   onSaved(s: AdminPassState): void;
   onRequestLaunch(draft: AdminPassFull): void;
+  onDuplicate(sourceId: number): void;
   busy: boolean;
 }) {
   const { setError } = useStore();
@@ -194,6 +195,9 @@ function DraftEditor(props: {
         ЗАПУСТИТЬ
       </button>
       {props.activeExists && <div className="discount-meta">Идёт другой пасс — сначала заверши его</div>}
+      <button className="btn" disabled={props.busy} onClick={() => props.onDuplicate(props.draft.id)}>
+        ⧉ ДУБЛИРОВАТЬ
+      </button>
       <button className="btn" disabled={deleteBusy} onClick={() => setConfirmDelete(true)}>
         🗑 УДАЛИТЬ ЧЕРНОВИК
       </button>
@@ -228,6 +232,20 @@ export function AdminPassSection() {
   const [launchStep, setLaunchStep] = useState<{ draft: AdminPassFull; step: 1 | 2 } | null>(null);
 
   const apply = (s: AdminPassState) => setState(s);
+
+  const duplicate = async (sourceId: number) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const s = await api.adminDuplicatePass(sourceId);
+      haptic('success');
+      apply(s);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Ошибка дублирования');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   useEffect(() => {
     api.adminPass().then(apply).catch((e) => setError(e instanceof Error ? e.message : 'Ошибка загрузки'));
@@ -288,6 +306,7 @@ export function AdminPassSection() {
 
   const daysLeft = (endsAt: number) => Math.max(0, Math.ceil((endsAt - Date.now()) / 86_400_000));
   const activeExists = state.current !== null;
+  const currentId = state.current?.id;
 
   return (
     <div className="admin-section pass-admin">
@@ -308,6 +327,9 @@ export function AdminPassSection() {
             </div>
           </div>
           <PassStripEditor pass={state.current} onSaved={apply} />
+          <button className="btn" disabled={busy || !currentId} onClick={() => currentId && void duplicate(currentId)}>
+            ⧉ ДУБЛИРОВАТЬ В ЧЕРНОВИК
+          </button>
           <button className="btn" disabled={busy} onClick={() => setConfirmFinish(true)}>
             ЗАВЕРШИТЬ ПАСС ДОСРОЧНО
           </button>
@@ -346,6 +368,7 @@ export function AdminPassSection() {
           activeExists={activeExists}
           onSaved={apply}
           onRequestLaunch={(d) => setLaunchStep({ draft: d, step: 1 })}
+          onDuplicate={(id) => void duplicate(id)}
           busy={busy}
         />
       ))}

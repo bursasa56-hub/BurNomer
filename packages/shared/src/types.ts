@@ -84,6 +84,8 @@ export interface GameState {
   passActive: boolean;
   /** A pass the player has not opened yet — «new pass» badge on the hero card */
   passBadge: boolean;
+  /** Server-initiated message (pass start etc.) to show as a toast */
+  questToast: string | null;
   /** Dev build — shop buys are granted without paying */
   devMode: boolean;
   /** Server clock at state build time — clients derive a clock offset
