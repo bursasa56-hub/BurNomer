@@ -200,17 +200,22 @@ function DraftEditor(props: {
       <button className="btn" disabled={saveBusy} onClick={() => void save()}>
         СОХРАНИТЬ
       </button>
-      <PassStripEditor pass={props.draft} onSaved={props.onSaved} />
-      <button className="btn btn-primary" disabled={props.busy || props.activeExists} onClick={() => props.onRequestLaunch(props.draft)}>
-        ЗАПУСТИТЬ
-      </button>
-      {props.activeExists && <div className="discount-meta">Идёт другой пасс — сначала заверши его</div>}
       <button className="btn" disabled={props.busy} onClick={() => props.onDuplicate(props.draft.id)}>
         ⧉ ДУБЛИРОВАТЬ
       </button>
       <button className="btn" disabled={deleteBusy} onClick={() => setConfirmDelete(true)}>
         🗑 УДАЛИТЬ ЧЕРНОВИК
       </button>
+      <PassStripEditor pass={props.draft} onSaved={props.onSaved} />
+      {/* launch sits at the very bottom, far from the strip editor — no accidental taps */}
+      <button
+        className="btn btn-primary pass-launch-btn"
+        disabled={props.busy || props.activeExists}
+        onClick={() => props.onRequestLaunch(props.draft)}
+      >
+        ЗАПУСТИТЬ
+      </button>
+      {props.activeExists && <div className="discount-meta">Идёт другой пасс — сначала заверши его</div>}
       {confirmDelete && (
         <AdminConfirmModal
           title="УДАЛИТЬ ЧЕРНОВИК?"
