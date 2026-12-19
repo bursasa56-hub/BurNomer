@@ -287,3 +287,52 @@ export async function postToChannel(text: string, attachButton = true): Promise<
     return false;
   }
 }
+
+/* ---------- Pass-start photo broadcast (pass-banner.png) ---------- */
+
+/** Telegram file_id of the uploaded pass banner — one upload per server
+ *  lifetime, every later broadcast reuses it */
+let passBannerFileId: string | null = null;
+
+/** Where the pass banner lives: the built static dir first, then the repo's
+ *  mini-app public folder (dev) */
+export function passBannerPath(): string | null {
+  const candidates = [
+    path.join(config.staticDir, 'pass-banner.png'),
+    path.join(repoRoot, 'apps', 'mini-app', 'public', 'pass-banner.png'),
+  ];
+  return candidates.find((p) => fs.existsSync(p)) ?? null;
+}
+
+/** Pass-start photo broadcast: uploads pass-banner.png once, then reuses the
+ *  cached Telegram file_id. Caption is HTML. Returns how many chats got it */
+export async function broadcastPassPhoto(path: string, caption: string): Promise<{ sent: number; total: number }> {
+  if (!bot) throw new Error('Бот недоступен');
+  const keyboard =
+    config.webappUrl.startsWith('https://')
+      ? {
+          reply_markup: {
+            inline_keyboard: [[{ text: '🎰 Открыть BurNomer', web_app: { url: config.webappUrl } }]],
+          },
+        }
+      : undefined;
+  const chatIds = (db.prepare('SELECT tg_id FROM users').all() as Array<{ tg_id: number }>).map((r) => r.tg_id);
+  let sent = 0;
+  for (const chatId of chatIds) {
+    try {
+      if (passBannerFileId) {
+        await bot.api.sendPhoto(chatId, passBannerFileId, { caption, parse_mode: 'HTML', ...keyboard });
+      } else {
+        const msg = await bot.api.sendPhoto(chatId, new InputFile(path), { caption, parse_mode: 'HTML', ...keyboard });
+        const sizes = msg.photo;
+        if (sizes && sizes.length > 0) passBannerFileId = sizes[sizes.length - 1]!.file_id;
+      }
+      sent++;
+    } catch {
+      // chat not found / blocked bot — skip
+    }
+    // stay far below Telegram's ~30 msg/sec broadcast limit
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  return { sent, total: chatIds.length };
+}

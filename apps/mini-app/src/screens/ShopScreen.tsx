@@ -372,11 +372,11 @@ function PassShopCard() {
   };
 
   return (
-    <div className="card shop-card shop-card-wide">
-      <div className="shop-art">🎫</div>
+    <div className="card shop-card shop-card-wide pass-shop-card">
+      <img className="pass-shop-banner" src="pass-banner.png" alt="BurPass" />
       <div className="shop-card-body">
         <span className="shop-card-name">Платный пропуск</span>
-        <span className="shop-card-desc">Премиум-награды на всех 100 уровнях боевого пропуска</span>
+        <span className="shop-card-desc">Премиум-награды на всех уровнях боевого пропуска</span>
         <button className={`btn btn-shop ${busy ? 'is-loading' : ''}`} disabled={busy || premium} onClick={() => void buy()}>
           <IconStar size={13} />
           {premium ? (

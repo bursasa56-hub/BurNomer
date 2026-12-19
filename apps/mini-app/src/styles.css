@@ -4356,6 +4356,11 @@ body.tutorial-lock .tabbar { z-index: 96 !important; }
 /* Shop discounts: struck-through old price */
 .shop-price-old { text-decoration: line-through; opacity: 0.55; margin-right: 5px; font-size: 12px; }
 
+/* Карточка платного пропуска: баннер BurPass вместо иконки */
+.pass-shop-card { overflow: hidden; }
+.pass-shop-banner { display: block; width: 100%; height: 96px; object-fit: cover; }
+.pass-shop-card .shop-card-body { padding: 10px 12px 12px; }
+
 /* ---------- Admin pass / discounts ---------- */
 .pass-edit-meta { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
 .pass-admin .btn { margin-top: 10px; }

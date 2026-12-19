@@ -16,7 +16,7 @@ import {
 } from '@burnomer/shared';
 import { db, type PassRow, type UserRow } from './db/index.js';
 import { discountPercentFor } from './discounts.js';
-import { broadcastText } from './notify.js';
+import { broadcastPassPhoto, broadcastText, passBannerPath } from './notify.js';
 import { questStates } from './quests.js';
 
 export function getActivePass(): PassRow | null {
@@ -295,19 +295,35 @@ function passTick(): void {
   }
 }
 
-/** DM broadcast about the new pass (fire-and-forget, like the season start) */
+/** DM broadcast about the new pass: the BurPass banner photo with the
+ *  announcement as caption; falls back to a plain text broadcast */
 export function notifyPassStart(pass: PassRow): void {
-  void broadcastText(
-    [
-      `🎫 <b>${escapeHtml(pass.name)} — старт!</b>`,
-      '',
-      '50 уровней наград: бесплатные и платные. Выполняй задания —',
-      '+300 XP за ежедневные и +1000 XP за недельные. 1000 XP = 1 уровень.',
-      'Успей забрать всё до конца месяца!',
-    ].join('\n'),
-    true,
-    true,
-  ).catch((e) => console.error('[pass] start broadcast failed:', e instanceof Error ? e.message : e));
+  const name = escapeHtml(pass.name);
+  const caption = [
+    `🎫 <b>${name} — старт!</b>`,
+    '',
+    'Новый пасс уже в игре:',
+    '• 50 уровней наград — бесплатные и платные',
+    '• Ежедневные задания: +300 XP за каждое',
+    '• Недельные задания: +1000 XP за каждое',
+    '',
+    '1000 XP = 1 уровень. Успей забрать всё!',
+  ].join('\n');
+  void (async () => {
+    const banner = passBannerPath();
+    if (banner) {
+      const res = await broadcastPassPhoto(banner, caption);
+      if (res.sent === 0) {
+        await broadcastText(
+          `🎫 <b>${name} — старт!</b>\n\nВыполняй задания, качай пасс и забирай награды!`,
+          true,
+          true,
+        );
+      }
+    } else {
+      await broadcastText(`🎫 <b>${name} — старт!</b>\n\nВыполняй задания, качай пасс и забирай награды!`, true, true);
+    }
+  })().catch((e) => console.error('[pass] start broadcast failed:', e instanceof Error ? e.message : e));
 }
 
 function escapeHtml(s: string): string {
