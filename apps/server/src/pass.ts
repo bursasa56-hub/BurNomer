@@ -173,6 +173,14 @@ export function setPassReward(
   return { ok: true };
 }
 
+/** Admin: delete a draft (rewards cascade away). Active/finished passes
+ *  are never deletable — finish the active one first */
+export function deleteDraft(draftId: number): { ok: true } | { ok: false; error: string } {
+  const res = db.prepare("DELETE FROM passes WHERE id = ? AND status = 'draft'").run(draftId);
+  if (res.changes === 0) return { ok: false, error: 'Черновик не найден (активный пасс удалять нельзя)' };
+  return { ok: true };
+}
+
 /** Admin: finish the active pass early (like the scheduler auto-finish).
  *  XP freezes at the current value; unclaimed rewards burn */
 export function finishActivePass(): { ok: true } | { ok: false; error: string } {

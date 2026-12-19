@@ -252,6 +252,8 @@ export const api = {
   ) => request<AdminPassState>(`/api/admin/pass/${passId}/reward`, 'POST', { level, track, kind, value }),
   adminLaunchPass: (draftId: number) =>
     request<AdminPassState>('/api/admin/pass/launch', 'POST', { draftId, confirm: true }),
+  adminDeletePassDraft: (draftId: number) =>
+    request<AdminPassState>(`/api/admin/pass/${draftId}`, 'DELETE'),
   adminFinishPass: () => request<AdminPassState>('/api/admin/pass/finish', 'POST', { confirm: true }),
   adminDiscounts: () => request<{ discounts: AdminDiscountInfo[] }>('/api/admin/discounts'),
   adminUpsertDiscount: (target: string, percent: number, endsAt: number | null) =>

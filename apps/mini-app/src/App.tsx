@@ -333,7 +333,14 @@ function Shell() {
               />
             </div>
             {tab === 'plates' && <PlatesScreen />}
-            {tab === 'shop' && <ShopScreen />}
+            {tab === 'shop' && (
+              <ShopScreen
+                onOpenPass={() => {
+                  setTab('profile');
+                  setProfileSection('pass');
+                }}
+              />
+            )}
             {tab === 'market' && <MarketScreen />}
             {tab === 'profile' && (
               <ProfileScreen

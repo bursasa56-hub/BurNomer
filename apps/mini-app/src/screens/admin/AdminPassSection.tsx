@@ -128,6 +128,8 @@ function DraftEditor(props: {
   const [days, setDays] = useState(30);
   const [price, setPrice] = useState(props.draft.premiumPriceStars);
   const [saveBusy, setSaveBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
 
   const filled = props.draft.levels.filter((l) => l.free || l.premium).length;
 
@@ -147,6 +149,20 @@ function DraftEditor(props: {
       setError(e instanceof Error ? e.message : 'Ошибка сохранения');
     } finally {
       setSaveBusy(false);
+    }
+  };
+
+  const remove = async () => {
+    setDeleteBusy(true);
+    try {
+      const s = await api.adminDeletePassDraft(props.draft.id);
+      haptic('success');
+      props.onSaved(s);
+      setConfirmDelete(false);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Ошибка удаления');
+    } finally {
+      setDeleteBusy(false);
     }
   };
 
@@ -178,6 +194,24 @@ function DraftEditor(props: {
         ЗАПУСТИТЬ
       </button>
       {props.activeExists && <div className="discount-meta">Идёт другой пасс — сначала заверши его</div>}
+      <button className="btn" disabled={deleteBusy} onClick={() => setConfirmDelete(true)}>
+        🗑 УДАЛИТЬ ЧЕРНОВИК
+      </button>
+      {confirmDelete && (
+        <AdminConfirmModal
+          title="УДАЛИТЬ ЧЕРНОВИК?"
+          confirmLabel="УДАЛИТЬ"
+          danger={true}
+          busy={deleteBusy}
+          onConfirm={() => void remove()}
+          onCancel={() => setConfirmDelete(false)}
+          lines={[
+            <>Черновик: <b>{props.draft.name}</b></>,
+            `Проставленные награды: ${filled} / ${MAX_PASS_LEVEL * 2}`,
+            'Черновик и все его награды будут удалены навсегда.',
+          ]}
+        />
+      )}
     </div>
   );
 }

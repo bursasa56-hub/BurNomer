@@ -337,7 +337,7 @@ function WheelCard() {
   );
 }
 
-function PassShopCard() {
+function PassShopCard({ onOpenPass }: { onOpenPass(): void }) {
   const { state, refresh, setError } = useStore();
   const [busy, setBusy] = useState(false);
   const [prices, setPrices] = useState<{ p: number; o: number } | null>(null);
@@ -372,12 +372,25 @@ function PassShopCard() {
   };
 
   return (
-    <div className="card shop-card shop-card-wide pass-shop-card">
+    <div
+      className="card shop-card shop-card-wide pass-shop-card"
+      onClick={() => {
+        haptic('light');
+        onOpenPass();
+      }}
+    >
       <img className="pass-shop-banner" src="pass-banner.png" alt="BurPass" />
       <div className="shop-card-body">
         <span className="shop-card-name">Платный пропуск</span>
-        <span className="shop-card-desc">Премиум-награды на всех уровнях боевого пропуска</span>
-        <button className={`btn btn-shop ${busy ? 'is-loading' : ''}`} disabled={busy || premium} onClick={() => void buy()}>
+        <span className="shop-card-desc">Премиум-награды на всех уровнях · нажми, чтобы открыть пасс</span>
+        <button
+          className={`btn btn-shop ${busy ? 'is-loading' : ''}`}
+          disabled={busy || premium}
+          onClick={(e) => {
+            e.stopPropagation();
+            void buy();
+          }}
+        >
           <IconStar size={13} />
           {premium ? (
             'КУПЛЕН ✓'
@@ -399,7 +412,7 @@ function PassShopCard() {
   );
 }
 
-export function ShopScreen() {
+export function ShopScreen({ onOpenPass }: { onOpenPass(): void }) {
   const { state, setError, refresh, mode } = useStore();
   const [busy, setBusy] = useState<ShopItemId | null>(null);
   const [now, setNow] = useState(Date.now());
@@ -454,7 +467,7 @@ export function ShopScreen() {
 
       <div className="shop-scroll">
       <WheelCard />
-      {state.passActive && mode !== 'season' && <PassShopCard />}
+      {state.passActive && mode !== 'season' && <PassShopCard onOpenPass={onOpenPass} />}
       <div className="buff-chips">
         {running.length > 0 ? (
           running.map((b) => <BuffChip key={b.category} itemId={b.itemId} expiresAt={b.expiresAt} now={now} />)
