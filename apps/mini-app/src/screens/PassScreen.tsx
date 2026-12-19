@@ -1,0 +1,139 @@
+import { useEffect, useState } from 'react';
+import { XP_PER_LEVEL, type PassScreenData, type PassTrack } from '@burnomer/shared';
+import { api } from '../api';
+import { useStore } from '../state';
+import { haptic, openInvoice } from '../telegram';
+import { PassStrip } from './PassStrip';
+
+function formatLeft(ms: number): string {
+  if (ms <= 0) return 'завершён';
+  const h = Math.floor(ms / 3_600_000);
+  const d = Math.floor(h / 24);
+  return d > 0 ? `${d}д ${h % 24}ч` : `${h}ч`;
+}
+
+export function PassScreen() {
+  const { refresh, setError, state, tutorialOpen } = useStore();
+  const [data, setData] = useState<PassScreenData | null>(null);
+  const [now, setNow] = useState(Date.now());
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    api.passScreen().then(setData).catch((e) => setError(e instanceof Error ? e.message : 'Ошибка загрузки'));
+    const t = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // During the tutorial touch scrolling is blocked by the coach — slide the
+  // strip so the highlighted tile is inside the visible area
+  useEffect(() => {
+    if (!tutorialOpen || !data) return;
+    document
+      .querySelector('[data-tut="pass-free-tile"], [data-tut="pass-locked-tile"]')
+      ?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+  }, [tutorialOpen, data]);
+
+  const load = () => api.passScreen().then(setData).catch(() => {});
+
+  const claim = async (level: number, track: PassTrack) => {
+    if (busy || tutorialOpen) return;
+    setBusy(true);
+    try {
+      await api.passClaim(level, track);
+      haptic('success');
+      await load();
+      await refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Ошибка сбора');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const buyPremium = async () => {
+    if (busy || data?.premium || tutorialOpen) return;
+    setBusy(true);
+    try {
+      if (state?.devMode) {
+        await api.passPremiumDev();
+        setError('[DEV] Платный пропуск активирован');
+      } else {
+        const { url } = await api.passPremiumInvoice();
+        const status = await openInvoice(url);
+        if (status === 'paid') {
+          haptic('success');
+          setError('Платный пропуск активирован!');
+        } else if (status === 'failed') {
+          setError('Оплата не прошла');
+        }
+      }
+      await load();
+      await refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Ошибка покупки');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const questCard = (q: PassScreenData['quests']['daily'][number]) => (
+    <div className={`quest-card ${q.completed ? 'quest-done' : ''}`} key={q.id}>
+      <span className="quest-icon">{q.icon}</span>
+      <span className="quest-body">
+        <span className="quest-title">{q.title}</span>
+        <span className="quest-bar">
+          <span className="quest-bar-fill" style={{ width: `${Math.min(100, (q.progress / q.target) * 100)}%` }} />
+        </span>
+      </span>
+      <span className="quest-reward">{q.completed ? '✓' : `+${q.xp} XP`}</span>
+    </div>
+  );
+
+  if (!data) return <div className="loading">Загрузка…</div>;
+
+  const xpInLevel = data.level >= 100 ? XP_PER_LEVEL : data.xp % XP_PER_LEVEL;
+
+  return (
+    <div className="screen pass-screen">
+      <div className="pass-header" data-tut="pass-header">
+        <div>
+          <div className="screen-title">{data.pass ? data.pass.name.toUpperCase() : 'БОЕВОЙ ПРОПУС'}</div>
+          {data.pass && <div className="screen-sub">До конца: {formatLeft(data.pass.endsAt - now)}</div>}
+        </div>
+        <div className="pass-level-badge">
+          <b>{data.level}</b>
+          <span>УРОВЕНЬ</span>
+          <div className="level-progress">
+            <div className="level-progress-fill" style={{ width: `${(xpInLevel / XP_PER_LEVEL) * 100}%` }} />
+          </div>
+          <span className="pass-xp">{data.level >= 100 ? 'MAX' : `${xpInLevel}/${XP_PER_LEVEL} XP`}</span>
+        </div>
+      </div>
+
+      {!data.pass ? (
+        <div className="card pass-empty">Следующий пасс скоро! Выполняй задания — опыт пригодится.</div>
+      ) : (
+        <>
+          <PassStrip
+            levels={data.levels}
+            claimed={new Set(data.claimed)}
+            currentLevel={data.level}
+            premium={data.premium}
+            premiumPrice={data.premiumPrice}
+            premiumOriginal={data.premiumOriginal}
+            showBuyButton={!data.premium}
+            onBuyPremium={() => void buyPremium()}
+            onClaim={(l, t) => void claim(l, t)}
+          />
+          <div className="pass-quests">
+            <div className="shop-section-title" data-tut="pass-quests-daily">📅 ЕЖЕДНЕВНЫЕ ЗАДАНИЯ</div>
+            <div className="quest-list">{data.quests.daily.map(questCard)}</div>
+            <div className="shop-section-title" data-tut="pass-quests-weekly">🗓️ ЕЖЕНЕДЕЛЬНЫЕ ЗАДАНИЯ</div>
+            <div className="quest-list">{data.quests.weekly.map(questCard)}</div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

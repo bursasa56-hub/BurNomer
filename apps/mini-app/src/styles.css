@@ -4270,3 +4270,58 @@ body.tutorial-lock .tabbar { z-index: 96 !important; }
 .wheel-icon {
   z-index: 2;
 }
+
+/* ---------- Battle pass ---------- */
+.pass-screen { display: flex; flex-direction: column; gap: 12px; }
+.pass-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.pass-level-badge { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; min-width: 86px; }
+.pass-level-badge b { font-size: 26px; line-height: 1; color: var(--gold); }
+.pass-level-badge span { font-size: 10px; color: var(--text-dim); letter-spacing: 0.08em; }
+.pass-xp { font-size: 10px; color: var(--gold); }
+.pass-level-badge .level-progress { width: 86px; }
+.pass-empty { text-align: center; padding: 26px 16px; color: var(--text-dim); }
+
+.pass-strip { overflow-x: auto; display: flex; gap: 8px; padding: 8px 4px 12px; }
+.pass-strip-intro { display: flex; flex-direction: column; gap: 8px; flex: 0 0 auto; }
+.pass-strip-cols { display: flex; gap: 8px; flex: 0 0 auto; }
+.pass-col { display: flex; flex-direction: column; gap: 8px; }
+.pass-strip-end { flex: 0 0 auto; align-self: center; font-size: 11px; color: var(--text-dim); padding: 0 10px; letter-spacing: 0.1em; }
+
+.pass-tile { position: relative; width: 76px; height: 76px; border-radius: 16px; border: 1px solid var(--border);
+  background: var(--surface); display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 2px; padding: 4px; overflow: hidden; font-family: inherit; color: var(--text); cursor: pointer; }
+.pass-tile-premium { border-color: rgba(251, 191, 36, 0.45); background: rgba(251, 191, 36, 0.07); }
+.pass-tile-current { outline: 2px solid var(--gold); outline-offset: 1px; }
+.pass-tile-locked { opacity: 0.45; filter: grayscale(0.5); }
+.pass-tile-claimed { opacity: 0.75; }
+.pass-tile-empty { opacity: 0.35; }
+.pass-tile-level { position: absolute; top: 3px; left: 6px; font-size: 9px; color: var(--text-dim); }
+.pass-tile-icon { font-size: 22px; line-height: 1; }
+.pass-tile-noicon { color: var(--text-dim); }
+.pass-tile-label { font-size: 8.5px; text-align: center; line-height: 1.15; }
+.pass-tile-lock, .pass-tile-done { position: absolute; right: 4px; bottom: 4px; }
+.pass-tile-done { color: var(--green-bright); font-weight: 700; }
+.pass-tile-claim-btn { position: absolute; left: 4px; right: 4px; bottom: 4px; background: var(--green-bright); color: #04180c;
+  font-size: 10px; font-weight: 700; border-radius: 8px; padding: 3px 0; text-align: center; }
+.pass-tile-claimable { border-color: var(--green-bright); }
+.pass-tile-intro { justify-content: center; gap: 6px; }
+.pass-tile-intro-title { font-size: 9px; font-weight: 800; letter-spacing: 0.06em; text-align: center; }
+.pass-tile-intro-price { font-size: 13px; font-weight: 700; color: var(--gold); }
+.pass-tile-intro-price s { color: var(--text-dim); font-size: 10px; margin-right: 4px; }
+.pass-tile-intro-owned { color: var(--green-bright); font-size: 11px; font-weight: 700; }
+.pass-tile-intro-sub { font-size: 8.5px; color: var(--text-dim); }
+
+.pass-quests { display: flex; flex-direction: column; gap: 8px; }
+.quest-list { display: flex; flex-direction: column; gap: 8px; }
+.quest-card { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px;
+  background: var(--surface); border: 1px solid var(--border); }
+.quest-done { opacity: 0.55; }
+.quest-icon { font-size: 20px; }
+.quest-body { flex: 1; display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.quest-title { font-size: 12.5px; }
+.quest-bar { height: 5px; border-radius: 3px; background: var(--surface-3); overflow: hidden; }
+.quest-bar-fill { display: block; height: 100%; background: var(--gold); border-radius: 3px; }
+.quest-reward { font-size: 11px; font-weight: 700; color: var(--gold); white-space: nowrap; }
+
+/* Shop discounts: struck-through old price */
+.shop-price-old { text-decoration: line-through; opacity: 0.55; margin-right: 5px; font-size: 12px; }

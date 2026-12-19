@@ -6,6 +6,7 @@ import { UpgradesScreen } from './UpgradesScreen';
 import { LeaderboardScreen } from './LeaderboardScreen';
 import { PlayerProfileScreen } from './PlayerProfileScreen';
 import { RewardsScreen } from './RewardsScreen';
+import { PassScreen } from './PassScreen';
 import { HistoryScreen } from './HistoryScreen';
 import { PromoScreen } from './PromoScreen';
 import { SupportScreen } from './SupportScreen';
@@ -24,7 +25,7 @@ import {
   IconTrophy,
 } from '../components/Icons';
 
-export type ProfileSection = 'overview' | 'stats' | 'pass' | 'rewards' | 'upgrades' | 'history' | 'top' | 'promo' | 'support' | 'admin';
+export type ProfileSection = 'overview' | 'pass' | 'rewards' | 'upgrades' | 'history' | 'top' | 'promo' | 'support' | 'admin';
 
 interface ProfileScreenProps {
   section: ProfileSection;
@@ -34,7 +35,7 @@ interface ProfileScreenProps {
   setAdminSection(s: AdminSection | null): void;
 }
 
-/** Statistics — opens from the profile hero card tap. History is fetched
+/** Statistics — rendered right under the profile hero card. History is fetched
  *  lazily here so the overview stays light (fast even on weak phones) */
 function ProfileStats() {
   const { state, pendingPlateIds } = useStore();
@@ -113,8 +114,7 @@ export function ProfileScreen({ section, setSection, adminSection, setAdminSecti
           <IconArrowLeft size={16} />
           {inAdminTool ? 'В админку' : 'В профиль'}
         </button>
-        {section === 'stats' && <ProfileStats />}
-        {section === 'pass' && mode !== 'season' && <div className="empty-note">Пасс загружается…</div>}
+        {section === 'pass' && mode !== 'season' && <PassScreen />}
         {section === 'rewards' && mode !== 'season' && <RewardsScreen />}
         {section === 'upgrades' && <UpgradesScreen />}
         {section === 'history' && <HistoryScreen />}
@@ -132,14 +132,14 @@ export function ProfileScreen({ section, setSection, adminSection, setAdminSecti
   }
 
   const user = state.user;
-  const levelProgress = user.spins % 50;
+  const xpInLevel = user.level >= 100 ? 1000 : user.passXp % 1000;
 
   const name = user.username ?? 'Игрок';
   const initial = (name[0] ?? 'И').toUpperCase();
 
   return (
     <div className="screen profile-screen">
-      <button className="card profile-hero profile-hero-tap" onClick={() => setSection('stats')}>
+      <button className="card profile-hero profile-hero-tap" data-tut="profile-hero" onClick={() => setSection('pass')}>
         <div className="avatar avatar-lg">
           {initial}
           <img
@@ -154,18 +154,22 @@ export function ProfileScreen({ section, setSection, adminSection, setAdminSecti
         <div className="profile-hero-meta">
           <span className="profile-name">{name}</span>
           <span className="profile-level">
-            УРОВЕНЬ {user.level} · {levelProgress}/50
+            УРОВЕНЬ {user.level} · {user.level >= 100 ? 'MAX' : `${xpInLevel}/1000`}
           </span>
           <div className="level-progress">
-            <div className="level-progress-fill" style={{ width: `${(levelProgress / 50) * 100}%` }} />
+            <div className="level-progress-fill" style={{ width: `${(xpInLevel / 1000) * 100}%` }} />
           </div>
         </div>
         <div className="profile-balance">
           <span className="profile-balance-label">Баланс</span>
           <b>{formatMoney(user.balance)}</b>
         </div>
+        {state.passBadge && <span className="menu-badge">ПАСС</span>}
+        {state.passClaimable > 0 && <span className="menu-badge">{state.passClaimable}</span>}
         <IconArrowRight size={16} className="menu-arrow profile-hero-arrow" />
       </button>
+
+      <ProfileStats />
 
       <div className="menu-list">
         {mode !== 'season' && (
