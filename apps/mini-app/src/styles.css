@@ -66,7 +66,9 @@ body {
   color: var(--text);
   font-family: var(--font);
   overscroll-behavior: none;
-  overflow-x: hidden;
+  /* clip (not hidden): overflow-x:hidden on body turns it into a scroll
+     container and breaks vertical scrolling in Telegram's Android WebView */
+  overflow-x: clip;
 }
 
 /* Subtle depth pattern */
