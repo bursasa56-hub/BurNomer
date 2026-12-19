@@ -16,7 +16,7 @@ import {
 } from '@burnomer/shared';
 import { db, type PassRow, type UserRow } from './db/index.js';
 import { discountPercentFor } from './discounts.js';
-import { broadcastPassPhoto, broadcastText, passBannerPath } from './notify.js';
+import { broadcastPassPhoto, broadcastText, passBannerPath, postPassToChannel, postToChannel } from './notify.js';
 import { pushToastToAll, questStates } from './quests.js';
 
 export function getActivePass(): PassRow | null {
@@ -356,6 +356,8 @@ export function notifyPassStart(pass: PassRow): void {
   void (async () => {
     const banner = passBannerPath();
     if (banner) {
+      // channel first: a single fast post that also caches the photo file_id
+      await postPassToChannel(banner, caption);
       const res = await broadcastPassPhoto(banner, caption);
       if (res.sent === 0) {
         await broadcastText(
@@ -365,6 +367,7 @@ export function notifyPassStart(pass: PassRow): void {
         );
       }
     } else {
+      await postToChannel(`🎫 <b>${name} — старт!</b>\n\nВыполняй задания, качай пасс и забирай награды!`, true);
       await broadcastText(`🎫 <b>${name} — старт!</b>\n\nВыполняй задания, качай пасс и забирай награды!`, true, true);
     }
   })().catch((e) => console.error('[pass] start broadcast failed:', e instanceof Error ? e.message : e));

@@ -337,3 +337,32 @@ export async function broadcastPassPhoto(path: string, caption: string): Promise
   }
   return { sent, total: chatIds.length };
 }
+
+/** Post the pass-start announcement (banner photo) to the owner's channel —
+ *  web_app buttons are not allowed in channels, a plain url button is used.
+ *  Uploading here also caches the file_id for the DM fan-out */
+export async function postPassToChannel(path: string, caption: string): Promise<boolean> {
+  if (!bot) return false;
+  const keyboard = {
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: '🎰 Открыть BurNomer', url: config.webappUrl.startsWith('https://') ? config.webappUrl : `https://t.me/${CHANNEL_USERNAME}` }],
+      ],
+    },
+  };
+  try {
+    const chat: string = `@${CHANNEL_USERNAME}`;
+    if (passBannerFileId) {
+      await bot.api.sendPhoto(chat, passBannerFileId, { caption, parse_mode: 'HTML', ...keyboard });
+    } else {
+      const msg = await bot.api.sendPhoto(chat, new InputFile(path), { caption, parse_mode: 'HTML', ...keyboard });
+      const sizes = msg.photo;
+      if (sizes && sizes.length > 0) passBannerFileId = sizes[sizes.length - 1]!.file_id;
+    }
+    console.log('[notify] pass channel post sent to @' + CHANNEL_USERNAME);
+    return true;
+  } catch (e) {
+    console.error('[notify] pass channel post failed:', e instanceof Error ? e.message : e);
+    return false;
+  }
+}
