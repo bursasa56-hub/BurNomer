@@ -305,7 +305,7 @@ function WheelCard() {
                 {wheelIcon(SHOP_ITEMS[prize], 30)}
               </span>
               <span className="wheel-hub-name">
-                {SHOP_ITEMS[prize].category === 'money' ? '×2' : SHOP_ITEMS[prize].name}
+                {SHOP_ITEMS[prize].category === 'money' ? '2х деньги' : SHOP_ITEMS[prize].name}
               </span>
               <span className="wheel-hub-sub">{wheelSub(SHOP_ITEMS[prize])}</span>
             </>
