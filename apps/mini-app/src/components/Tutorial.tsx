@@ -416,7 +416,8 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
     };
   }, [open, stepId]);
 
-  // Reset transient state + scroll pin on every step change
+  // Reset transient state + scroll pin on every step change — unlocked
+  // steps keep the player's scroll position (no teleport to the top)
   useEffect(() => {
     setReady(false);
     advancedRef.current = false;
@@ -425,7 +426,8 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
       upgrades: state?.upgrades.length ?? 0,
       equipped: state?.equipped.length ?? 0,
     };
-    scroller.reset();
+    const cur = STEPS[stepId];
+    if (!(cur?.kind === 'click' && cur.unlocked)) scroller.reset();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stepId]);
 
