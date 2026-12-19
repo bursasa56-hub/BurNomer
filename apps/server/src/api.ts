@@ -204,11 +204,18 @@ export function registerApi(app: FastifyInstance): void {
 
   app.get('/api/pass', async (request) => {
     const user = (request as unknown as { user: UserRow }).user;
+    return getPassState(user);
+  });
+
+  // Badge seen: marked only when the pass SCREEN opens (spec §8) — not on
+  // background price fetches like the shop's premium card
+  app.post('/api/pass/seen', async (request) => {
+    const user = (request as unknown as { user: UserRow }).user;
     const pass = getActivePass();
     if (pass && user.pass_seen_pass_id !== pass.id) {
       db.prepare('UPDATE users SET pass_seen_pass_id = ? WHERE id = ?').run(pass.id, user.id);
     }
-    return getPassState(user);
+    return { ok: true };
   });
 
   app.post('/api/pass/claim', async (request, reply) => {

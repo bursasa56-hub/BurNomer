@@ -3,7 +3,7 @@ import { SHOP_ITEMS, type ShopItemId } from '@burnomer/shared';
 import { config } from './config.js';
 import { db } from './db/index.js';
 import { grantItem } from './game.js';
-import { grantPremium } from './pass.js';
+import { grantPremium, getActivePass } from './pass.js';
 import { creditSeasonItem } from './season.js';
 import { verifyWheelToken } from './wheel.js';
 
@@ -111,8 +111,37 @@ export function createBot(): Bot | null {
     if (kind === 'pass') {
       const passId = Number(seg[1]);
       const tgIdFinal = ctx.from?.id ?? Number(seg[2]);
-      const row = db.prepare('SELECT id FROM users WHERE tg_id = ?').get(tgIdFinal) as { id: number } | undefined;
+      const row = db.prepare('SELECT id, pass_premium_pass_id FROM users WHERE tg_id = ?').get(tgIdFinal) as
+        | { id: number; pass_premium_pass_id: number | null }
+        | undefined;
       if (!row || !Number.isInteger(passId)) return;
+      // Invoices outlive passes: paying a stale invoice must not grant premium
+      // for a dead pass — refund instead of taking the stars for nothing
+      const pass = getActivePass();
+      if (!pass || pass.id !== passId) {
+        try {
+          await ctx.api.refundStarPayment(tgIdFinal, payment.telegram_payment_charge_id);
+          await ctx.reply('⏳ Пасс уже завершился — платёж возвращён', appKeyboardBody()).catch(() => {});
+        } catch (e) {
+          console.error('[bot] pass refund failed:', e instanceof Error ? e.message : e);
+          await ctx
+            .reply('⚠️ Пасс уже завершился. Напиши в поддержку — вернём звёзды вручную.', appKeyboardBody())
+            .catch(() => {});
+        }
+        return;
+      }
+      if (row.pass_premium_pass_id === pass.id) {
+        try {
+          await ctx.api.refundStarPayment(tgIdFinal, payment.telegram_payment_charge_id);
+          await ctx.reply('У тебя уже есть платный пропуск — платёж возвращён', appKeyboardBody()).catch(() => {});
+        } catch (e) {
+          console.error('[bot] pass refund failed:', e instanceof Error ? e.message : e);
+          await ctx
+            .reply('⚠️ У тебя уже есть платный пропуск. Напиши в поддержку — вернём звёзды вручную.', appKeyboardBody())
+            .catch(() => {});
+        }
+        return;
+      }
       grantPremium(row.id, passId);
       await ctx
         .reply('🎫 Платный пропуск активирован! Премиум-награды уже пройденных уровней ждут в пассе.', appKeyboardBody())

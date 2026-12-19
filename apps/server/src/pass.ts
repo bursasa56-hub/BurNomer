@@ -55,11 +55,6 @@ export function passLevelsOf(passId: number): PassLevelRewards[] {
   return [...byLevel.values()];
 }
 
-export function getUserLevel(userId: number): number {
-  const row = db.prepare('SELECT pass_xp FROM users WHERE id = ?').get(userId) as { pass_xp: number };
-  return passLevelFromXp(row.pass_xp);
-}
-
 /** Fresh user row: XP/premium/streak can change between the auth fetch and a
  *  pass call, so these functions never trust the caller's possibly stale snapshot */
 function freshUser(userId: number): UserRow {

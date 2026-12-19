@@ -20,6 +20,8 @@ export function PassScreen() {
 
   useEffect(() => {
     api.passScreen().then(setData).catch((e) => setError(e instanceof Error ? e.message : 'Ошибка загрузки'));
+    // Opening the pass screen clears the «НОВЫЙ ПАСС» badge (shop fetches don't)
+    void api.passSeen().catch(() => {});
     const t = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -268,7 +268,7 @@ function Shell() {
     if (tab !== 'profile' || profileSection !== 'admin') setAdminSection(null);
   }, [tab, profileSection]);
 
-  // Season mode has no market / rewards / promo — leave them if the mode changed
+  // Season mode has no market / rewards / promo / pass — leave them if the mode changed
   useEffect(() => {
     if (mode !== 'season') return;
     if (tab === 'market') setTab('generator');

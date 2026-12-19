@@ -233,6 +233,7 @@ export const api = {
   adminCaptchaDismissFlag: (id: number) => request<{ ok: boolean }>(`/api/admin/captcha/flags/${id}/dismiss`, 'POST', {}),
   // Battle pass / discounts / playtime: main mode only, never routed via pfx
   passScreen: () => request<PassScreenData>('/api/pass'),
+  passSeen: () => request<{ ok: boolean }>('/api/pass/seen', 'POST', {}),
   passClaim: (level: number, track: PassTrack) =>
     request<{ ok: boolean }>('/api/pass/claim', 'POST', { level, track }),
   passPremiumInvoice: () => request<{ url: string; price: number }>('/api/pass/premium-invoice', 'POST', {}),

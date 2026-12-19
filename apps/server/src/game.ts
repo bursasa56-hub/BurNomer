@@ -373,7 +373,7 @@ export function getState(
     daily: getDailyState(user),
     items: getOwnedItems(user.id, store),
     buffs,
-    discounts: store.market ? activeDiscounts() : [],
+    discounts: activeDiscounts(),
     passClaimable: store.market ? countClaimable(user) : 0,
     passPremium: store.market ? (getActivePass() !== null && user.pass_premium_pass_id === getActivePass()!.id) : false,
     passActive: store.market ? getActivePass() !== null : false,
