@@ -756,9 +756,14 @@ export function resetPlayerProgress(rawUsername: string): { ok: true; result: Ad
     db.prepare('DELETE FROM upgrades WHERE user_id = ?').run(user.id);
     // subscription tasks become claimable again — but only via the manual press
     db.prepare('DELETE FROM task_rewards WHERE user_id = ?').run(user.id);
+    // battle pass: XP, premium, quests, claims — all of it
+    db.prepare('DELETE FROM quest_progress WHERE user_id = ?').run(user.id);
+    db.prepare('DELETE FROM pass_claims WHERE user_id = ?').run(user.id);
     db.prepare(
       `UPDATE users SET balance = ?, total_sold = 0, last_collect_at = ?, last_spin_at = NULL,
        daily_streak = 0, daily_last_claim = NULL, tutorial_done = 0, tutorial_step = 0,
+       pass_xp = 0, pass_premium_pass_id = NULL, streak_days = 0, last_active_date = NULL,
+       pass_seen_pass_id = NULL, wheel_spins = 0, spins_since_captcha = 0, captcha_solved_at = NULL,
        frozen_income = 0 WHERE id = ?`,
     ).run(START_BALANCE, Date.now(), user.id);
     return { username: user.username ?? username, clearedBalance: user.balance, removedPlates, removedSpins };

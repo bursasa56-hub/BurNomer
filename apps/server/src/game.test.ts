@@ -200,6 +200,25 @@ test('slot income stays claimable after the plate is sold', () => {
   assert.equal(drained.frozen_income, 0);
 });
 
+test('resetPlayerProgress also wipes pass xp, premium, quests and claims', async () => {
+  const { resetPlayerProgress } = await import('./game.js');
+  const user = newUser();
+  db.prepare('UPDATE users SET username = ?, balance = 999999, pass_xp = 5000, pass_premium_pass_id = 1, streak_days = 3 WHERE id = ?').run('wipeme', user.id);
+  db.prepare("INSERT INTO quest_progress (user_id, period_key, quest_id, progress, target, completed_at) VALUES (?, 'd:x', 'login', 1, 1, ?)").run(user.id, Date.now());
+  db.prepare("INSERT INTO pass_claims (user_id, pass_id, level, track, claimed_at) VALUES (?, 1, 1, 'free', ?)").run(user.id, Date.now());
+
+  const res = resetPlayerProgress('wipeme');
+  assert.ok(res.ok);
+
+  const row = db.prepare('SELECT balance, pass_xp, pass_premium_pass_id, streak_days, frozen_income FROM users WHERE id = ?').get(user.id) as { balance: number; pass_xp: number; pass_premium_pass_id: number | null; streak_days: number; frozen_income: number };
+  assert.equal(row.balance, 50000);
+  assert.equal(row.pass_xp, 0);
+  assert.equal(row.pass_premium_pass_id, null);
+  assert.equal(row.streak_days, 0);
+  assert.equal(row.frozen_income, 0);
+  assert.equal((db.prepare('SELECT COUNT(*) AS c FROM quest_progress WHERE user_id = ?').get(user.id) as { c: number }).c, 0);
+  assert.equal((db.prepare('SELECT COUNT(*) AS c FROM pass_claims WHERE user_id = ?').get(user.id) as { c: number }).c, 0);
+});
 test('resetAllPlayersProgress wipes everyone: balance, plates, promos, quests, pass', async () => {
   const { resetAllPlayersProgress } = await import('./game.js');
   const passMod = await import('./pass.js');

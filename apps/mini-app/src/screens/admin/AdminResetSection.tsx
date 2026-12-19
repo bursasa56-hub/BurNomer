@@ -152,7 +152,7 @@ export function AdminResetSection() {
             </>,
             <>
               Будет удалено: <b>{resetCandidate.plates}</b> номеров, <b>{resetCandidate.spins}</b> круток, вся
-              прокачка и <b>{formatMoney(resetCandidate.balance)}</b> баланса
+              прокачка, <b>{formatMoney(resetCandidate.balance)}</b> баланса, пасс (XP, премиум) и все задания
             </>,
             'Игрок начнёт с нуля. Отменить это нельзя.',
           ]}
