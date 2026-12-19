@@ -412,121 +412,9 @@ function PassShopCard({ onOpenPass }: { onOpenPass(): void }) {
   );
 }
 
-/** Подарок другу: ник → найти игрок → оплатить звёздами → награда получателю */
-export function GiftModal({
-  title,
-  price,
-  busy,
-  onGift,
-  onClose,
-}: {
-  title: string;
-  price: number;
-  busy: boolean;
-  /** runs the payment/credit flow; toasts handled by the parent */
-  onGift(recipient: { id: number; username: string }): void;
-  onClose(): void;
-}) {
-  const { setError } = useStore();
-  const [username, setUsername] = useState('');
-  const [recipient, setRecipient] = useState<{ id: number; username: string } | null>(null);
-  const [looking, setLooking] = useState(false);
-
-  const lookup = async () => {
-    if (looking || username.trim().length < 3) return;
-    setLooking(true);
-    setRecipient(null);
-    try {
-      const r = await api.giftLookup(username.trim());
-      haptic('light');
-      setRecipient(r);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Игрок не найден');
-    } finally {
-      setLooking(false);
-    }
-  };
-
-  return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal card" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-head">🎁 {title}</div>
-        <div className="pass-edit-meta">
-          <label>
-            Юзернейм получателя
-            <div className="gift-lookup-row">
-              <input
-                type="text"
-                autoCapitalize="off"
-                autoCorrect="off"
-                spellCheck={false}
-                maxLength={32}
-                placeholder="@username"
-                value={username}
-                onChange={(e) => {
-                  setUsername(e.target.value.replace(/^@/, ''));
-                  setRecipient(null);
-                }}
-              />
-              <button className="btn" disabled={looking || username.trim().length < 3} onClick={() => void lookup()}>
-                Найти
-              </button>
-            </div>
-          </label>
-          {recipient && (
-            <div className="gift-found">
-              🎯 Получатель: <b>@{recipient.username}</b>
-            </div>
-          )}
-        </div>
-        <button
-          className="btn btn-primary"
-          disabled={busy || !recipient}
-          onClick={() => recipient && onGift(recipient)}
-        >
-          🎁 ПОДАРИТЬ ЗА {price}⭐
-        </button>
-        <div className="gift-note">Подарок попадёт к получателю сразу после оплаты.</div>
-      </div>
-    </div>
-  );
-}
-
 export function ShopScreen({ onOpenPass }: { onOpenPass(): void }) {
   const { state, setError, refresh, mode } = useStore();
   const [busy, setBusy] = useState<ShopItemId | null>(null);
-  const [giftItem, setGiftItem] = useState<ShopItem | null>(null);
-  const [giftBusy, setGiftBusy] = useState(false);
-
-  const giftItemTo = async (rec: { id: number; username: string }) => {
-    if (giftBusy) return;
-    setGiftBusy(true);
-    try {
-      if (state?.devMode) {
-        await api.giftDev(giftItem!.id, rec.id);
-        haptic('success');
-        setError(`[DEV] Подарок «${giftItem!.name}» отправлен @${rec.username}`);
-      } else {
-        const { url } = await api.giftInvoice(giftItem!.id, rec.id);
-        const status = await openInvoice(url);
-        if (status === 'paid') {
-          haptic('success');
-          setError(`🎁 Подарок «${giftItem!.name}» отправлен @${rec.username}!`);
-        } else if (status === 'failed') {
-          setError('Оплата не прошла');
-        } else {
-          setGiftBusy(false);
-          return;
-        }
-      }
-      await refresh();
-      setGiftItem(null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Ошибка подарка');
-    } finally {
-      setGiftBusy(false);
-    }
-  };
 
   const owned = useMemo(() => new Map((state?.items ?? []).map((i) => [i.itemId, i.qty])), [state]);
 
@@ -592,35 +480,25 @@ export function ShopScreen({ onOpenPass }: { onOpenPass(): void }) {
                   <div className="shop-card-body">
                     <span className="shop-card-name">{item.name}</span>
                     <span className="shop-card-desc">{item.description}</span>
-                    <div className="shop-buy-row">
-                      <button
-                        className="btn btn-gift"
-                        title="Подарить другу"
-                        disabled={busy !== null}
-                        onClick={() => setGiftItem(item)}
-                      >
-                        🎁
-                      </button>
-                      <button
-                        className={`btn btn-shop ${busy === item.id ? 'is-loading' : ''}`}
-                        disabled={busy !== null}
-                        onClick={() => void buy(item)}
-                      >
-                        <IconStar size={13} />
-                        {(() => {
-                          const base = mode === 'season' ? seasonPriceStars(item) : item.priceStars;
-                          const price = itemPrice(base, `item:${item.id}`);
-                          return price !== base ? (
-                            <>
-                              <s className="shop-price-old">{base}</s>
-                              {price}
-                            </>
-                          ) : (
-                            price
-                          );
-                        })()}
-                      </button>
-                    </div>
+                    <button
+                      className={`btn btn-shop ${busy === item.id ? 'is-loading' : ''}`}
+                      disabled={busy !== null}
+                      onClick={() => void buy(item)}
+                    >
+                      <IconStar size={13} />
+                      {(() => {
+                        const base = mode === 'season' ? seasonPriceStars(item) : item.priceStars;
+                        const price = itemPrice(base, `item:${item.id}`);
+                        return price !== base ? (
+                          <>
+                            <s className="shop-price-old">{base}</s>
+                            {price}
+                          </>
+                        ) : (
+                          price
+                        );
+                      })()}
+                    </button>
                   </div>
                 </div>
               );
@@ -628,15 +506,6 @@ export function ShopScreen({ onOpenPass }: { onOpenPass(): void }) {
           </div>
         </div>
       ))}
-      {giftItem && mode !== 'season' && (
-        <GiftModal
-          title={`ПОДАРИТЬ «${giftItem.name.toUpperCase()}»`}
-          price={itemPrice(giftItem.priceStars, `item:${giftItem.id}`)}
-          busy={giftBusy}
-          onGift={(rec) => void giftItemTo(rec)}
-          onClose={() => setGiftItem(null)}
-        />
-      )}
       {state.devMode && (
         <div className="shop-dev-hint">DEV-режим: покупки выдаются без оплаты звёздами.</div>
       )}

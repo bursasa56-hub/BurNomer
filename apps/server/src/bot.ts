@@ -148,33 +148,6 @@ export function createBot(): Bot | null {
         .catch(() => {});
       return;
     }
-    if (kind === 'gift') {
-      // payload: gift:<itemId>:<recipientUserId>:<gifterTgId>
-      const item = SHOP_ITEMS[seg[1] as ShopItemId];
-      const recipientId = Number(seg[2]);
-      const rec = Number.isInteger(recipientId)
-        ? (db.prepare('SELECT id, tg_id, username FROM users WHERE id = ?').get(recipientId) as
-            | { id: number; tg_id: number; username: string | null }
-            | undefined)
-        : undefined;
-      if (!item || !rec) return;
-      const gifterName = ctx.from?.username ? `@${ctx.from.username}` : 'Друг';
-      grantItem(rec.id, item.id);
-      await bot.api
-        .sendMessage(
-          rec.tg_id,
-          `🎁 ${gifterName} подарил тебе «${item.name}»! Забери в инвентаре магазина.`,
-          appKeyboardBody(),
-        )
-        .catch(() => {});
-      await ctx
-        .reply(
-          `✅ Подарок «${item.name}» отправлен игроку ${rec.username ? '@' + rec.username : `ID ${rec.id}`}!`,
-          appKeyboardBody(),
-        )
-        .catch(() => {});
-      return;
-    }
     if (kind !== 'item') return;
     const item = SHOP_ITEMS[seg[1] as ShopItemId];
     if (!item) return;
