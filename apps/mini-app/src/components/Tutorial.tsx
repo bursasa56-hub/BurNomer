@@ -409,23 +409,16 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
     if (backdrop) backdrop.classList.add('tutorial-target');
   };
 
-  // Block manual scrolling while the coach is on screen — except on unlocked
-  // steps where the player must be able to scroll the screen freely
-  useEffect(() => {
-    if (!open) return;
-    const cur = STEPS[stepId];
-    if (cur?.kind === 'click' && cur.unlocked) return;
-    const block = (e: Event) => e.preventDefault();
-    document.addEventListener('wheel', block, { passive: false, capture: true });
-    document.addEventListener('touchmove', block, { passive: false, capture: true });
-    return () => {
-      document.removeEventListener('wheel', block, { capture: true } as EventListenerOptions);
-      document.removeEventListener('touchmove', block, { capture: true } as EventListenerOptions);
-    };
-  }, [open, stepId]);
+  // NOTE: no document-level touchmove/wheel blocking and no per-frame scroll
+  // pinning — on Android they froze scrolling on every page while the tour
+  // was open. The coach just highlights targets; the screen scrolls freely
 
-  // Reset transient state + scroll pin on every step change — unlocked
-  // steps keep the player's scroll position (no teleport to the top)
+  // NOTE: no document-level touchmove/wheel blocking and no per-frame scroll
+  // pinning — on Android they froze scrolling on every page while the tour
+  // was open. The coach just highlights targets; the screen scrolls freely
+
+  // Reset transient state on every step change — unlocked steps keep the
+  // player's scroll position (no teleport to the top)
   useEffect(() => {
     setReady(false);
     advancedRef.current = false;
@@ -534,7 +527,6 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
         return;
       }
       elevate(el);
-      scroller.enforce(el);
       const r = el.getBoundingClientRect();
       const vh = window.innerHeight;
       const vw = window.innerWidth;
