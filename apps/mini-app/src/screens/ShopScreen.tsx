@@ -25,7 +25,35 @@ function formatRemaining(ms: number): string {
   return `${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`;
 }
 
+// Цвет таблички-номера гаранта по редкости: эпик фиолетовый, мифик красный, легендарка жёлтый
+const GUARANTEE_PLATE_COLOR: Record<string, string> = {
+  guarantee_epic: '#c084fc',
+  guarantee_mythic: '#f87171',
+  guarantee_legendary: '#fbbf24',
+};
+
+/** Гаранты везде выглядят как номер-табличка с «???» вместо символов */
+function GuaranteePlate({ item, size }: { item: ShopItem; size: number }) {
+  const color = GUARANTEE_PLATE_COLOR[item.id] ?? '#c084fc';
+  return (
+    <span
+      className="gplate"
+      style={{
+        color,
+        borderColor: color,
+        background: `${color}2e`,
+        fontSize: Math.max(8, Math.round(size * 0.42)),
+        borderWidth: Math.max(1, Math.round(size / 14)),
+        padding: `${Math.max(1, Math.round(size / 12))}px ${Math.max(3, Math.round(size / 5))}px`,
+      }}
+    >
+      ???
+    </span>
+  );
+}
+
 export function itemBigIcon(item: ShopItem, size = 22) {
+  if (item.category === 'guarantee') return <GuaranteePlate item={item} size={size} />;
   if (item.category === 'luck') return <IconPotion size={size} />;
   if (item.category === 'speed') return <IconSpeed size={size} />;
   if (item.category === 'money') return <IconCoins size={size} />;
@@ -64,20 +92,8 @@ export function BuffChip({ itemId, expiresAt, now }: { itemId: ShopItemId; expir
 
 /* ---------- Колесо фортуны ---------- */
 
-// Контрастная палитра: соседние сектора всегда разных оттенков
-const WHEEL_COLORS = [
-  '#8e24aa', // фиолетовый
-  '#f9a825', // янтарный
-  '#1e88e5', // синий
-  '#d81b60', // розовый
-  '#43a047', // зелёный
-  '#e53935', // красный
-  '#00acc1', // бирюзовый
-  '#6d4c41', // коричневый
-  '#c0ca33', // лаймовый
-  '#5e35b1', // глубоко-фиолетовый
-  '#fb8c00', // оранжевый
-];
+// Контрастная палитра секторов заменена на цвета категорий магазина (WHEEL_CAT)
+
 const WHEEL_SEG = 360 / WHEEL_ITEMS.length;
 const WHEEL_SPIN_MS = 12_000;
 
@@ -97,6 +113,27 @@ function wheelEase(x: number): number {
     t -= err / d;
   }
   return ((ay * t + by) * t + cy) * t;
+}
+
+// Цвета секторов = категории магазина (как фон карточек баффов)
+const WHEEL_CAT: Record<ShopItem['category'], { color: string; bg: string }> = {
+  luck: { color: '#4ade80', bg: 'linear-gradient(165deg, rgba(74, 222, 128, 0.38), rgba(74, 222, 128, 0.14))' },
+  speed: { color: '#fbbf24', bg: 'linear-gradient(165deg, rgba(251, 191, 36, 0.38), rgba(251, 191, 36, 0.14))' },
+  money: { color: '#7cc4ff', bg: 'linear-gradient(165deg, rgba(124, 196, 255, 0.38), rgba(124, 196, 255, 0.14))' },
+  guarantee: { color: '#c084fc', bg: 'linear-gradient(165deg, rgba(192, 132, 252, 0.38), rgba(192, 132, 252, 0.14))' },
+  wheel: { color: '#e5e7eb', bg: 'linear-gradient(165deg, rgba(229, 231, 235, 0.38), rgba(229, 231, 235, 0.14))' },
+};
+
+function wheelName(item: ShopItem): string {
+  if (item.category === 'luck') return `Удача ×${item.value}`;
+  if (item.category === 'speed') return 'Скорость';
+  if (item.category === 'money') return '₽ ×2';
+  return item.id === 'guarantee_mythic' ? 'Гарант МИФИК' : 'Гарант ЭПИК';
+}
+
+function wheelSub(item: ShopItem): string {
+  if (item.category === 'guarantee') return 'след.крутка';
+  return `${(item.durationMs ?? 0) / 60_000} мин`;
 }
 
 /** Колесо фортуны — первый блок магазина. Прокрутка за звёзды: выпадает
@@ -130,12 +167,12 @@ function WheelCard() {
   const freeSpins = state?.user.wheelSpins ?? 0;
   const price = mode === 'season' ? WHEEL_SEASON_PRICE_STARS : WHEEL_PRICE_STARS;
   const finalPrice = priceWithDiscount(price, (state?.discounts ?? []) as DiscountInfo[], 'wheel');
-  // обводка каждого сектора: тонкий чёрный пробел между цветами (как в
-  // первый раз) — ровно между секторами, не залезает на ободку и ступицу
+  // сектора окрашены в цвета категорий магазина; между секторами — тонкий
+  // чёрный пробел, ровно между секторами, не залезает на ободку и ступицу
   const gradient = WHEEL_ITEMS.map((w, i) => {
     const from = i * WHEEL_SEG;
     const to = (i + 1) * WHEEL_SEG;
-    return `${WHEEL_COLORS[i % WHEEL_COLORS.length]} ${from}deg ${to - 1}deg, #000 ${to - 1}deg ${to}deg`;
+    return `${WHEEL_CAT[SHOP_ITEMS[w.itemId].category].color} ${from}deg ${to - 1}deg, #000 ${to - 1}deg ${to}deg`;
   }).join(', ');
 
   // Idle: the wheel rotates slowly and continuously (rAF, ~4°/s). It stops
@@ -245,9 +282,22 @@ function WheelCard() {
           {WHEEL_ITEMS.map((w, i) => {
             const angle = (i + 0.5) * WHEEL_SEG;
             const item = SHOP_ITEMS[w.itemId];
+            const cat = WHEEL_CAT[item.category];
             return (
-              <span key={w.itemId} className="wheel-icon" style={{ transform: `rotate(${angle}deg) translate(0, -78px) rotate(${-angle}deg)` }}>
-                {itemBigIcon(item, 15)}
+              <span
+                key={w.itemId}
+                className="wheel-chip"
+                style={{
+                  transform: `rotate(${angle}deg) translate(0, -74px) rotate(${-angle}deg)`,
+                  borderColor: cat.color,
+                  background: cat.bg,
+                }}
+              >
+                <span className="wheel-chip-icon" style={{ color: cat.color }}>
+                  {itemBigIcon(item, 13)}
+                </span>
+                <span className="wheel-chip-name">{wheelName(item)}</span>
+                <span className="wheel-chip-sub">{wheelSub(item)}</span>
               </span>
             );
           })}

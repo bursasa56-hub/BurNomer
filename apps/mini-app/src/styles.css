@@ -4271,6 +4271,32 @@ body.tutorial-lock .tabbar { z-index: 96 !important; }
   z-index: 2;
 }
 
+/* Чип сектора колеса: фон категории магазина + подпись баффа и срок */
+.wheel-chip {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 52px;
+  margin: -15px 0 0 -26px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 3px 2px 2px;
+  border-radius: 9px;
+  border: 1px solid;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+}
+.wheel-chip-icon { line-height: 1; display: flex; }
+.wheel-chip-name { font-size: 6.5px; font-weight: 800; color: #fff; line-height: 1.1; white-space: nowrap; }
+.wheel-chip-sub { font-size: 6px; color: rgba(255, 255, 255, 0.85); line-height: 1; white-space: nowrap; }
+
+/* Табличка-номер гаранта: «???» в рамке цвета редкости */
+.gplate { display: inline-block; font-weight: 800; letter-spacing: 0.1em; border-radius: 5px;
+  border-style: solid; line-height: 1; font-family: inherit; }
+
 /* ---------- Battle pass ---------- */
 .pass-screen { display: flex; flex-direction: column; gap: 12px; }
 .pass-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
@@ -4299,6 +4325,9 @@ body.tutorial-lock .tabbar { z-index: 96 !important; }
 .pass-tile-icon { font-size: 22px; line-height: 1; display: flex; align-items: center; justify-content: center; min-height: 30px; }
 .pass-tile-noicon { color: var(--text-dim); }
 .pass-money-icon { font-size: 24px; font-weight: 800; color: var(--gold); line-height: 1; }
+.pass-wheel777 { display: flex; flex-direction: column; align-items: center; line-height: 1; }
+.pass-wheel777-slot { font-size: 26px; }
+.pass-wheel777-digits { font-size: 9px; font-weight: 800; color: var(--gold); letter-spacing: 0.12em; }
 .pass-tile-label { font-size: 8.5px; text-align: center; line-height: 1.15; max-width: 72px;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .pass-tile-sub { font-size: 8px; color: var(--text-dim); text-align: center; line-height: 1; }
