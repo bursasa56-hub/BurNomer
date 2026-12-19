@@ -285,10 +285,10 @@ function WheelCard() {
               <span key={w.itemId} style={{ display: 'contents' }}>
                 {/* белая точка у обода */}
                 <span className="wheel-dot" style={{ transform: `rotate(${angle}deg) translate(0, -134px)` }} aria-hidden />
-                {/* бафф на белом бейдже — контрастно на любом цвете сектора */}
+                {/* бафф на белом бейдже, «смотрит» в центр колеса */}
                 <span
                   className="wheel-slice-badge"
-                  style={{ transform: `rotate(${angle}deg) translate(0, -104px) rotate(${-angle}deg)` }}
+                  style={{ transform: `rotate(${angle}deg) translate(0, -104px) rotate(180deg)` }}
                 >
                   <span style={{ color: WHEEL_SLICE[item.category], display: 'flex' }}>{wheelIcon(item, 26)}</span>
                 </span>
