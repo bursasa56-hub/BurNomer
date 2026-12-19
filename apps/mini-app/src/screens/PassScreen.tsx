@@ -173,8 +173,9 @@ export function PassScreen() {
                 </button>
               </div>
               <span className="pass-quests-reset">
-                обновление через{' '}
-                {formatLeft(questTab === 'daily' ? data.questsResetIn.daily : data.questsResetIn.weekly)}
+                Обновление заданий
+                <br />
+                через {formatLeft(questTab === 'daily' ? data.questsResetIn.daily : data.questsResetIn.weekly)}
               </span>
             </div>
             {questTab === 'daily' ? (
