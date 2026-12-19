@@ -4296,7 +4296,8 @@ body.tutorial-lock .tabbar { z-index: 96 !important; }
 .pass-bg {
   position: absolute;
   inset: 0;
-  background-position: center -60px;
+  /* центр картинки ровно на линии между верхним и нижним рядами плиток */
+  background-position: center 4px;
   background-repeat: no-repeat;
   background-size: 100% auto;
   opacity: 0.14;
