@@ -17,8 +17,6 @@ interface PassStripProps {
   onEditTile?: (level: number, track: PassTrack) => void;
   /** false = show all tiles unlocked (admin preview) */
   showLocks?: boolean;
-  /** «задания через …» — shown on the free intro tile */
-  questsResetLabel?: string;
 }
 
 function canClaim(level: number, track: PassTrack, p: PassStripProps): boolean {
@@ -132,7 +130,6 @@ export function PassStrip(props: PassStripProps) {
         <div className="pass-tile pass-tile-free pass-tile-intro">
           <span className="pass-tile-intro-title">БЕСПЛАТНЫЙ ПРОПУСК</span>
           <span className="pass-tile-intro-sub">награды для всех</span>
-          {props.questsResetLabel && <span className="pass-tile-intro-reset">{props.questsResetLabel}</span>}
         </div>
       </div>
       <div className="pass-strip-cols">

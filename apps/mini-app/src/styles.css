@@ -4296,7 +4296,7 @@ body.tutorial-lock .tabbar { z-index: 96 !important; }
 .pass-bg {
   position: absolute;
   inset: 0;
-  background-position: center 12%;
+  background-position: center -60px;
   background-repeat: no-repeat;
   background-size: 100% auto;
   opacity: 0.14;
@@ -4345,10 +4345,11 @@ body.tutorial-lock .tabbar { z-index: 96 !important; }
 .pass-tile-intro-price s { color: var(--text-dim); font-size: 10px; margin-right: 4px; }
 .pass-tile-intro-owned { color: var(--green-bright); font-size: 11px; font-weight: 700; }
 .pass-tile-intro-sub { font-size: 7.5px; color: var(--text-dim); }
-.pass-tile-intro-reset { font-size: 7px; color: var(--gold); text-align: center; line-height: 1.2; }
 
 .pass-quests { display: flex; flex-direction: column; gap: 8px; }
-.pass-quest-switch { margin: 0 auto 2px; width: fit-content; }
+.pass-quests-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pass-quest-switch { margin: 0; }
+.pass-quests-reset { font-size: 10.5px; font-weight: 700; color: var(--gold); white-space: nowrap; }
 .quest-list { display: flex; flex-direction: column; gap: 8px; }
 .quest-card { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px;
   background: var(--surface); border: 1px solid var(--border); }

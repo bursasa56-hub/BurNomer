@@ -121,7 +121,6 @@ export function PassScreen() {
   if (!data) return <div className="loading">Загрузка…</div>;
 
   const xpInLevel = data.level >= MAX_PASS_LEVEL ? XP_PER_LEVEL : data.xp % XP_PER_LEVEL;
-  const resetLabel = formatLeft(data.questsResetIn.daily);
 
   return (
     <div className="screen pass-screen">
@@ -155,23 +154,28 @@ export function PassScreen() {
             showBuyButton={!data.premium}
             onBuyPremium={() => void buyPremium()}
             onClaim={(l, t) => void claim(l, t)}
-            questsResetLabel={`задания через ${resetLabel}`}
           />
           <div className="pass-quests">
-            <div className="mode-switch pp-mode-switch pass-quest-switch">
-              <button
-                className={questTab === 'daily' ? 'active' : ''}
-                onClick={() => setQuestTab('daily')}
-              >
-                Ежедневные
-              </button>
-              <button
-                className={questTab === 'weekly' ? 'active' : ''}
-                data-tut="pass-quests-weekly"
-                onClick={() => setQuestTab('weekly')}
-              >
-                Еженедельные
-              </button>
+            <div className="pass-quests-head">
+              <div className="mode-switch pp-mode-switch pass-quest-switch">
+                <button
+                  className={questTab === 'daily' ? 'active' : ''}
+                  onClick={() => setQuestTab('daily')}
+                >
+                  Ежедневные
+                </button>
+                <button
+                  className={questTab === 'weekly' ? 'active' : ''}
+                  data-tut="pass-quests-weekly"
+                  onClick={() => setQuestTab('weekly')}
+                >
+                  Еженедельные
+                </button>
+              </div>
+              <span className="pass-quests-reset">
+                обновление через{' '}
+                {formatLeft(questTab === 'daily' ? data.questsResetIn.daily : data.questsResetIn.weekly)}
+              </span>
             </div>
             {questTab === 'daily' ? (
               <div className="quest-list" data-tut="pass-quests-daily">
