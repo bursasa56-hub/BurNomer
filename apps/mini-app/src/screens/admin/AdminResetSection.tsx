@@ -14,7 +14,8 @@ export function AdminResetSection() {
   const [confirmReset, setConfirmReset] = useState(false);
   const [resetBusy, setResetBusy] = useState(false);
   const [resetDone, setResetDone] = useState<AdminResetResult | null>(null);
-  const [confirmResetAll, setConfirmResetAll] = useState(false);
+  /** Four-step confirmation: 0 = closed, 1..4 = the confirmation shown */
+  const [confirmResetAll, setConfirmResetAll] = useState(0);
   const [resetAllBusy, setResetAllBusy] = useState(false);
   const [resetAllDone, setResetAllDone] = useState<number | null>(null);
 
@@ -25,7 +26,7 @@ export function AdminResetSection() {
       const r = await api.adminResetAll();
       haptic('success');
       setResetAllDone(r.players);
-      setConfirmResetAll(false);
+      setConfirmResetAll(0);
       setResetCandidate(null);
       setResetDone(null);
     } catch (e) {
@@ -168,7 +169,7 @@ export function AdminResetSection() {
             Розыгрыш не затрагивается. Коды промокодов останутся в списке.
           </span>
         </div>
-        <button className="btn" disabled={resetAllBusy} onClick={() => setConfirmResetAll(true)}>
+        <button className="btn" disabled={resetAllBusy} onClick={() => setConfirmResetAll(1)}>
           СБРОСИТЬ ВСЕХ ИГРОКОВ
         </button>
         {resetAllDone !== null && (
@@ -180,19 +181,65 @@ export function AdminResetSection() {
         )}
       </div>
 
-      {confirmResetAll && (
+      {confirmResetAll === 1 && (
         <AdminConfirmModal
-          title="СБРОС ВСЕХ ИГРОКОВ"
-          confirmLabel="ДА, ОБНУЛИТЬ ВСЕХ"
+          title="СБРОС ВСЕХ ИГРОКОВ (1 ИЗ 4)"
+          confirmLabel="ДАЛЕЕ"
+          danger={true}
           busy={resetAllBusy}
-          onConfirm={() => void doResetAll()}
-          onCancel={() => setConfirmResetAll(false)}
+          onConfirm={() => setConfirmResetAll(2)}
+          onCancel={() => setConfirmResetAll(0)}
           lines={[
             'Будет удалено у ВСЕХ игроков: баланс, номера, крутки, прокачка,',
             'активации промокодов, задания, пасс (XP и премиум).',
-            'Активный пасс и черновики будут удалены полностью —',
+            'Каждый начнёт с 50 000 ₽ с нуля.',
+          ]}
+        />
+      )}
+
+      {confirmResetAll === 2 && (
+        <AdminConfirmModal
+          title="ПОДТВЕРЖДЕНИЕ 2 ИЗ 4"
+          confirmLabel="ДАЛЕЕ"
+          danger={true}
+          busy={resetAllBusy}
+          onConfirm={() => setConfirmResetAll(3)}
+          onCancel={() => setConfirmResetAll(0)}
+          lines={[
+            'Активный пасс и все черновики будут удалены полностью —',
             'раздел покажет «Следующий пасс скоро!».',
-            'Каждый начнёт с 50 000 ₽ с нуля. Отменить это нельзя.',
+            'Коды промокодов останутся в списке, но все активации сгорят.',
+          ]}
+        />
+      )}
+
+      {confirmResetAll === 3 && (
+        <AdminConfirmModal
+          title="ПОДТВЕРЖДЕНИЕ 3 ИЗ 4"
+          confirmLabel="ДАЛЕЕ"
+          danger={true}
+          busy={resetAllBusy}
+          onConfirm={() => setConfirmResetAll(4)}
+          onCancel={() => setConfirmResetAll(0)}
+          lines={[
+            'Прогресс всех игроков сгорит безвозвратно.',
+            'Восстановление — только из бэкапа базы данных.',
+            'Это последний шанс остановиться.',
+          ]}
+        />
+      )}
+
+      {confirmResetAll === 4 && (
+        <AdminConfirmModal
+          title="ПОДТВЕРЖДЕНИЕ 4 ИЗ 4"
+          confirmLabel="ДА, ОБНУЛИТЬ ВСЕХ"
+          danger={true}
+          busy={resetAllBusy}
+          onConfirm={() => void doResetAll()}
+          onCancel={() => setConfirmResetAll(0)}
+          lines={[
+            'Точно обнулить ВСЕХ игроков?',
+            'После обнуления отменить нельзя.',
           ]}
         />
       )}
