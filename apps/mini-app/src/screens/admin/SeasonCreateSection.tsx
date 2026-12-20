@@ -4,6 +4,7 @@ import { useStore } from '../../state';
 import { haptic } from '../../telegram';
 import { AdminConfirmModal } from './AdminConfirmModal';
 import { useSeasonAdmin } from './useSeasonAdmin';
+import { prizeNames } from './SeasonCurrentSection';
 import type { AdminSection } from './AdminScreen';
 
 const DURATIONS = [
@@ -13,8 +14,8 @@ const DURATIONS = [
 ];
 
 /** Prepare the next raffle: duration + prizes for the top-3 (picked from the
- *  admin's own Telegram NFT gifts) + launch. While a raffle is running the
- *  prize picks apply to it. Prizes are handed out manually after the finish */
+ *  admin's own Telegram NFT gifts) + launch. Prizes are locked once a raffle
+ *  is running. Prizes are handed out manually after the finish */
 export function SeasonCreateSection({ setSection }: { setSection(s: AdminSection): void }) {
   const { admin, act } = useSeasonAdmin();
   const { refresh } = useStore();
@@ -78,31 +79,44 @@ export function SeasonCreateSection({ setSection }: { setSection(s: AdminSection
 
       <div className="card">
         <div className="shop-section-title">ПРИЗЫ ТОП-3 (ТВОИ NFT)</div>
-        {[1, 2, 3].map((tier) => {
-          const selected = prizes[tier - 1];
-          const options = admin.gifts.filter((g) => g.status === 'in_warehouse' || g.id === selected);
-          return (
-            <div className="season-prize-row" key={tier}>
-              <span>{['🥇', '🥈', '🥉'][tier - 1]} Т{tier}</span>
-              <select
-                value={selected ?? ''}
-                onChange={(e) => setPrize(tier, e.target.value === '' ? null : Number(e.target.value))}
-              >
-                <option value="">— без приза —</option>
-                {options.map((g) => (
-                  <option value={g.id} key={g.id}>
-                    {g.name}
-                  </option>
-                ))}
-              </select>
+        {active ? (
+          <>
+            {prizeNames(admin).map((name, i) => (
+              <div className="detail-row" key={i}>
+                <span>{['🥇', '🥈', '🥉'][i]} Т{i + 1}</span>
+                <b>{name ? `🎁 ${name}` : 'приз не предусмотрен'}</b>
+              </div>
+            ))}
+            <div className="season-hint">Розыгрыш идёт — призы зафиксированы до его конца.</div>
+          </>
+        ) : (
+          <>
+            {[1, 2, 3].map((tier) => {
+              const selected = prizes[tier - 1];
+              const options = admin.gifts.filter((g) => g.status === 'in_warehouse' || g.id === selected);
+              return (
+                <div className="season-prize-row" key={tier}>
+                  <span>{['🥇', '🥈', '🥉'][tier - 1]} Т{tier}</span>
+                  <select
+                    value={selected ?? ''}
+                    onChange={(e) => setPrize(tier, e.target.value === '' ? null : Number(e.target.value))}
+                  >
+                    <option value="">— без приза —</option>
+                    {options.map((g) => (
+                      <option value={g.id} key={g.id}>
+                        {g.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              );
+            })}
+            <div className="season-hint">
+              Выбирай NFT из своего инвентаря Telegram. После итогов победителям придёт сообщение —
+              ты выдаёшь призы вручную в течение часа. После запуска розыгрыша призы изменить нельзя.
             </div>
-          );
-        })}
-        <div className="season-hint">
-          Выбирай NFT из своего инвентаря Telegram. После итогов победителям придёт сообщение —
-          ты выдаёшь призы вручную в течение часа.
-          {active && ' Розыгрыш уже идёт — изменения призов применятся к нему.'}
-        </div>
+          </>
+        )}
       </div>
 
       {active ? (

@@ -6,7 +6,7 @@ import type { UserRow } from './db/index.js';
 // Tests share that DB and run in the order written (each builds on the previous state)
 process.env.DB_PATH = ':memory:';
 
-const { db } = await import('./db/index.js');
+  const { db } = await import('./db/index.js');
 const {
   SEASON_START_BALANCE,
   adminSeasonState,
@@ -16,6 +16,7 @@ const {
   nftAnchor,
   resetSeasonUser,
   seasonHistory,
+  setSeasonPrizes,
   startSeason,
 } = await import('./season.js');
 
@@ -301,4 +302,43 @@ test('after clearing the history the raffle numbering restarts from 1', () => {
     seasonHistory().map((h) => [h.id, h.name]),
     [[1, 'Розыгрыш 1']],
   );
+});
+
+test('setSeasonPrizes refuses while a raffle is active — prizes are locked', () => {
+  // «Розыгрыш 1» from the previous test is running; startSeason() bound the
+  // reserved gift to it — prizes of a running raffle must not be editable
+  const res = setSeasonPrizes(reservedGiftId, null, null);
+  assert.equal(res.ok, false);
+  // the refused call changed nothing
+  const reserved = giftRow('gift-reserved');
+  assert.equal(reserved.status, 'assigned');
+  assert.equal(reserved.tier, 1);
+  const bound = db.prepare('SELECT season_id FROM season_gifts WHERE gift_id = ?').get('gift-reserved') as {
+    season_id: number | null;
+  };
+  assert.notEqual(bound.season_id, null);
+});
+
+test('setSeasonPrizes works again once no raffle is active', () => {
+  db.prepare("UPDATE seasons SET status = 'finished', finished_at = ? WHERE status = 'active'").run(now);
+  // a fresh warehouse gift to pick for the next raffle
+  const freshId = Number(
+    db
+      .prepare(
+        `INSERT INTO season_gifts (gift_id, name, status, tier, season_id, sent_to_user_id, sent_at, created_at)
+         VALUES ('gift-fresh', 'Gift Fresh', 'in_warehouse', NULL, NULL, NULL, NULL, ?)`,
+      )
+      .run(now).lastInsertRowid,
+  );
+  const res = setSeasonPrizes(freshId, null, null);
+  assert.equal(res.ok, true);
+  // the pick stays a pre-start reservation (season_id NULL), bound by startSeason()
+  const row = db.prepare('SELECT status, tier, season_id FROM season_gifts WHERE id = ?').get(freshId) as {
+    status: string;
+    tier: number | null;
+    season_id: number | null;
+  };
+  assert.equal(row.status, 'assigned');
+  assert.equal(row.tier, 1);
+  assert.equal(row.season_id, null);
 });

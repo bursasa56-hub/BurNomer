@@ -300,32 +300,6 @@ export async function postToChannel(
   }
 }
 
-/** Silently EDIT the caption of previously sent season-start posts (channel
- *  + player DMs) — used when the admin rearranges the prizes mid-season.
- *  No new messages, no notifications. Undeliverable entries are dropped */
-export async function editSeasonPosts(seasonId: number, caption: string): Promise<void> {
-  if (!bot) return;
-  const rows = db
-    .prepare('SELECT chat_ref, message_id FROM season_messages WHERE season_id = ?')
-    .all(seasonId) as Array<{ chat_ref: string; message_id: number }>;
-  for (const r of rows) {
-    const chatId = /^\d+$/.test(r.chat_ref) ? Number(r.chat_ref) : r.chat_ref;
-    try {
-      await bot.api.editMessageCaption(chatId, r.message_id, { caption, parse_mode: 'HTML' });
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      if (msg.includes('not found') || msg.includes('to edit') || msg.includes('remain unchanged')) {
-        db.prepare('DELETE FROM season_messages WHERE season_id = ? AND chat_ref = ? AND message_id = ?').run(
-          seasonId,
-          r.chat_ref,
-          r.message_id,
-        );
-      }
-    }
-    await new Promise((resolve) => setTimeout(resolve, 40));
-  }
-}
-
 /* ---------- Pass-start photo broadcast (pass-banner.png) ---------- */
 
 /** Telegram file_id of the uploaded pass banner — one upload per server

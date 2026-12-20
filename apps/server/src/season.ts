@@ -20,7 +20,7 @@ import {
 } from '@burnomer/shared';
 import { db, type SeasonGiftRow, type SeasonRow, type SeasonUserRow, type SeasonWinnerDBRow, type UserRow } from './db/index.js';
 import { getState, grantItem, type GameStore } from './game.js';
-import { broadcastSeasonStart, broadcastText, editSeasonPosts, getBot, postToChannel } from './notify.js';
+import { broadcastSeasonStart, broadcastText, getBot, postToChannel } from './notify.js';
 import { config } from './config.js';
 
 export const SEASON_START_BALANCE = 25_000;
@@ -320,47 +320,6 @@ export function startSeason(durationDays: number): { ok: true; season: SeasonRow
     if (res.sent === 0) await broadcastText(startText, true, true);
   })().catch((e) => console.error('[season] start broadcast failed:', e instanceof Error ? e.message : e));
   return { ok: true, season };
-}
-
-/** Admin: move the active season's end date/time and announce why.
- *  Returns the updated season row */
-export function setSeasonEndsAt(
-  endsAt: number,
-  reason: string,
-): { ok: true; season: SeasonRow } | { ok: false; error: string } {
-  const season = getActiveSeason();
-  if (!season) return { ok: false, error: 'Нет активного розыгрыша' };
-  const now = Date.now();
-  if (!Number.isFinite(endsAt) || endsAt <= now + 5 * 60_000) {
-    return { ok: false, error: 'Новая дата должна быть минимум через 5 минут от сейчас' };
-  }
-  endsAt = Math.round(endsAt);
-  // if the new date is beyond the 24h window, let the reminder fire again
-  const reminder = endsAt - now > 24 * 3_600_000 ? 0 : season.reminder_sent;
-  db.prepare('UPDATE seasons SET ends_at = ?, reminder_sent = ? WHERE id = ?').run(endsAt, reminder, season.id);
-  const updated = { ...season, ends_at: endsAt } as SeasonRow;
-
-  const fmt = new Date(endsAt).toLocaleString('ru-RU', {
-    timeZone: 'Europe/Moscow',
-    day: 'numeric',
-    month: 'long',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-  const text = [
-    '⏳ <b>Розыгрыш переносится!</b>',
-    '',
-    `Итоги «${esc(season.name)}» состоятся: <b>${fmt} МСК</b>.`,
-    `Причина: ${esc(reason.trim())}`,
-    '',
-    'Баланс и номера сохраняются — успей докрутить!',
-    '',
-    CLICKER_WARNING,
-  ].join('\n');
-  void broadcastText(text, true, true).catch((e) =>
-    console.error('[season] postpone broadcast failed:', e instanceof Error ? e.message : e),
-  );
-  return { ok: true, season: updated };
 }
 
 type SeasonWinnerDBRowPlus = SeasonWinnerDBRow & { gift_name: string | null };
@@ -700,39 +659,27 @@ export function setSeasonPrizes(
   t2: number | null,
   t3: number | null,
 ): { ok: true } | { ok: false; error: string } {
-  const season = getActiveSeason();
-  // With an active season prizes bind to it; otherwise this is a pre-start
-  // reservation (season_id NULL) that startSeason() binds to the new season
-  const targetSeasonId = season?.id ?? null;
+  // Prizes are locked once the raffle starts: no mid-season rearrangement
+  const active = getActiveSeason();
+  if (active) return { ok: false, error: 'Розыгрыш уже идёт — призы зафиксированы до его конца' };
+  // This is a pre-start reservation (season_id NULL) that startSeason() binds to the new season
   const wanted = [t1, t2, t3];
   const tx = db.transaction(() => {
-    // release gifts currently assigned to this scope but not in the new set
-    const releaseScope = targetSeasonId === null ? 'season_id IS NULL' : 'season_id = ?';
-    const releaseParams = targetSeasonId === null ? [] : [targetSeasonId];
     db.prepare(`UPDATE season_gifts SET status = 'in_warehouse', tier = NULL, season_id = NULL
-                WHERE ${releaseScope} AND status = 'assigned' AND id NOT IN (${wanted.map((v) => (v === null ? '-1' : '?')).join(',')})`)
-      .run(...releaseParams, ...wanted.filter((v): v is number => v !== null));
+                WHERE season_id IS NULL AND status = 'assigned' AND id NOT IN (${wanted.map((v) => (v === null ? '-1' : '?')).join(',')})`)
+      .run(...wanted.filter((v): v is number => v !== null));
     wanted.forEach((giftId, idx) => {
       if (giftId === null) return;
       const gift = db.prepare('SELECT * FROM season_gifts WHERE id = ?').get(giftId) as SeasonGiftRow | undefined;
       if (!gift) throw new Error(`Подарок #${giftId} не найден`);
-      const mine = targetSeasonId === null
-        ? gift.season_id === null && gift.status === 'assigned'
-        : gift.season_id === targetSeasonId && gift.status === 'assigned';
-      if (gift.status !== 'in_warehouse' && !mine) {
+      if (gift.status !== 'in_warehouse' && !(gift.season_id === null && gift.status === 'assigned')) {
         throw new Error(`Подарок «${gift.name}» недоступен`);
       }
-      db.prepare(`UPDATE season_gifts SET status = 'assigned', tier = ?, season_id = ?, fail_reason = NULL WHERE id = ?`).run(idx + 1, targetSeasonId, giftId);
+      db.prepare(`UPDATE season_gifts SET status = 'assigned', tier = ?, season_id = NULL, fail_reason = NULL WHERE id = ?`).run(idx + 1, giftId);
     });
   });
   try {
     tx();
-    // active season → prizes changed: SILENTLY edit the start announcements
-    // (channel post + player DMs) — no new messages, no notifications
-    const active = getActiveSeason();
-    if (active) {
-      void editSeasonPosts(active.id, seasonStartText(seasonInfoOf(active))).catch(() => {});
-    }
     return { ok: true };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : 'Не удалось назначить призы' };

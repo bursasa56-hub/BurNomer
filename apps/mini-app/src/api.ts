@@ -196,8 +196,6 @@ export const api = {
   adminSeasonFinish: () => request<SeasonAdminState>('/api/admin/season/finish', 'POST', { confirm: true }),
   adminSeasonSetPrizes: (t1: number | null, t2: number | null, t3: number | null) =>
     request<SeasonAdminState>('/api/admin/season/prizes', 'POST', { t1, t2, t3 }),
-  adminSeasonSetEndsAt: (endsAt: number, reason: string) =>
-    request<SeasonAdminState>('/api/admin/season/ends-at', 'POST', { endsAt, reason }),
   adminSeasonSuspicious: () =>
     request<{ accounts: SeasonSuspiciousAccount[] }>('/api/admin/season/suspicious'),
   adminSeasonResetUser: (userId: number) =>
