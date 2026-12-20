@@ -1,16 +1,8 @@
-import type { ShopItem, ShopItemId } from './shop';
+import type { ShopItem } from './shop';
 
-/** Season shop items that keep their base price (owner's decision):
- *  guaranteed epics/mythics and the ×10 luck potion */
-const SEASON_BASE_PRICE_ITEMS: ReadonlySet<ShopItemId> = new Set([
-  'guarantee_epic',
-  'guarantee_mythic',
-  'luck_x10',
-]);
-
-/** Season shop price: ×1.5 rounded up for everything except the exceptions */
+/** Season shop price: SAME as the regular shop (no markup) */
 export function seasonPriceStars(item: ShopItem): number {
-  return SEASON_BASE_PRICE_ITEMS.has(item.id) ? item.priceStars : Math.ceil(item.priceStars * 1.5);
+  return item.priceStars;
 }
 
 export interface SeasonTopRow {

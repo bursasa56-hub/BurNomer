@@ -192,9 +192,9 @@ export const FAST_SPIN_COOLDOWN_MS = 1000;
 
 /* ---------- Колесо фортуны (донат) ---------- */
 
-/** Цена прокрутки в звёздах (в розыгрыше — ×1.5) */
+/** Цена прокрутки в звёздах (в розыгрыше — как в обычном режиме) */
 export const WHEEL_PRICE_STARS = 100;
-export const WHEEL_SEASON_PRICE_STARS = 150;
+export const WHEEL_SEASON_PRICE_STARS = WHEEL_PRICE_STARS;
 
 /** Сектора колеса: любой бафф из магазина. Веса подобраны так, чтобы
  *  ожидаемая ценность приза была ~75⭐ на 100⭐ прокрутки — колесо

@@ -332,7 +332,7 @@ function WheelCard() {
             )}
       </button>
       {freeSpins > 0 && <div className="wheel-note">Бесплатных прокруток: {freeSpins} — по промокоду</div>}
-      {freeSpins === 0 && mode === 'season' && <div className="wheel-note">В розыгрыше прокрутка ×1.5 — бафф попадёт в инвентарь розыгрыша</div>}
+      {freeSpins === 0 && mode === 'season' && <div className="wheel-note">Бафф попадёт в инвентарь розыгрыша</div>}
     </div>
   );
 }

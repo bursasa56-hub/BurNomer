@@ -1,19 +1,13 @@
-import { test } from 'node:test';
+﻿import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SHOP_ITEMS } from './shop.js';
 import { seasonPriceStars, seasonTopCompare } from './season.js';
 
-test('season shop price: regular items cost ×1.5 rounded up', () => {
-  for (const id of ['luck_x2', 'luck_x5', 'speed_5', 'speed_10', 'speed_15', 'money_5', 'money_10', 'money_15'] as const) {
+test('season shop price: same as the regular shop (no markup)', () => {
+  for (const id of ['luck_x2', 'luck_x5', 'speed_5', 'speed_10', 'speed_15', 'money_5', 'money_10', 'money_15', 'guarantee_epic', 'guarantee_mythic', 'luck_x10'] as const) {
     const item = SHOP_ITEMS[id];
-    assert.equal(seasonPriceStars(item), Math.ceil(item.priceStars * 1.5), id);
+    assert.equal(seasonPriceStars(item), item.priceStars, id);
   }
-});
-
-test('season shop price: guarantees and luck_x10 keep base price', () => {
-  assert.equal(seasonPriceStars(SHOP_ITEMS.guarantee_epic), SHOP_ITEMS.guarantee_epic.priceStars);
-  assert.equal(seasonPriceStars(SHOP_ITEMS.guarantee_mythic), SHOP_ITEMS.guarantee_mythic.priceStars);
-  assert.equal(seasonPriceStars(SHOP_ITEMS.luck_x10), SHOP_ITEMS.luck_x10.priceStars);
 });
 
 test('season top: more balance wins', () => {
