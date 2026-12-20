@@ -32,15 +32,17 @@ function PlateDetailModal({
   onClose(): void;
   onChanged(): Promise<void>;
 }) {
-  const { state, setError, markPlatesSold } = useStore();
+  const { state, setError, markPlatesSold, clockOffset } = useStore();
   const [busy, setBusy] = useState(false);
   const [listing, setListing] = useState(false);
   const [listPrice, setListPrice] = useState('');
   const meta = RARITIES[plate.rarity as Rarity] ?? RARITIES.common;
   const mods = describeModifiers(detectModifiers(plate.chars, plate.quality), plate.quality);
+  // server-aligned time: buff expiry comes from the server clock
+  const serverNow = Date.now() + clockOffset;
   const sellPrice =
-    state && moneyMultiplier(state.buffs, Date.now()) > 1
-      ? Math.round(plate.price * moneyMultiplier(state.buffs, Date.now()))
+    state && moneyMultiplier(state.buffs, serverNow) > 1
+      ? Math.round(plate.price * moneyMultiplier(state.buffs, serverNow))
       : null;
   const priceNum = Number(listPrice);
   const payout = marketPayout(Number.isFinite(priceNum) && priceNum >= 1 ? priceNum : plate.price);
@@ -181,7 +183,7 @@ function PlateDetailModal({
 }
 
 export function PlatesScreen() {
-  const { state, setError, refresh, markPlatesSold, stateAt, pendingPlateIds } = useStore();
+  const { state, setError, refresh, markPlatesSold, stateAt, pendingPlateIds, clockOffset } = useStore();
   const [rarityFilter, setRarityFilter] = useState<Rarity | 'all'>('all');
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState<Set<number>>(new Set());
@@ -200,6 +202,9 @@ export function PlatesScreen() {
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
+  // Buff expiry timestamps are server time — align the ticking clock with the
+  // server (clockOffset) so a skewed device clock never stretches the countdown
+  const serverNow = now + clockOffset;
 
   // The grid shows only free plates — equipped ones live in the slots panel.
   // Plates whose spin animation is still running stay hidden until it ends.
@@ -218,7 +223,7 @@ export function PlatesScreen() {
   const user = state.user;
   const allPlates = [...state.equipped, ...state.inventory];
   const slots = user.stats.slots;
-  const moneyMult = moneyMultiplier(state.buffs, now);
+  const moneyMult = moneyMultiplier(state.buffs, serverNow);
   // While a ×2 money buff runs, slot income accrues at double rate
   const incomePerHour = state.equipped.reduce((s, p) => s + p.incomePerHour, 0) * moneyMult;
   const total = allPlates.reduce((s, p) => s + p.price, 0);
@@ -306,7 +311,7 @@ export function PlatesScreen() {
   };
 
   const ownedItems = state ? state.items.filter((i) => i.qty > 0) : [];
-  const runningBuffs = state ? activeBuffs(state.buffs, now) : [];
+  const runningBuffs = state ? activeBuffs(state.buffs, serverNow) : [];
   const ownedQty = new Map(ownedItems.map((i) => [i.itemId, i.qty]));
   // Same rule as the server: free plates only, equipped and listed ones take no place
   const inventoryCap = user.stats.inventoryCap;
@@ -399,7 +404,7 @@ export function PlatesScreen() {
           {runningBuffs.length > 0 && (
             <div className="buff-chips">
               {runningBuffs.map((b) => (
-                <BuffChip key={b.category} itemId={b.itemId} expiresAt={b.expiresAt} now={now} />
+                <BuffChip key={b.category} itemId={b.itemId} expiresAt={b.expiresAt} now={serverNow} />
               ))}
             </div>
           )}
@@ -409,7 +414,7 @@ export function PlatesScreen() {
             <div className="shop-owned-grid">
               {ownedItems.map(({ itemId, qty }) => {
                 const item = SHOP_ITEMS[itemId];
-                const check = canActivate(state.items, state.buffs, itemId, now);
+                const check = canActivate(state.items, state.buffs, itemId, serverNow);
                 const locked = !check.ok;
                 return (
                   <button
