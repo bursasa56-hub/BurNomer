@@ -67,6 +67,7 @@ import {
 import { checkSpinPattern } from './seasonAnticheat.js';
 import { buyListing, cancelListing, getPlayerProfile, getMarket, listPlate } from './market.js';
 import { getBot, broadcastMedia, broadcastText } from './notify.js';
+import { telegramMarkupToHtml } from './markup.js';
 import { adminStats, createPromo, createTemplate, deletePromo, deleteTemplate, listPromos, listTemplates, redeemPromo } from './promo.js';
 import { touchLastSeen } from './presence.js';
 import { accumulatePlaytime, referralInfo, REFERRAL_MILESTONE, REFERRAL_MONEY_REWARD, REFERRAL_PLAYTIME_SECONDS } from './referrals.js';
@@ -887,13 +888,16 @@ export function registerApi(app: FastifyInstance): void {
       return reply.code(400).send({ error: 'Текст рассылки: от 1 до 3500 символов' });
     }
     try {
+      // Telegram-style markers (*bold*, _italic_, …) → safe HTML at send time;
+      // templates and the UI keep showing the raw text
+      const html = telegramMarkupToHtml(text);
       if (hasMedia) {
         // media is one-shot: consumed by the broadcast, nothing stays attached
         const media = consumeBroadcastMedia(mediaId);
         if (!media) return reply.code(400).send({ error: 'Медиа не найдено — прикрепи заново' });
-        return await broadcastMedia(media.kind, media.fileId, text, body?.attachButton === true);
+        return await broadcastMedia(media.kind, media.fileId, html, body?.attachButton === true);
       }
-      return await broadcastText(text, body?.attachButton === true);
+      return await broadcastText(html, body?.attachButton === true, true);
     } catch (e) {
       return reply.code(503).send({ error: e instanceof Error ? e.message : 'Рассылка недоступна' });
     }

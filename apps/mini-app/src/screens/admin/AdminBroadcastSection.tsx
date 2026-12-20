@@ -194,6 +194,10 @@ export function AdminBroadcastSection() {
           }}
         />
 
+        <div className="season-hint">
+          Форматирование как в Telegram: <b>*жирный*</b>, _курсив_, ~~зачёркнутый~~, ||скрытый||, `моно`, [текст](ссылка)
+        </div>
+
         <div className="admin-media-row">
           <input
             ref={fileRef}

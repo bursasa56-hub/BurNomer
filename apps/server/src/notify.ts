@@ -159,8 +159,10 @@ export async function broadcastMedia(
   let sent = 0;
   for (const chatId of chatIds) {
     try {
-      if (kind === 'photo') await bot.api.sendPhoto(chatId, fileId, { caption, ...keyboard });
-      else await bot.api.sendVideo(chatId, fileId, { caption, ...keyboard });
+      // captions carry pre-converted safe HTML (see telegramMarkupToHtml)
+      if (kind === 'photo')
+        await bot.api.sendPhoto(chatId, fileId, { caption, parse_mode: 'HTML', ...keyboard });
+      else await bot.api.sendVideo(chatId, fileId, { caption, parse_mode: 'HTML', ...keyboard });
       sent++;
     } catch {
       // chat not found / blocked bot — skip

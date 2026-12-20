@@ -2,6 +2,7 @@
  *  MSK time (Russia has no DST, so the +3 offset is constant). */
 import { db, type ScheduleRow } from './db/index.js';
 import { broadcastText } from './notify.js';
+import { telegramMarkupToHtml } from './markup.js';
 
 const TIME_RE = /^([01]?\d|2[0-3]):([0-5]\d)$/;
 
@@ -46,7 +47,7 @@ function check(): void {
   const today = now.toISOString().slice(0, 10);
   const row = db.prepare('SELECT last_sent_date FROM broadcast_schedule WHERE id = 1').get() as ScheduleRow;
   if (row.last_sent_date === today) return; // already sent today
-  void broadcastText(s.text, false)
+  void broadcastText(telegramMarkupToHtml(s.text), false, true)
     .then(() => {
       db.prepare('UPDATE broadcast_schedule SET last_sent_date = ? WHERE id = 1').run(today);
       console.log('[scheduler] auto-broadcast sent at MSK', s.timeHm);
