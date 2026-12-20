@@ -73,6 +73,15 @@ test('recordReferralStart notifies the inviter at the /start press, exactly once
     assert.equal(recordReferralStart(inviterTg, inviterTg).ok, false);
     // an unknown inviter is refused
     assert.equal(recordReferralStart(906, 999_999).ok, false);
+
+    // an existing player (already played before) is refused honestly — and the
+    // inviter must NOT receive a false «friend joined» notification
+    sent.length = 0;
+    const friend1Tg = (db.prepare('SELECT tg_id FROM users WHERE id = ?').get(friend) as { tg_id: number }).tg_id;
+    const existing = recordReferralStart(friend1Tg, inviterTg);
+    assert.equal(existing.ok, false);
+    assert.equal(existing.reason, 'existing');
+    assert.equal(sent.length, 0, 'no notification for players who already have an account');
   } finally {
     setNotifyBot(null);
   }

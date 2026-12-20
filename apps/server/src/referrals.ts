@@ -106,11 +106,13 @@ export interface ReferralStartResult {
   ok: boolean;
   /** true when this press is the first one and the inviter has been notified */
   notified: boolean;
-  reason?: 'self' | 'no_inviter' | 'already_bound';
+  reason?: 'self' | 'no_inviter' | 'existing';
 }
 
 /** A friend pressed /start ref_<tgId> in the bot — the trusted signal: notify
- *  the inviter immediately (once) and remember the binding for account creation */
+ *  the inviter immediately (once) and remember the binding for account creation.
+ *  Players with an existing account are refused honestly: binding happens only
+ *  at account creation, so they can never be credited */
 export function recordReferralStart(friendTgId: number, referrerTgId: number): ReferralStartResult {
   if (friendTgId === referrerTgId) return { ok: false, notified: false, reason: 'self' };
   const referrer = db.prepare('SELECT id FROM users WHERE tg_id = ?').get(referrerTgId) as
@@ -119,11 +121,8 @@ export function recordReferralStart(friendTgId: number, referrerTgId: number): R
   if (!referrer) return { ok: false, notified: false, reason: 'no_inviter' };
   const friend = db.prepare('SELECT id FROM users WHERE tg_id = ?').get(friendTgId) as { id: number } | undefined;
   if (friend) {
-    const bound =
-      (db.prepare('SELECT 1 FROM referrals WHERE user_id = ?').get(friend.id) as unknown | undefined) !== undefined ||
-      (db.prepare('SELECT referrer_id FROM users WHERE id = ?').get(friend.id) as { referrer_id: number | null })
-        .referrer_id !== null;
-    if (bound) return { ok: false, notified: false, reason: 'already_bound' };
+    // the account already exists — no binding is possible, do not notify
+    return { ok: false, notified: false, reason: 'existing' };
   }
   const existing = db.prepare('SELECT notified FROM referral_starts WHERE tg_id = ?').get(friendTgId) as
     | { notified: number }
