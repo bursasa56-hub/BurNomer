@@ -172,11 +172,17 @@ const PLAY_WRITE_GAP_MS = 30_000;
  *  playtime and fire referral rewards when thresholds are crossed */
 export function accumulatePlaytime(userId: number, now: number = Date.now()): void {
   const prev = lastPlay.get(userId);
-  lastPlay.set(userId, now);
-  if (prev === undefined) return;
+  if (prev === undefined) {
+    // first request is just the baseline
+    lastPlay.set(userId, now);
+    return;
+  }
   const deltaMs = now - prev;
+  // sub-bucket gap: do NOT move the baseline — partial buckets keep piling up,
+  // so an actively playing client accrues real time despite frequent requests
   if (deltaMs < PLAY_WRITE_GAP_MS) return;
   const creditedMs = Math.min(PLAY_GAP_CAP_MS, deltaMs);
+  lastPlay.set(userId, now);
   db.prepare('UPDATE users SET play_seconds = play_seconds + ? WHERE id = ?').run(
     Math.round(creditedMs / 1000),
     userId,
