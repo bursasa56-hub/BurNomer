@@ -554,11 +554,11 @@ body {
   border-radius: 4px;
 }
 
-/* last two letters: wider cell + extra separation so they never touch */
+/* last two letters: wider cell + slight separation so they never touch */
 .plate-main .plate-cell:nth-child(5),
 .plate-main .plate-cell:nth-child(6) {
-  width: 1.45ch;
-  margin-left: 3px;
+  width: 1.35ch;
+  margin-left: 1.5px;
 }
 
 .plate-cell.is-spinning {

@@ -314,6 +314,8 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
   const baseline = useRef({ spins: 0, upgrades: 0, equipped: 0 });
   const spotRef = useRef<HTMLDivElement[] | null>(null);
   const dbgRef = useRef<HTMLDivElement | null>(null);
+  /** step id whose target was already scrolled into view (once per step) */
+  const scrollDoneRef = useRef<number>(-1);
   const scroller = useScrollLock();
 
   const stepId = open ? clamp(state?.user.tutorialStep ?? WELCOME, WELCOME, FINISH) : 0;
@@ -434,6 +436,7 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
   useEffect(() => {
     setReady(false);
     advancedRef.current = false;
+    scrollDoneRef.current = -1;
     baseline.current = {
       spins: state?.user.spins ?? 0,
       upgrades: state?.upgrades.length ?? 0,
@@ -529,6 +532,12 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
       if (!el) {
         hideAll(layers);
         return;
+      }
+      // bring the target to the screen center ONCE per step — on tall pages
+      // (profile menu etc.) it may start below the fold
+      if (scrollDoneRef.current !== stepId) {
+        scrollDoneRef.current = stepId;
+        el.scrollIntoView({ block: 'center' });
       }
       // ready pause: the action is confirmed — dim everything, no highlight,
       // nothing is clickable until the coach advances
