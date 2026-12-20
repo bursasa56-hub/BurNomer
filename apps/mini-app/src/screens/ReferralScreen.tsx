@@ -74,7 +74,7 @@ export function ReferralScreen() {
             <div className="shop-section-title">КАК ЭТО РАБОТАЕТ</div>
             <div className="ref-step">
               <span className="ref-step-num">1</span>
-              <span>Отправь ссылку друзьям — они жмут и сразу попадают в игру</span>
+              <span>Отправь ссылку другу — он нажмёт «Старт» в боте и пройдёт короткую проверку</span>
             </div>
             <div className="ref-step">
               <span className="ref-step-num">2</span>

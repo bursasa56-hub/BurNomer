@@ -19,8 +19,13 @@ function appKeyboardBody() {
     : {};
 }
 
-/** The bot's own @username (from getMe) — used to build referral deep links */
-export const botInfo: { username: string | null } = { username: null };
+/** The bot's own @username and Main-Mini-App flag (from getMe) — used to build
+ *  referral deep links. Without an attached Main Mini App, ?startapp= links do
+ *  NOT open the app — the ?start= command format is used instead */
+export const botInfo: { username: string | null; hasMainWebApp: boolean } = {
+  username: null,
+  hasMainWebApp: false,
+};
 
 /** ref_ payload of the pending referral captcha, per friend (for the join button) */
 const pendingRefPayload = new Map<number, string>();
@@ -134,7 +139,12 @@ export function createBot(): Bot | null {
     if (res.status === 'solved') {
       const payload = pendingRefPayload.get(fromId);
       pendingRefPayload.delete(fromId);
-      const joinUrl = payload && botInfo.username ? `https://t.me/${botInfo.username}?startapp=${payload}` : null;
+      // with a Main Mini App attached, the startapp link opens the app directly;
+      // otherwise the plain web_app button is the only reliable entry
+      const joinUrl =
+        payload && botInfo.username && botInfo.hasMainWebApp
+          ? `https://t.me/${botInfo.username}?startapp=${payload}`
+          : null;
       const keyboard = joinUrl
         ? {
             reply_markup: {
@@ -152,7 +162,7 @@ export function createBot(): Bot | null {
           '✅ Проверка пройдена!',
           '',
           'Тебя пригласили в BurNomer — игру про автомобильные номера.',
-          'Жми «Играть по приглашению»: создашь аккаунт, привязанный к пригласившему,',
+          'Нажми кнопку ниже: создашь аккаунт, привязанный к пригласившему,',
           'и он получит награду, когда ты поиграешь 5 минут.',
         ].join('\n'),
         keyboard,
@@ -308,6 +318,7 @@ export async function startBot(bot: Bot): Promise<'webhook' | 'polling'> {
   if (config.webhookUrl) {
     await bot.init();
     botInfo.username = bot.botInfo.username ?? null;
+    botInfo.hasMainWebApp = bot.botInfo.has_main_web_app === true;
     await bot.api.setWebhook(`${config.webhookUrl}/bot/${config.webhookSecret}`, {
       drop_pending_updates: false,
     });
@@ -318,6 +329,7 @@ export async function startBot(bot: Bot): Promise<'webhook' | 'polling'> {
     drop_pending_updates: true,
     onStart: () => {
       botInfo.username = bot.botInfo.username ?? null;
+      botInfo.hasMainWebApp = bot.botInfo.has_main_web_app === true;
       console.log('[bot] long polling started');
     },
   });

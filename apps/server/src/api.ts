@@ -150,8 +150,15 @@ export function registerApi(app: FastifyInstance): void {
   app.get('/api/referral', async (request) => {
     const user = (request as unknown as { user: UserRow }).user;
     const username = botInfo.username;
+    // ?start= (bot deep link) works for every bot; ?startapp= only opens the
+    // app when a Main Mini App is attached in BotFather
+    const link = username
+      ? botInfo.hasMainWebApp
+        ? `https://t.me/${username}?startapp=ref_${user.tg_id}`
+        : `https://t.me/${username}?start=ref_${user.tg_id}`
+      : null;
     return {
-      link: username ? `https://t.me/${username}?startapp=ref_${user.tg_id}` : null,
+      link,
       ...referralInfo(user.id),
       moneyReward: REFERRAL_MONEY_REWARD,
       playtimeSeconds: REFERRAL_PLAYTIME_SECONDS,
