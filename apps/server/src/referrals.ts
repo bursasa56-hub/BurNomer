@@ -72,20 +72,94 @@ export function bindReferral(userId: number, referrerId: number): boolean {
   });
   tx();
 
-  // tell the inviter right away: the friend has to play 5 minutes to pay out
-  const friend = db.prepare('SELECT username FROM users WHERE id = ?').get(userId) as { username: string | null };
+  // tell the inviter right away — unless the /start press in the bot already did
+  const friend = db.prepare('SELECT tg_id, username FROM users WHERE id = ?').get(userId) as {
+    tg_id: number;
+    username: string | null;
+  };
   const inviter = db.prepare('SELECT tg_id FROM users WHERE id = ?').get(referrerId) as { tg_id: number };
-  const name = friend.username ? `@${esc(friend.username)}` : 'Новый игрок';
+  const startRow = db.prepare('SELECT notified FROM referral_starts WHERE tg_id = ?').get(friend.tg_id) as
+    | { notified: number }
+    | undefined;
+  if (!startRow?.notified) {
+    const name = friend.username ? `@${esc(friend.username)}` : 'Новый игрок';
+    dm(
+      inviter.tg_id,
+      [
+        `🔗 По твоей ссылке перешёл <b>${name}</b>!`,
+        '',
+        `Он должен поиграть <b>5 минут</b> — как только выполнит, тебе начислят <b>${REFERRAL_MONEY_REWARD.toLocaleString('ru-RU')} ₽</b>.`,
+        'Прогресс смотри в разделе «Реферальная система».',
+      ].join('\n'),
+    );
+    db
+      .prepare(
+        `INSERT INTO referral_starts (tg_id, referrer_tg_id, notified, created_at) VALUES (?, ?, 1, ?)
+         ON CONFLICT(tg_id) DO UPDATE SET notified = 1`,
+      )
+      .run(friend.tg_id, inviter.tg_id, Date.now());
+  }
+  return true;
+}
+
+export interface ReferralStartResult {
+  ok: boolean;
+  /** true when this press is the first one and the inviter has been notified */
+  notified: boolean;
+  reason?: 'self' | 'no_inviter' | 'already_bound';
+}
+
+/** A friend pressed /start ref_<tgId> in the bot — the trusted signal: notify
+ *  the inviter immediately (once) and remember the binding for account creation */
+export function recordReferralStart(friendTgId: number, referrerTgId: number): ReferralStartResult {
+  if (friendTgId === referrerTgId) return { ok: false, notified: false, reason: 'self' };
+  const referrer = db.prepare('SELECT id FROM users WHERE tg_id = ?').get(referrerTgId) as
+    | { id: number }
+    | undefined;
+  if (!referrer) return { ok: false, notified: false, reason: 'no_inviter' };
+  const friend = db.prepare('SELECT id FROM users WHERE tg_id = ?').get(friendTgId) as { id: number } | undefined;
+  if (friend) {
+    const bound =
+      (db.prepare('SELECT 1 FROM referrals WHERE user_id = ?').get(friend.id) as unknown | undefined) !== undefined ||
+      (db.prepare('SELECT referrer_id FROM users WHERE id = ?').get(friend.id) as { referrer_id: number | null })
+        .referrer_id !== null;
+    if (bound) return { ok: false, notified: false, reason: 'already_bound' };
+  }
+  const existing = db.prepare('SELECT notified FROM referral_starts WHERE tg_id = ?').get(friendTgId) as
+    | { notified: number }
+    | undefined;
+  if (existing?.notified) return { ok: true, notified: false };
+  db
+    .prepare(
+      `INSERT INTO referral_starts (tg_id, referrer_tg_id, notified, created_at) VALUES (?, ?, 1, ?)
+       ON CONFLICT(tg_id) DO UPDATE SET notified = 1`,
+    )
+    .run(friendTgId, referrerTgId, Date.now());
+  const inviter = db.prepare('SELECT tg_id FROM users WHERE id = ?').get(referrer.id) as { tg_id: number };
   dm(
     inviter.tg_id,
     [
-      `🔗 По твоей ссылке перешёл <b>${name}</b>!`,
+      `🔗 По твоей ссылке перешёл друг и нажал «Старт»!`,
       '',
-      `Он должен поиграть <b>5 минут</b> — как только выполнит, тебе начислят <b>${REFERRAL_MONEY_REWARD.toLocaleString('ru-RU')} ₽</b>.`,
+      `Теперь ему нужно поиграть <b>5 минут</b> — как только выполнит, тебе начислят <b>${REFERRAL_MONEY_REWARD.toLocaleString('ru-RU')} ₽</b>.`,
       'Прогресс смотри в разделе «Реферальная система».',
     ].join('\n'),
   );
-  return true;
+  return { ok: true, notified: true };
+}
+
+/** Bind a freshly created account from its trusted /start ref_ record (the
+ *  friend may open the mini app without the startapp deep link) */
+export function bindFromStartRecord(userId: number, tgId: number): boolean {
+  const record = db.prepare('SELECT referrer_tg_id FROM referral_starts WHERE tg_id = ?').get(tgId) as
+    | { referrer_tg_id: number }
+    | undefined;
+  if (!record) return false;
+  const referrer = db.prepare('SELECT id FROM users WHERE tg_id = ?').get(record.referrer_tg_id) as
+    | { id: number }
+    | undefined;
+  if (!referrer) return false;
+  return bindReferral(userId, referrer.id);
 }
 
 const lastPlay = new Map<number, number>();

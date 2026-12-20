@@ -6,8 +6,14 @@ process.env.DB_PATH = ':memory:';
 
 const { db } = await import('./db/index.js');
 const { grantItem } = await import('./game.js');
-const { bindReferral, accumulatePlaytime, referralInfo, REFERRAL_MONEY_REWARD, REFERRAL_PLAYTIME_SECONDS } =
-  await import('./referrals.js');
+const {
+  bindReferral,
+  accumulatePlaytime,
+  referralInfo,
+  recordReferralStart,
+  REFERRAL_MONEY_REWARD,
+  REFERRAL_PLAYTIME_SECONDS,
+} = await import('./referrals.js');
 
 const now = Date.now();
 let inviter = 0;
@@ -35,6 +41,82 @@ test('bindReferral links a fresh account to the inviter', () => {
   };
   assert.equal(row.referrer_id, inviter);
   assert.equal((db.prepare('SELECT referrer_id FROM users WHERE id = ?').get(friend) as { referrer_id: number }).referrer_id, inviter);
+});
+
+test('recordReferralStart notifies the inviter at the /start press, exactly once', async () => {
+  const { setNotifyBot } = await import('./notify.js');
+  const sent: Array<{ chat: unknown; text: string }> = [];
+  try {
+    setNotifyBot({
+      api: {
+        sendMessage: async (chat: unknown, text: string) => {
+          sent.push({ chat, text });
+          return {};
+        },
+      },
+    } as never);
+    const inviterTg = (db.prepare('SELECT tg_id FROM users WHERE id = ?').get(inviter) as { tg_id: number }).tg_id;
+    // friend5 presses /start ref_<inviterTg> — no account yet
+    const first = recordReferralStart(905, inviterTg);
+    assert.equal(first.ok, true);
+    assert.equal(first.notified, true, 'the first press notifies the inviter');
+    assert.ok(sent.some((m) => m.chat === inviterTg && m.text.includes('перешёл')));
+
+    // pressing again must not spam the inviter
+    sent.length = 0;
+    const again = recordReferralStart(905, inviterTg);
+    assert.equal(again.ok, true);
+    assert.equal(again.notified, false, 'a repeated press stays silent');
+    assert.equal(sent.length, 0);
+
+    // self-invite is refused
+    assert.equal(recordReferralStart(inviterTg, inviterTg).ok, false);
+    // an unknown inviter is refused
+    assert.equal(recordReferralStart(906, 999_999).ok, false);
+  } finally {
+    setNotifyBot(null);
+  }
+});
+
+test('bindReferral skips its own notification when the start press already notified', async () => {
+  const { setNotifyBot } = await import('./notify.js');
+  const sent: Array<{ chat: unknown; text: string }> = [];
+  try {
+    setNotifyBot({
+      api: {
+        sendMessage: async (chat: unknown, text: string) => {
+          sent.push({ chat, text });
+          return {};
+        },
+      },
+    } as never);
+    const inviterId = inviter;
+    const inviterTg = (db.prepare('SELECT tg_id FROM users WHERE id = ?').get(inviterId) as { tg_id: number }).tg_id;
+    // friend5 pressed /start earlier (notified=true), now creates the account
+    const friend5 = Number(
+      db
+        .prepare('INSERT INTO users (tg_id, username, balance, last_collect_at, created_at) VALUES (?, ?, ?, ?, ?)')
+        .run(905, 'friend5', 1000, now, now).lastInsertRowid,
+    );
+    sent.length = 0;
+    assert.equal(bindReferral(friend5, inviterId), true);
+    assert.equal(sent.length, 0, 'no duplicate «joined» message after the /start notification');
+    const row = db.prepare('SELECT referrer_id FROM referrals WHERE user_id = ?').get(friend5) as {
+      referrer_id: number;
+    };
+    assert.equal(row.referrer_id, inviterId);
+
+    // a friend who binds WITHOUT a prior /start still notifies
+    const friend6 = Number(
+      db
+        .prepare('INSERT INTO users (tg_id, username, balance, last_collect_at, created_at) VALUES (?, ?, ?, ?, ?)')
+        .run(906, 'friend6', 1000, now, now).lastInsertRowid,
+    );
+    assert.equal(bindReferral(friend6, inviterId), true);
+    assert.ok(sent.some((m) => m.text.includes('перешёл')), 'the startapp-only path still notifies');
+  } finally {
+    setNotifyBot(null);
+  }
 });
 
 test('binding sends the inviter a «friend joined» notification', async () => {
@@ -124,9 +206,11 @@ test('a buff lands in the inventory on every 2nd qualified friend, luck_x5 rarel
   // friend4 qualifies → 4 qualified → the second milestone pays out
   for (let i = 0; i < 12; i++) accumulatePlaytime(friend4, now + i * 30_000);
   const items = inviterItems();
-  assert.equal(items.length, 2);
+  // both rolls may land on the same item — grantItem stacks the qty
+  const totalQty = items.reduce((s, i) => s + i.qty, 0);
+  assert.equal(totalQty, 2);
   for (const item of items) {
-    assert.equal(item.qty, 1);
+    assert.ok(item.qty >= 1);
     assert.ok(['luck_x5', 'speed_10', 'money_10'].includes(item.item_id), `got ${item.item_id}`);
   }
   assert.equal((db.prepare('SELECT ref_buff_paid FROM users WHERE id = ?').get(inviter) as { ref_buff_paid: number }).ref_buff_paid, 2);
@@ -145,8 +229,9 @@ test('pickRefBuff: luck_x5 is the rare roll (~10%), speed and money are common',
 
 test('referralInfo reports counts, progress and the paid milestones', () => {
   const info = referralInfo(inviter);
-  // 4 qualified friends, 2 paid buff milestones (every 2nd friend)
-  assert.equal(info.invited, 4);
+  // 6 bound friends (friend, friend4, friend2, friend3, friend5, friend6);
+  // 4 qualified them (friend5/friend6 never accrued), 2 buff milestones paid
+  assert.equal(info.invited, 6);
   assert.equal(info.qualified, 4);
   assert.equal(info.buffMilestonesPaid, 2);
   assert.deepEqual(info.nextMilestone, { done: 2, target: 2 });

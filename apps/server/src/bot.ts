@@ -6,6 +6,8 @@ import { grantItem } from './game.js';
 import { grantPremium, getActivePass } from './pass.js';
 import { creditSeasonItem } from './season.js';
 import { verifyWheelToken } from './wheel.js';
+import { recordReferralStart } from './referrals.js';
+import { checkBotCaptcha, hasPendingBotCaptcha, issueBotCaptcha, pendingTaskText } from './botCaptcha.js';
 
 function appKeyboardBody() {
   return config.webappUrl.startsWith('https://')
@@ -20,37 +22,56 @@ function appKeyboardBody() {
 /** The bot's own @username (from getMe) — used to build referral deep links */
 export const botInfo: { username: string | null } = { username: null };
 
+/** ref_ payload of the pending referral captcha, per friend (for the join button) */
+const pendingRefPayload = new Map<number, string>();
+
+function captchaTaskText(tgId: number): string | null {
+  return pendingTaskText(tgId);
+}
+
 export function createBot(): Bot | null {
   if (!config.botToken) return null;
   const bot = new Bot(config.botToken);
 
   bot.command('start', async (ctx) => {
     const payload = (ctx.match ?? '').toString().trim();
-    // Referral deep link (/start ref_<tgId>): greet the invited friend and hand
-    // out the startapp link — opening it passes the payload into the mini app
+    // Referral deep link (/start ref_<tgId>): notify the inviter right away,
+    // then gate the friend behind a bot-chat captcha before they can proceed
     if (payload.startsWith('ref_')) {
-      const joinUrl = botInfo.username ? `https://t.me/${botInfo.username}?startapp=${payload}` : null;
-      const keyboard = joinUrl
-        ? {
-            reply_markup: {
-              inline_keyboard: [
-                [{ text: '🎰 Играть по приглашению', url: joinUrl }],
-                ...(config.webappUrl.startsWith('https://')
-                  ? [[{ text: 'Открыть BurNomer', web_app: { url: config.webappUrl } }]]
-                  : []),
-              ],
-            },
-          }
-        : appKeyboardBody();
+      const refTgId = Number(payload.slice(4));
+      const fromTgId = ctx.from?.id ?? 0;
+      const result =
+        Number.isFinite(refTgId) && refTgId > 0
+          ? recordReferralStart(fromTgId, refTgId)
+          : { ok: false as const, notified: false, reason: 'no_inviter' as const };
+      if (!result.ok) {
+        await ctx.reply(
+          result.reason === 'self'
+            ? '🙂 Это твоя же ссылка — приглашать самого себя не получится.'
+            : 'Эта ссылка недействительна. Попроси у друга новую или открой BurNomer из меню ниже.',
+          appKeyboardBody(),
+        );
+        return;
+      }
+      // captcha gate: solve before using the bot
+      pendingRefPayload.set(fromTgId, payload);
+      const task = issueBotCaptcha(fromTgId);
       await ctx.reply(
         [
           '🎉 Тебя пригласили в BurNomer — игру про автомобильные номера!',
           '',
-          'Жми «Играть по приглашению»: создашь аккаунт, привязанный к пригласившему,',
-          'и он получит награду, когда ты поиграешь 5 минут.',
+          `🔐 Сначала подтверди, что ты не робот: реши пример <b>${task}</b> и отправь ответ числом.`,
         ].join('\n'),
-        keyboard,
+        { parse_mode: 'HTML' },
       );
+      return;
+    }
+    // a pending referral captcha gates the bot until it is solved
+    const fromId = ctx.from?.id ?? 0;
+    if (hasPendingBotCaptcha(fromId)) {
+      await ctx.reply(`🔐 Сначала реши пример: <b>${captchaTaskText(fromId) ?? issueBotCaptcha(fromId)}</b> — и отправь ответ числом.`, {
+        parse_mode: 'HTML',
+      });
       return;
     }
     const canWebApp = config.webappUrl.startsWith('https://');
@@ -79,6 +100,15 @@ export function createBot(): Bot | null {
   });
 
   bot.command('help', async (ctx) => {
+    // the referral captcha gate applies to help too
+    const fromId = ctx.from?.id ?? 0;
+    if (hasPendingBotCaptcha(fromId)) {
+      await ctx.reply(
+        `🔐 Сначала реши пример: <b>${captchaTaskText(fromId) ?? issueBotCaptcha(fromId)}</b> — и отправь ответ числом.`,
+        { parse_mode: 'HTML' },
+      );
+      return;
+    }
     await ctx.reply(
       [
         'Как играть:',
@@ -95,6 +125,57 @@ export function createBot(): Bot | null {
 
   // Telegram Stars payments: confirm checkout, then deliver the item.
   bot.on('pre_checkout_query', (ctx) => ctx.answerPreCheckoutQuery(true));
+
+  // Referral captcha answers: plain text while a task is pending
+  bot.on('message:text', async (ctx) => {
+    const fromId = ctx.from?.id ?? 0;
+    if (!hasPendingBotCaptcha(fromId)) return;
+    const res = checkBotCaptcha(fromId, ctx.message.text);
+    if (res.status === 'solved') {
+      const payload = pendingRefPayload.get(fromId);
+      pendingRefPayload.delete(fromId);
+      const joinUrl = payload && botInfo.username ? `https://t.me/${botInfo.username}?startapp=${payload}` : null;
+      const keyboard = joinUrl
+        ? {
+            reply_markup: {
+              inline_keyboard: [
+                [{ text: '🎰 Играть по приглашению', url: joinUrl }],
+                ...(config.webappUrl.startsWith('https://')
+                  ? [[{ text: 'Открыть BurNomer', web_app: { url: config.webappUrl } }]]
+                  : []),
+              ],
+            },
+          }
+        : appKeyboardBody();
+      await ctx.reply(
+        [
+          '✅ Проверка пройдена!',
+          '',
+          'Тебя пригласили в BurNomer — игру про автомобильные номера.',
+          'Жми «Играть по приглашению»: создашь аккаунт, привязанный к пригласившему,',
+          'и он получит награду, когда ты поиграешь 5 минут.',
+        ].join('\n'),
+        keyboard,
+      );
+      return;
+    }
+    if (res.status === 'wrong') {
+      if (res.taskText) {
+        await ctx.reply(`❌ Не подошло. Новый пример: <b>${res.taskText}</b> — отправь ответ числом.`, {
+          parse_mode: 'HTML',
+        });
+      } else {
+        await ctx.reply(
+          `❌ Не подошло. Осталось попыток: <b>${res.attemptsLeft}</b>. Пример: <b>${captchaTaskText(fromId)}</b>.`,
+          { parse_mode: 'HTML' },
+        );
+      }
+      return;
+    }
+    // expired → fresh task
+    const task = issueBotCaptcha(fromId);
+    await ctx.reply(`⏰ Время вышло. Новый пример: <b>${task}</b> — отправь ответ числом.`, { parse_mode: 'HTML' });
+  });
 
   bot.on('message:successful_payment', async (ctx) => {
     const payment = ctx.message.successful_payment;

@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { db, type UserRow } from './db/index.js';
 import { START_BALANCE } from '@burnomer/shared';
 import { config } from './config.js';
-import { bindReferral } from './referrals.js';
+import { bindFromStartRecord, bindReferral } from './referrals.js';
 
 export interface TelegramUser {
   id: number;
@@ -114,13 +114,16 @@ export function getOrCreateUser(
     .run(tgId, username, photoUrl, START_BALANCE, now, now);
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(info.lastInsertRowid) as UserRow;
 
-  // Referral binding: brand-new accounts only, referrer resolved by Telegram id
+  // Referral binding: brand-new accounts only, referrer resolved by Telegram id.
+  // Preferred: the startapp payload; fallback: the trusted /start ref_ record
+  let bound = false;
   if (startParam?.startsWith('ref_')) {
     const refTgId = Number(startParam.slice(4));
     if (Number.isFinite(refTgId) && refTgId > 0) {
       const referrer = db.prepare('SELECT id FROM users WHERE tg_id = ?').get(refTgId) as { id: number } | undefined;
-      if (referrer && referrer.id !== user.id) bindReferral(user.id, referrer.id);
+      if (referrer && referrer.id !== user.id) bound = bindReferral(user.id, referrer.id);
     }
   }
+  if (!bound) bindFromStartRecord(user.id, tgId);
   return user;
 }

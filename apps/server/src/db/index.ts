@@ -400,6 +400,18 @@ CREATE TABLE IF NOT EXISTS referrals (
 );
 CREATE INDEX IF NOT EXISTS idx_referrals_referrer ON referrals(referrer_id);
 `);
+
+/** Trusted /start ref_ presses in the bot: the inviter is notified right away
+ *  (notified = no duplicate when the account later binds) and the record binds
+ *  the referral at account creation even without a startapp deep link */
+db.exec(`
+CREATE TABLE IF NOT EXISTS referral_starts (
+  tg_id INTEGER PRIMARY KEY,
+  referrer_tg_id INTEGER NOT NULL,
+  notified INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+`);
 // quest_progress.claimed_at — added manually (not via addColumnIfMissing) so
 // the backfill runs exactly once: rows completed by the OLD build had their
 // XP paid instantly on completion, so they must land as already claimed
