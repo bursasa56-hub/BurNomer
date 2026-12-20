@@ -532,7 +532,7 @@ body {
   flex: none;
   display: flex;
   justify-content: space-between;
-  gap: 3px;
+  gap: 4px;
   background: linear-gradient(180deg, #fdfdfe, #f3f5f8);
   border: 1.5px solid #1a1d24;
   border-radius: 8px;
@@ -552,6 +552,13 @@ body {
   width: 1.2ch;
   text-align: center;
   border-radius: 4px;
+}
+
+/* last two letters: wider cell + extra separation so they never touch */
+.plate-main .plate-cell:nth-child(5),
+.plate-main .plate-cell:nth-child(6) {
+  width: 1.45ch;
+  margin-left: 3px;
 }
 
 .plate-cell.is-spinning {

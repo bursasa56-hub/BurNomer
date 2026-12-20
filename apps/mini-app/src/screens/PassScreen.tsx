@@ -43,7 +43,7 @@ export function PassScreen() {
   const load = () => api.passScreen().then(setData).catch(() => {});
 
   const claim = async (level: number, track: PassTrack) => {
-    if (busy || tutorialOpen) return;
+    if (busy) return;
     setBusy(true);
     try {
       await api.passClaim(level, track);
@@ -103,7 +103,7 @@ export function PassScreen() {
   );
 
   const claimQuestXp = async (id: string) => {
-    if (busy || tutorialOpen) return;
+    if (busy) return;
     setBusy(true);
     try {
       const { xp } = await api.questClaim(id);

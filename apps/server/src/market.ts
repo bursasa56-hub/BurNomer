@@ -168,6 +168,8 @@ export function buyListing(
   const res = tx();
   if (!res.ok) return res;
   user.balance -= listing.price;
+  // buyer-side quest progress
+  trackQuest(user.id, 'buy_market', 1);
   // seller-side quest progress: a MARKET sale (player-to-player)
   trackQuest(listing.seller_id, 'sell_on_market', 1);
   trackQuest(listing.seller_id, 'sell_10', 1);

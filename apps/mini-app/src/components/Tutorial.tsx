@@ -226,7 +226,7 @@ const STEPS: Record<number, StepDef> = {
     target: '[data-tut="pass-quests-daily"]',
     rings: ['[data-tut="pass-quests-daily"]'],
     title: 'Ежедневные задания',
-    text: 'Каждый день — список заданий. Выполнил — получил +300 XP автоматически.',
+    text: 'Каждый день — список заданий. Выполняй их и жми «Забрать», чтобы получить +300 XP.',
     cta: 'ДАЛЬШЕ',
     unlocked: true,
   },
@@ -413,9 +413,21 @@ export function Tutorial({ open, onClose, navigate, screen }: TutorialProps) {
   // pinning — on Android they froze scrolling on every page while the tour
   // was open. The coach just highlights targets; the screen scrolls freely
 
-  // NOTE: no document-level touchmove/wheel blocking and no per-frame scroll
-  // pinning — on Android they froze scrolling on every page while the tour
-  // was open. The coach just highlights targets; the screen scrolls freely
+  // Lock manual scrolling on LOCKED steps (unlocked steps scroll freely).
+  // Android root cause was disableVerticalSwipes — fixed separately, so the
+  // lock itself is safe again and works as intended on every platform
+  useEffect(() => {
+    if (!open) return;
+    const cur = STEPS[stepId];
+    if (cur?.kind === 'click' && cur.unlocked) return;
+    const block = (e: Event) => e.preventDefault();
+    document.addEventListener('wheel', block, { passive: false, capture: true });
+    document.addEventListener('touchmove', block, { passive: false, capture: true });
+    return () => {
+      document.removeEventListener('wheel', block, { capture: true } as EventListenerOptions);
+      document.removeEventListener('touchmove', block, { capture: true } as EventListenerOptions);
+    };
+  }, [open, stepId]);
 
   // Reset transient state on every step change — unlocked steps keep the
   // player's scroll position (no teleport to the top)
