@@ -10,7 +10,7 @@ import { SHOP_ITEMS, type ShopItemId } from '@burnomer/shared';
 export const REFERRAL_MONEY_REWARD = 50_000;
 export const REFERRAL_PLAYTIME_SECONDS = 300;
 /** A buff reward for every N qualified friends */
-export const REFERRAL_MILESTONE = 2;
+export const REFERRAL_MILESTONE = 5;
 /** Mid-priced buffs with weights: the ×5 luck potion is strong, so it drops
  *  rarely (~10%); speed and money are the everyday rolls */
 const REF_BUFF_POOL: Array<{ id: ShopItemId; weight: number }> = [

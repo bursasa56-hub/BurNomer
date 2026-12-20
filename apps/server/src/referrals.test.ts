@@ -219,37 +219,36 @@ test('crossing the 5-minute line qualifies the friend once and pays the inviter'
   );
 });
 
-test('a buff lands in the inventory on every 2nd qualified friend, luck_x5 rarely', () => {
+test('a buff lands in the inventory on every 5th qualified friend, luck_x5 rarely', () => {
   const inviterItems = () =>
     (db.prepare('SELECT item_id, qty FROM items WHERE user_id = ?').all(inviter) as Array<{ item_id: string; qty: number }>);
-  // entering state: activeplayer + friend already qualified = milestone #1 paid
-  assert.equal(inviterItems().reduce((s, i) => s + i.qty, 0), 1, 'one buff for the first milestone');
-  assert.equal((db.prepare('SELECT ref_buff_paid FROM users WHERE id = ?').get(inviter) as { ref_buff_paid: number }).ref_buff_paid, 1);
+  // entering state: activeplayer + friend qualified = 2 of 5 — no milestone yet
+  assert.equal(inviterItems().reduce((s, i) => s + i.qty, 0), 0, 'no buff below the 5-friend milestone');
+  assert.equal((db.prepare('SELECT ref_buff_paid FROM users WHERE id = ?').get(inviter) as { ref_buff_paid: number }).ref_buff_paid, 0);
 
   // friends 2 and 3 join the program
   assert.equal(bindReferral(friend2, inviter), true);
   assert.equal(bindReferral(friend3, inviter), true);
 
-  // friend2 qualifies → 3 qualified = still one paid milestone (next at 4)
+  // friend2 qualifies → 3 of 5 — still nothing
   for (let i = 0; i < 12; i++) accumulatePlaytime(friend2, now + i * 30_000);
-  assert.equal(inviterItems().reduce((s, i) => s + i.qty, 0), 1);
-  assert.equal((db.prepare('SELECT ref_buff_paid FROM users WHERE id = ?').get(inviter) as { ref_buff_paid: number }).ref_buff_paid, 1);
+  assert.equal(inviterItems().reduce((s, i) => s + i.qty, 0), 0);
+  assert.equal((db.prepare('SELECT ref_buff_paid FROM users WHERE id = ?').get(inviter) as { ref_buff_paid: number }).ref_buff_paid, 0);
 
-  // friend3 qualifies → 4 qualified → the second milestone pays out
+  // friend3 qualifies → 4 of 5 — still nothing
   for (let i = 0; i < 12; i++) accumulatePlaytime(friend3, now + i * 30_000);
+  assert.equal(inviterItems().reduce((s, i) => s + i.qty, 0), 0);
+
+  // friend4 qualifies → 5 of 5 → the milestone pays out for the first time
+  for (let i = 0; i < 12; i++) accumulatePlaytime(friend4, now + i * 30_000);
   const items = inviterItems();
-  // both rolls may land on the same item — grantItem stacks the qty
   const totalQty = items.reduce((s, i) => s + i.qty, 0);
-  assert.equal(totalQty, 2);
+  assert.equal(totalQty, 1);
   for (const item of items) {
     assert.ok(item.qty >= 1);
     assert.ok(['luck_x5', 'speed_10', 'money_10'].includes(item.item_id), `got ${item.item_id}`);
   }
-  assert.equal((db.prepare('SELECT ref_buff_paid FROM users WHERE id = ?').get(inviter) as { ref_buff_paid: number }).ref_buff_paid, 2);
-
-  // friend4 qualifies → 5 qualified = no new milestone (next at 6)
-  for (let i = 0; i < 12; i++) accumulatePlaytime(friend4, now + i * 30_000);
-  assert.equal(inviterItems().reduce((s, i) => s + i.qty, 0), 2);
+  assert.equal((db.prepare('SELECT ref_buff_paid FROM users WHERE id = ?').get(inviter) as { ref_buff_paid: number }).ref_buff_paid, 1);
   // grantItem sanity: the item is activatable from the inventory
   assert.ok(grantItem, 'grantItem used for the reward');
 });
@@ -265,11 +264,11 @@ test('pickRefBuff: luck_x5 is the rare roll (~10%), speed and money are common',
 
 test('referralInfo reports counts, progress and the paid milestones', () => {
   const info = referralInfo(inviter);
-  // 7 bound friends; 5 qualified (friend5/friend6 never accrued), 2 milestones
+  // 7 bound friends; 5 qualified (friend5/friend6 never accrued), 1 milestone
   assert.equal(info.invited, 7);
   assert.equal(info.qualified, 5);
-  assert.equal(info.buffMilestonesPaid, 2);
-  assert.deepEqual(info.nextMilestone, { done: 1, target: 2 });
+  assert.equal(info.buffMilestonesPaid, 1);
+  assert.deepEqual(info.nextMilestone, { done: 5, target: 5 });
   const stranger = referralInfo(friend);
   assert.equal(stranger.invited, 0);
   assert.equal(stranger.qualified, 0);
