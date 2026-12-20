@@ -2904,18 +2904,9 @@ body {
   line-height: 1.4;
 }
 
-/* Shop tab: scrolling frame like the collection */
+/* Shop tab: the whole shop scrolls with the page (no inner scroll frame) */
 .shop-scroll {
-  max-height: calc(100dvh - 236px - var(--safe-bottom));
-  min-height: 320px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
-  touch-action: pan-y;
-  padding-right: 2px;
   padding-bottom: 6px;
-  scrollbar-width: thin;
-  scrollbar-color: var(--border-strong) transparent;
 }
 
 .shop-scroll::-webkit-scrollbar {
@@ -3744,7 +3735,6 @@ body {
 }
 
 .collection-scroll::-webkit-scrollbar,
-.shop-scroll::-webkit-scrollbar,
 .market-scroll::-webkit-scrollbar,
 .history-scroll::-webkit-scrollbar,
 .modal::-webkit-scrollbar {
