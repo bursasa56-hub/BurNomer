@@ -383,6 +383,23 @@ addColumnIfMissing('users', 'last_active_date TEXT');
 addColumnIfMissing('users', 'pass_seen_pass_id INTEGER');
 /** Slot income already earned but not collected from REMOVED plates — stays claimable */
 addColumnIfMissing('users', 'frozen_income INTEGER NOT NULL DEFAULT 0');
+/** Referral system: users.id of the inviter (bound once, at account creation) */
+addColumnIfMissing('users', 'referrer_id INTEGER');
+/** Accumulated active playtime in seconds — drives the 5-minute referral goal */
+addColumnIfMissing('users', 'play_seconds INTEGER NOT NULL DEFAULT 0');
+/** How many «every 3 qualified friends» buff milestones were already paid out */
+addColumnIfMissing('users', 'ref_buff_paid INTEGER NOT NULL DEFAULT 0');
+
+/** Referral bindings: who invited whom and when the friend qualified (5 min) */
+db.exec(`
+CREATE TABLE IF NOT EXISTS referrals (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  referrer_id INTEGER NOT NULL,
+  bound_at INTEGER NOT NULL,
+  qualified_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_referrals_referrer ON referrals(referrer_id);
+`);
 // quest_progress.claimed_at — added manually (not via addColumnIfMissing) so
 // the backfill runs exactly once: rows completed by the OLD build had their
 // XP paid instantly on completion, so they must land as already claimed
@@ -439,6 +456,9 @@ export interface UserRow {
   streak_days: number;
   last_active_date: string | null;
   pass_seen_pass_id: number | null;
+  referrer_id: number | null;
+  play_seconds: number;
+  ref_buff_paid: number;
 }
 
 export interface PlateRow {

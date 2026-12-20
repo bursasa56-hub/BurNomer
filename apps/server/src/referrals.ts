@@ -1,0 +1,155 @@
+/** Referral system: players invite friends with a t.me deep link, the binding
+ *  happens server-side when the friend's account is created. A friend who
+ *  plays for 5+ active minutes pays the inviter 50 000; every 3rd qualified
+ *  friend also drops a random mid-tier buff item into the inviter's inventory */
+import { db } from './db/index.js';
+import { grantItem } from './game.js';
+import { getBot } from './notify.js';
+import { SHOP_ITEMS, type ShopItemId } from '@burnomer/shared';
+
+export const REFERRAL_MONEY_REWARD = 50_000;
+export const REFERRAL_PLAYTIME_SECONDS = 300;
+/** A buff reward for every N qualified friends */
+export const REFERRAL_MILESTONE = 3;
+/** Mid-priced buffs (per the owner: х5 luck, 10 min speed, ×2 money 10 min) */
+const REF_BUFF_CHOICES: ShopItemId[] = ['luck_x5', 'speed_10', 'money_10'];
+/** Activity gaps longer than this count as this much — a player returning
+ *  after hours must not be credited the whole absence */
+const PLAY_GAP_CAP_MS = 90_000;
+
+function dm(tgId: number, text: string): void {
+  const bot = getBot();
+  if (!bot) return;
+  void bot.api.sendMessage(tgId, text, { parse_mode: 'HTML', link_preview_options: { is_disabled: true } }).catch(
+    () => {},
+  );
+}
+
+/** Bind a freshly created account to its inviter. Refuses self-invites,
+ *  unknown inviters and already-bound accounts */
+export function bindReferral(userId: number, referrerId: number): boolean {
+  if (userId === referrerId) return false;
+  const referrer = db.prepare('SELECT id FROM users WHERE id = ?').get(referrerId) as { id: number } | undefined;
+  if (!referrer) return false;
+  const already =
+    (db.prepare('SELECT 1 FROM referrals WHERE user_id = ?').get(userId) as unknown | undefined) !== undefined;
+  if (already) return false;
+  const tx = db.transaction(() => {
+    db.prepare('INSERT INTO referrals (user_id, referrer_id, bound_at) VALUES (?, ?, ?)').run(
+      userId,
+      referrerId,
+      Date.now(),
+    );
+    db.prepare('UPDATE users SET referrer_id = ? WHERE id = ? AND referrer_id IS NULL').run(referrerId, userId);
+  });
+  tx();
+  return true;
+}
+
+const lastPlay = new Map<number, number>();
+
+/** Activity gaps shorter than this are not written yet — an actively playing
+ *  client makes frequent requests, crediting happens in ~30 s buckets */
+const PLAY_WRITE_GAP_MS = 30_000;
+
+/** Called from the auth flow (authenticated API activity): accumulate active
+ *  playtime and fire referral rewards when thresholds are crossed */
+export function accumulatePlaytime(userId: number, now: number = Date.now()): void {
+  const prev = lastPlay.get(userId);
+  lastPlay.set(userId, now);
+  if (prev === undefined) return;
+  const deltaMs = now - prev;
+  if (deltaMs < PLAY_WRITE_GAP_MS) return;
+  const creditedMs = Math.min(PLAY_GAP_CAP_MS, deltaMs);
+  db.prepare('UPDATE users SET play_seconds = play_seconds + ? WHERE id = ?').run(
+    Math.round(creditedMs / 1000),
+    userId,
+  );
+  checkReferral(userId);
+}
+
+/** Pay the inviter when this player's playtime first crosses the goal line */
+function checkReferral(userId: number): void {
+  const row = db
+    .prepare('SELECT referrer_id, qualified_at FROM referrals WHERE user_id = ?')
+    .get(userId) as { referrer_id: number; qualified_at: number | null } | undefined;
+  if (!row || row.qualified_at !== null) return;
+  const play = (db.prepare('SELECT play_seconds FROM users WHERE id = ?').get(userId) as { play_seconds: number })
+    .play_seconds;
+  if (play < REFERRAL_PLAYTIME_SECONDS) return;
+
+  const friend = db.prepare('SELECT tg_id, username FROM users WHERE id = ?').get(userId) as {
+    tg_id: number;
+    username: string | null;
+  };
+  const inviter = db.prepare('SELECT tg_id FROM users WHERE id = ?').get(row.referrer_id) as
+    | { tg_id: number }
+    | undefined;
+  if (!inviter) return;
+
+  const tx = db.transaction(() => {
+    db.prepare('UPDATE referrals SET qualified_at = ? WHERE user_id = ? AND qualified_at IS NULL').run(
+      Date.now(),
+      userId,
+    );
+    db.prepare('UPDATE users SET balance = balance + ? WHERE id = ?').run(REFERRAL_MONEY_REWARD, row.referrer_id);
+  });
+  tx();
+  const name = friend.username ? `@${friend.username}` : 'Твой друг';
+  dm(
+    inviter.tg_id,
+    `🤝 <b>${name}</b> поиграл 5 минут — тебе начислено <b>${REFERRAL_MONEY_REWARD.toLocaleString('ru-RU')} ₽</b>!`,
+  );
+
+  // buff milestone: every REFERRAL_MILESTONE qualified friends → one random buff
+  const qualified = (
+    db.prepare('SELECT COUNT(*) AS c FROM referrals WHERE referrer_id = ? AND qualified_at IS NOT NULL').get(
+      row.referrer_id,
+    ) as { c: number }
+  ).c;
+  const milestones = Math.floor(qualified / REFERRAL_MILESTONE);
+  const me = db.prepare('SELECT ref_buff_paid FROM users WHERE id = ?').get(row.referrer_id) as {
+    ref_buff_paid: number;
+  };
+  let paid = me.ref_buff_paid;
+  while (paid < milestones) {
+    const pick = REF_BUFF_CHOICES[Math.floor(Math.random() * REF_BUFF_CHOICES.length)]!;
+    grantItem(row.referrer_id, pick);
+    paid++;
+    if (inviter.tg_id) {
+      dm(inviter.tg_id, `🎁 Друзья принесли награду: <b>${SHOP_ITEMS[pick].name}</b> ждёт в инвентаре!`);
+    }
+  }
+  if (paid !== me.ref_buff_paid) {
+    db.prepare('UPDATE users SET ref_buff_paid = ? WHERE id = ?').run(paid, row.referrer_id);
+  }
+}
+
+export interface ReferralInfo {
+  invited: number;
+  qualified: number;
+  buffMilestonesPaid: number;
+  /** Progress toward the next buff milestone (done = target → it just closed) */
+  nextMilestone: { done: number; target: number };
+}
+
+export function referralInfo(userId: number): ReferralInfo {
+  const invited = (
+    db.prepare('SELECT COUNT(*) AS c FROM referrals WHERE referrer_id = ?').get(userId) as { c: number }
+  ).c;
+  const qualified = (
+    db
+      .prepare('SELECT COUNT(*) AS c FROM referrals WHERE referrer_id = ? AND qualified_at IS NOT NULL')
+      .get(userId) as { c: number }
+  ).c;
+  const { ref_buff_paid: paid } = db.prepare('SELECT ref_buff_paid FROM users WHERE id = ?').get(userId) as {
+    ref_buff_paid: number;
+  };
+  const done = qualified === 0 ? 0 : qualified % REFERRAL_MILESTONE === 0 ? REFERRAL_MILESTONE : qualified % REFERRAL_MILESTONE;
+  return {
+    invited,
+    qualified,
+    buffMilestonesPaid: paid,
+    nextMilestone: { done, target: REFERRAL_MILESTONE },
+  };
+}

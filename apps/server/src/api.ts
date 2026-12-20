@@ -69,6 +69,8 @@ import { buyListing, cancelListing, getPlayerProfile, getMarket, listPlate } fro
 import { getBot, broadcastMedia, broadcastText } from './notify.js';
 import { adminStats, createPromo, createTemplate, deletePromo, deleteTemplate, listPromos, listTemplates, redeemPromo } from './promo.js';
 import { touchLastSeen } from './presence.js';
+import { accumulatePlaytime, referralInfo, REFERRAL_MILESTONE, REFERRAL_MONEY_REWARD, REFERRAL_PLAYTIME_SECONDS } from './referrals.js';
+import { botInfo } from './bot.js';
 import { getSchedule, setSchedule } from './scheduler.js';
 import { checkSocialTask, getTaskStates } from './tasks.js';
 import {
@@ -108,7 +110,7 @@ function getUserFromRequest(request: { headers: Record<string, string | string[]
 
 export function registerApi(app: FastifyInstance): void {
   app.post('/api/auth', async (request, reply) => {
-    const body = request.body as { initData?: string } | null;
+    const body = request.body as { initData?: string; startParam?: string } | null;
     const initData = body?.initData ?? '';
 
     let tgUser = validateInitData(initData);
@@ -118,7 +120,7 @@ export function registerApi(app: FastifyInstance): void {
     if (!tgUser) {
       return reply.code(401).send({ error: 'Невалидная авторизация' });
     }
-    const user = getOrCreateUser(tgUser.id, tgUser.username ?? null, tgUser.photo_url ?? null);
+    const user = getOrCreateUser(tgUser.id, tgUser.username ?? null, tgUser.photo_url ?? null, body?.startParam ?? null);
     return { token: signSession(user.id), userId: user.id };
   });
 
@@ -139,7 +141,22 @@ export function registerApi(app: FastifyInstance): void {
     } else {
       (request as unknown as { user: UserRow }).user = user;
       touchLastSeen(user.id);
+      accumulatePlaytime(user.id);
     }
+  });
+
+  // ---------- Referral system ----------
+
+  app.get('/api/referral', async (request) => {
+    const user = (request as unknown as { user: UserRow }).user;
+    const username = botInfo.username;
+    return {
+      link: username ? `https://t.me/${username}?startapp=ref_${user.tg_id}` : null,
+      ...referralInfo(user.id),
+      moneyReward: REFERRAL_MONEY_REWARD,
+      playtimeSeconds: REFERRAL_PLAYTIME_SECONDS,
+      milestone: REFERRAL_MILESTONE,
+    };
   });
 
   app.get('/api/state', async (request) => {

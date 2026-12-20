@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { db, type UserRow } from './db/index.js';
 import { START_BALANCE } from '@burnomer/shared';
 import { config } from './config.js';
+import { bindReferral } from './referrals.js';
 
 export interface TelegramUser {
   id: number;
@@ -84,7 +85,14 @@ export function verifySession(token: string): number | null {
   return Number.isFinite(id) ? id : null;
 }
 
-export function getOrCreateUser(tgId: number, username: string | null, photoUrl: string | null = null): UserRow {
+export function getOrCreateUser(
+  tgId: number,
+  username: string | null,
+  photoUrl: string | null = null,
+  /** Deep-link payload (t.me/bot?startapp=ref_...): binds the referral once,
+   *  at account creation only */
+  startParam: string | null = null,
+): UserRow {
   const existing = db.prepare('SELECT * FROM users WHERE tg_id = ?').get(tgId) as UserRow | undefined;
   if (existing) {
     const dirty =
@@ -104,5 +112,15 @@ export function getOrCreateUser(tgId: number, username: string | null, photoUrl:
   const info = db
     .prepare('INSERT INTO users (tg_id, username, photo_url, balance, last_collect_at, created_at) VALUES (?, ?, ?, ?, ?, ?)')
     .run(tgId, username, photoUrl, START_BALANCE, now, now);
-  return db.prepare('SELECT * FROM users WHERE id = ?').get(info.lastInsertRowid) as UserRow;
+  const user = db.prepare('SELECT * FROM users WHERE id = ?').get(info.lastInsertRowid) as UserRow;
+
+  // Referral binding: brand-new accounts only, referrer resolved by Telegram id
+  if (startParam?.startsWith('ref_')) {
+    const refTgId = Number(startParam.slice(4));
+    if (Number.isFinite(refTgId) && refTgId > 0) {
+      const referrer = db.prepare('SELECT id FROM users WHERE tg_id = ?').get(refTgId) as { id: number } | undefined;
+      if (referrer && referrer.id !== user.id) bindReferral(user.id, referrer.id);
+    }
+  }
+  return user;
 }

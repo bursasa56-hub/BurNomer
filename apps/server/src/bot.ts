@@ -17,11 +17,42 @@ function appKeyboardBody() {
     : {};
 }
 
+/** The bot's own @username (from getMe) — used to build referral deep links */
+export const botInfo: { username: string | null } = { username: null };
+
 export function createBot(): Bot | null {
   if (!config.botToken) return null;
   const bot = new Bot(config.botToken);
 
   bot.command('start', async (ctx) => {
+    const payload = (ctx.match ?? '').toString().trim();
+    // Referral deep link (/start ref_<tgId>): greet the invited friend and hand
+    // out the startapp link — opening it passes the payload into the mini app
+    if (payload.startsWith('ref_')) {
+      const joinUrl = botInfo.username ? `https://t.me/${botInfo.username}?startapp=${payload}` : null;
+      const keyboard = joinUrl
+        ? {
+            reply_markup: {
+              inline_keyboard: [
+                [{ text: '🎰 Играть по приглашению', url: joinUrl }],
+                ...(config.webappUrl.startsWith('https://')
+                  ? [[{ text: 'Открыть BurNomer', web_app: { url: config.webappUrl } }]]
+                  : []),
+              ],
+            },
+          }
+        : appKeyboardBody();
+      await ctx.reply(
+        [
+          '🎉 Тебя пригласили в BurNomer — игру про автомобильные номера!',
+          '',
+          'Жми «Играть по приглашению»: создашь аккаунт, привязанный к пригласившему,',
+          'и он получит награду, когда ты поиграешь 5 минут.',
+        ].join('\n'),
+        keyboard,
+      );
+      return;
+    }
     const canWebApp = config.webappUrl.startsWith('https://');
     const keyboard = canWebApp
       ? { reply_markup: new InlineKeyboard().webApp('Открыть BurNomer', config.webappUrl) }
@@ -195,6 +226,7 @@ export async function startBot(bot: Bot): Promise<'webhook' | 'polling'> {
   }
   if (config.webhookUrl) {
     await bot.init();
+    botInfo.username = bot.botInfo.username ?? null;
     await bot.api.setWebhook(`${config.webhookUrl}/bot/${config.webhookSecret}`, {
       drop_pending_updates: false,
     });
@@ -203,7 +235,10 @@ export async function startBot(bot: Bot): Promise<'webhook' | 'polling'> {
   // Long polling (development)
   void bot.start({
     drop_pending_updates: true,
-    onStart: () => console.log('[bot] long polling started'),
+    onStart: () => {
+      botInfo.username = bot.botInfo.username ?? null;
+      console.log('[bot] long polling started');
+    },
   });
   return 'polling';
 }
