@@ -14,6 +14,7 @@ let inviter = 0;
 let friend = 0;
 let friend2 = 0;
 let friend3 = 0;
+let friend4 = 0;
 
 before(() => {
   const insUser = db.prepare(
@@ -23,6 +24,7 @@ before(() => {
   friend = Number(insUser.run(901, 'friend1', 1000, now, now).lastInsertRowid);
   friend2 = Number(insUser.run(902, 'friend2', 1000, now, now).lastInsertRowid);
   friend3 = Number(insUser.run(903, 'friend3', 1000, now, now).lastInsertRowid);
+  friend4 = Number(insUser.run(904, 'friend4', 1000, now, now).lastInsertRowid);
 });
 
 test('bindReferral links a fresh account to the inviter', () => {
@@ -48,18 +50,12 @@ test('binding sends the inviter a «friend joined» notification', async () => {
       },
     } as never);
     // a fresh friend joins through the link
-    const friendNew = Number(
-      db
-        .prepare('INSERT INTO users (tg_id, username, balance, last_collect_at, created_at) VALUES (?, ?, ?, ?, ?)')
-        .run(904, 'friend4', 1000, now, now).lastInsertRowid,
-    );
     const inviterTg = (db.prepare('SELECT tg_id FROM users WHERE id = ?').get(inviter) as { tg_id: number }).tg_id;
-    assert.equal(bindReferral(friendNew, inviter), true);
+    assert.equal(bindReferral(friend4, inviter), true);
     const msg = sent.find((m) => m.chat === inviterTg);
     assert.ok(msg, 'the inviter must be notified');
     assert.ok(msg.text.includes('перешёл'), 'the message says a friend joined');
-    assert.ok(msg.text.includes('@friend4'), 'the message names the friend');
-    assert.ok(msg.text.includes('5 минут'), 'the message explains the 5-minute goal');
+    assert.ok(msg.text.includes('@friend4'), 'the message names the friend');    assert.ok(msg.text.includes('5 минут'), 'the message explains the 5-minute goal');
   } finally {
     setNotifyBot(null);
   }
@@ -107,7 +103,7 @@ test('crossing the 5-minute line qualifies the friend once and pays the inviter'
   );
 });
 
-test('the buff lands in the inventory exactly on every 3rd qualified friend', () => {
+test('a buff lands in the inventory on every 2nd qualified friend, luck_x5 rarely', () => {
   const inviterItems = () =>
     (db.prepare('SELECT item_id, qty FROM items WHERE user_id = ?').all(inviter) as Array<{ item_id: string; qty: number }>);
   assert.equal(inviterItems().length, 0, 'no buff before the milestone');
@@ -116,28 +112,44 @@ test('the buff lands in the inventory exactly on every 3rd qualified friend', ()
   assert.equal(bindReferral(friend2, inviter), true);
   assert.equal(bindReferral(friend3, inviter), true);
 
-  // friend2 qualifies → 2 qualified total, still below the milestone
+  // friend2 qualifies → 2 qualified → the milestone fires for the first time
   for (let i = 0; i < 12; i++) accumulatePlaytime(friend2, now + i * 30_000);
-  assert.equal(inviterItems().length, 0);
-
-  // friend3 qualifies → 3 qualified → exactly one random buff item granted
-  for (let i = 0; i < 12; i++) accumulatePlaytime(friend3, now + i * 30_000);
-  const items = inviterItems();
-  assert.equal(items.length, 1);
-  assert.equal(items[0]!.qty, 1);
-  assert.ok(['luck_x5', 'speed_10', 'money_10'].includes(items[0]!.item_id), `got ${items[0]!.item_id}`);
+  assert.equal(inviterItems().length, 1);
   assert.equal((db.prepare('SELECT ref_buff_paid FROM users WHERE id = ?').get(inviter) as { ref_buff_paid: number }).ref_buff_paid, 1);
+
+  // friend3 qualifies → 3 qualified = still one paid milestone (next one at 4)
+  for (let i = 0; i < 12; i++) accumulatePlaytime(friend3, now + i * 30_000);
+  assert.equal(inviterItems().length, 1);
+
+  // friend4 qualifies → 4 qualified → the second milestone pays out
+  for (let i = 0; i < 12; i++) accumulatePlaytime(friend4, now + i * 30_000);
+  const items = inviterItems();
+  assert.equal(items.length, 2);
+  for (const item of items) {
+    assert.equal(item.qty, 1);
+    assert.ok(['luck_x5', 'speed_10', 'money_10'].includes(item.item_id), `got ${item.item_id}`);
+  }
+  assert.equal((db.prepare('SELECT ref_buff_paid FROM users WHERE id = ?').get(inviter) as { ref_buff_paid: number }).ref_buff_paid, 2);
   // grantItem sanity: the item is activatable from the inventory
   assert.ok(grantItem, 'grantItem used for the reward');
 });
 
+test('pickRefBuff: luck_x5 is the rare roll (~10%), speed and money are common', async () => {
+  const { pickRefBuff } = await import('./referrals.js');
+  // the luck potion owns the first weight slice of 1/10
+  assert.equal(pickRefBuff(() => 0.09), 'luck_x5');
+  assert.equal(pickRefBuff(() => 0.11), 'speed_10');
+  // money owns the last slice
+  assert.equal(pickRefBuff(() => 0.99), 'money_10');
+});
+
 test('referralInfo reports counts, progress and the paid milestones', () => {
   const info = referralInfo(inviter);
-  // 3 qualified friends + the freshly joined friend4 (no 5-minute credit yet)
+  // 4 qualified friends, 2 paid buff milestones (every 2nd friend)
   assert.equal(info.invited, 4);
-  assert.equal(info.qualified, 3);
-  assert.equal(info.buffMilestonesPaid, 1);
-  assert.deepEqual(info.nextMilestone, { done: 3, target: 3 });
+  assert.equal(info.qualified, 4);
+  assert.equal(info.buffMilestonesPaid, 2);
+  assert.deepEqual(info.nextMilestone, { done: 2, target: 2 });
   const stranger = referralInfo(friend);
   assert.equal(stranger.invited, 0);
   assert.equal(stranger.qualified, 0);

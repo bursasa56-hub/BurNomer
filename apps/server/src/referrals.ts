@@ -10,9 +10,25 @@ import { SHOP_ITEMS, type ShopItemId } from '@burnomer/shared';
 export const REFERRAL_MONEY_REWARD = 50_000;
 export const REFERRAL_PLAYTIME_SECONDS = 300;
 /** A buff reward for every N qualified friends */
-export const REFERRAL_MILESTONE = 3;
-/** Mid-priced buffs (per the owner: х5 luck, 10 min speed, ×2 money 10 min) */
-const REF_BUFF_CHOICES: ShopItemId[] = ['luck_x5', 'speed_10', 'money_10'];
+export const REFERRAL_MILESTONE = 2;
+/** Mid-priced buffs with weights: the ×5 luck potion is strong, so it drops
+ *  rarely (~10%); speed and money are the everyday rolls */
+const REF_BUFF_POOL: Array<{ id: ShopItemId; weight: number }> = [
+  { id: 'luck_x5', weight: 1 },
+  { id: 'speed_10', weight: 5 },
+  { id: 'money_10', weight: 4 },
+];
+
+/** Weighted random pick from the referral buff pool (~10% luck_x5 / 50% speed / 40% money) */
+export function pickRefBuff(rng: () => number = Math.random): ShopItemId {
+  const total = REF_BUFF_POOL.reduce((s, w) => s + w.weight, 0);
+  let roll = rng() * total;
+  for (const w of REF_BUFF_POOL) {
+    roll -= w.weight;
+    if (roll < 0) return w.id;
+  }
+  return REF_BUFF_POOL[REF_BUFF_POOL.length - 1]!.id;
+}
 /** Activity gaps longer than this count as this much — a player returning
  *  after hours must not be credited the whole absence */
 const PLAY_GAP_CAP_MS = 90_000;
@@ -143,7 +159,7 @@ function checkReferral(userId: number): void {
   };
   let paid = me.ref_buff_paid;
   while (paid < milestones) {
-    const pick = REF_BUFF_CHOICES[Math.floor(Math.random() * REF_BUFF_CHOICES.length)]!;
+    const pick = pickRefBuff();
     grantItem(row.referrer_id, pick);
     paid++;
     if (inviter.tg_id) {
