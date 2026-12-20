@@ -3943,6 +3943,7 @@ body.tutorial-lock .tabbar { z-index: 96 !important; }
 .promo-channel-hint { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 14px; text-align: center; font-size: 12.5px; font-weight: 600; color: var(--text-dim); line-height: 1.45; }
 
 /* Referral program screen */
+.ref-screen { display: flex; flex-direction: column; gap: 12px; }
 .ref-link-box { display: flex; align-items: center; margin-bottom: 10px; padding: 10px 12px; border-radius: var(--r-md); background: var(--surface-2); border: 1px solid var(--border); }
 .ref-link-value { flex: 1; min-width: 0; background: none; border: none; outline: none; color: var(--text); font-size: 12.5px; font-weight: 700; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 .ref-step { display: flex; align-items: flex-start; gap: 10px; padding: 7px 0; font-size: 13px; font-weight: 600; color: var(--text-dim); line-height: 1.45; }

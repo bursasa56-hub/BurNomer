@@ -35,6 +35,36 @@ test('bindReferral links a fresh account to the inviter', () => {
   assert.equal((db.prepare('SELECT referrer_id FROM users WHERE id = ?').get(friend) as { referrer_id: number }).referrer_id, inviter);
 });
 
+test('binding sends the inviter a «friend joined» notification', async () => {
+  const { setNotifyBot } = await import('./notify.js');
+  const sent: Array<{ chat: unknown; text: string }> = [];
+  try {
+    setNotifyBot({
+      api: {
+        sendMessage: async (chat: unknown, text: string) => {
+          sent.push({ chat, text });
+          return {};
+        },
+      },
+    } as never);
+    // a fresh friend joins through the link
+    const friendNew = Number(
+      db
+        .prepare('INSERT INTO users (tg_id, username, balance, last_collect_at, created_at) VALUES (?, ?, ?, ?, ?)')
+        .run(904, 'friend4', 1000, now, now).lastInsertRowid,
+    );
+    const inviterTg = (db.prepare('SELECT tg_id FROM users WHERE id = ?').get(inviter) as { tg_id: number }).tg_id;
+    assert.equal(bindReferral(friendNew, inviter), true);
+    const msg = sent.find((m) => m.chat === inviterTg);
+    assert.ok(msg, 'the inviter must be notified');
+    assert.ok(msg.text.includes('перешёл'), 'the message says a friend joined');
+    assert.ok(msg.text.includes('@friend4'), 'the message names the friend');
+    assert.ok(msg.text.includes('5 минут'), 'the message explains the 5-minute goal');
+  } finally {
+    setNotifyBot(null);
+  }
+});
+
 test('bindReferral refuses self-invites and rebinding', () => {
   assert.equal(bindReferral(inviter, inviter), false);
   // an already-bound account cannot switch inviters
@@ -103,7 +133,8 @@ test('the buff lands in the inventory exactly on every 3rd qualified friend', ()
 
 test('referralInfo reports counts, progress and the paid milestones', () => {
   const info = referralInfo(inviter);
-  assert.equal(info.invited, 3);
+  // 3 qualified friends + the freshly joined friend4 (no 5-minute credit yet)
+  assert.equal(info.invited, 4);
   assert.equal(info.qualified, 3);
   assert.equal(info.buffMilestonesPaid, 1);
   assert.deepEqual(info.nextMilestone, { done: 3, target: 3 });

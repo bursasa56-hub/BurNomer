@@ -25,6 +25,18 @@ function dm(tgId: number, text: string): void {
   );
 }
 
+function esc(s: string): string {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function qualifiedCountOf(referrerId: number): number {
+  return (
+    db
+      .prepare('SELECT COUNT(*) AS c FROM referrals WHERE referrer_id = ? AND qualified_at IS NOT NULL')
+      .get(referrerId) as { c: number }
+  ).c;
+}
+
 /** Bind a freshly created account to its inviter. Refuses self-invites,
  *  unknown inviters and already-bound accounts */
 export function bindReferral(userId: number, referrerId: number): boolean {
@@ -43,6 +55,20 @@ export function bindReferral(userId: number, referrerId: number): boolean {
     db.prepare('UPDATE users SET referrer_id = ? WHERE id = ? AND referrer_id IS NULL').run(referrerId, userId);
   });
   tx();
+
+  // tell the inviter right away: the friend has to play 5 minutes to pay out
+  const friend = db.prepare('SELECT username FROM users WHERE id = ?').get(userId) as { username: string | null };
+  const inviter = db.prepare('SELECT tg_id FROM users WHERE id = ?').get(referrerId) as { tg_id: number };
+  const name = friend.username ? `@${esc(friend.username)}` : 'Новый игрок';
+  dm(
+    inviter.tg_id,
+    [
+      `🔗 По твоей ссылке перешёл <b>${name}</b>!`,
+      '',
+      `Он должен поиграть <b>5 минут</b> — как только выполнит, тебе начислят <b>${REFERRAL_MONEY_REWARD.toLocaleString('ru-RU')} ₽</b>.`,
+      'Прогресс смотри в разделе «Реферальная система».',
+    ].join('\n'),
+  );
   return true;
 }
 
@@ -95,18 +121,22 @@ function checkReferral(userId: number): void {
     db.prepare('UPDATE users SET balance = balance + ? WHERE id = ?').run(REFERRAL_MONEY_REWARD, row.referrer_id);
   });
   tx();
-  const name = friend.username ? `@${friend.username}` : 'Твой друг';
+  const name = friend.username ? `@${esc(friend.username)}` : 'Твой друг';
+  const qualified = qualifiedCountOf(row.referrer_id);
+  const toNext =
+    REFERRAL_MILESTONE - (qualified % REFERRAL_MILESTONE) === REFERRAL_MILESTONE
+      ? REFERRAL_MILESTONE
+      : REFERRAL_MILESTONE - (qualified % REFERRAL_MILESTONE);
   dm(
     inviter.tg_id,
-    `🤝 <b>${name}</b> поиграл 5 минут — тебе начислено <b>${REFERRAL_MONEY_REWARD.toLocaleString('ru-RU')} ₽</b>!`,
+    [
+      `🤝 <b>${name}</b> поиграл 5 минут по твоей ссылке!`,
+      `На баланс начислено <b>${REFERRAL_MONEY_REWARD.toLocaleString('ru-RU')} ₽</b>.`,
+      `Друзей с зачётом: <b>${qualified}</b>. Ещё <b>${toNext}</b> — и случайный бафф твой.`,
+    ].join('\n'),
   );
 
   // buff milestone: every REFERRAL_MILESTONE qualified friends → one random buff
-  const qualified = (
-    db.prepare('SELECT COUNT(*) AS c FROM referrals WHERE referrer_id = ? AND qualified_at IS NOT NULL').get(
-      row.referrer_id,
-    ) as { c: number }
-  ).c;
   const milestones = Math.floor(qualified / REFERRAL_MILESTONE);
   const me = db.prepare('SELECT ref_buff_paid FROM users WHERE id = ?').get(row.referrer_id) as {
     ref_buff_paid: number;
@@ -117,7 +147,13 @@ function checkReferral(userId: number): void {
     grantItem(row.referrer_id, pick);
     paid++;
     if (inviter.tg_id) {
-      dm(inviter.tg_id, `🎁 Друзья принесли награду: <b>${SHOP_ITEMS[pick].name}</b> ждёт в инвентаре!`);
+      dm(
+        inviter.tg_id,
+        [
+          `🎉 <b>${REFERRAL_MILESTONE}</b> друзей выполнили 5 минут — награда за них твоя!`,
+          `Случайный бафф: <b>${SHOP_ITEMS[pick].name}</b> — уже ждёт в инвентаре.`,
+        ].join('\n'),
+      );
     }
   }
   if (paid !== me.ref_buff_paid) {

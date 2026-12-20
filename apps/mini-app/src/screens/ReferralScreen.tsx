@@ -46,7 +46,7 @@ export function ReferralScreen() {
   };
 
   return (
-    <div className="screen">
+    <div className="screen ref-screen">
       <div className="screen-title">РЕФЕРАЛЬНАЯ СИСТЕМА</div>
       <div className="screen-sub">Приглашай друзей и получай награды</div>
 
