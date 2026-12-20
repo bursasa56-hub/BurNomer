@@ -5,6 +5,7 @@ data/
 *.db-wal
 *.db-shm
 .env
+.env.test
 temp/
 *.log
 .deploy-secrets.md

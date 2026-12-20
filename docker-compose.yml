@@ -10,6 +10,23 @@ services:
     volumes:
       - ./data:/app/data
 
+  # Тестовый бот: тот же образ с другими ARG (ссылки на тестовый канал/чат
+  # в мини-аппе), свой .env.test и отдельная БД. Домен test.burnomer.tw1.su
+  app-test:
+    build:
+      context: .
+      args:
+        CHANNEL_USERNAME: testburnomernews
+        CHANNEL_CHAT_USERNAME: testburnomerchat
+    restart: unless-stopped
+    env_file: .env.test
+    environment:
+      - NODE_ENV=production
+    expose:
+      - '3000'
+    volumes:
+      - ./data:/app/data
+
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped

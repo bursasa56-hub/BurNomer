@@ -10,3 +10,14 @@ burnomer.tw1.su {
         reverse_proxy app:3000
     }
 }
+
+# Тестовый бот — тот же сервер, изолированный контейнер и БД
+test.burnomer.tw1.su {
+    handle /app/* {
+        reverse_proxy app-test:3000
+    }
+
+    handle {
+        reverse_proxy app-test:3000
+    }
+}
