@@ -4127,8 +4127,17 @@ body.tutorial-lock .tabbar { z-index: 96 !important; }
   padding-right: 30px;
 }
 
+/* no active pass → identical look, but no tap affordance */
+.profile-hero-tap.is-static {
+  cursor: default;
+}
+
 .profile-hero-tap:active {
   transform: scale(0.995);
+}
+
+.profile-hero-tap.is-static:active {
+  transform: none;
 }
 
 .profile-hero-arrow {

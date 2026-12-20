@@ -145,7 +145,7 @@ export function ProfileScreen({ section, setSection, adminSection, setAdminSecti
   return (
     <div className="screen profile-screen">
       <button
-        className={`card profile-hero ${canOpenPass ? 'profile-hero-tap' : ''}`}
+        className={`card profile-hero profile-hero-tap ${canOpenPass ? '' : 'is-static'}`}
         data-tut="profile-hero"
         onClick={() => {
           if (!canOpenPass) return;
