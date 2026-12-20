@@ -135,13 +135,23 @@ export function ProfileScreen({ section, setSection, adminSection, setAdminSecti
 
   const user = state.user;
   const xpInLevel = user.level >= MAX_PASS_LEVEL ? 1000 : user.passXp % 1000;
+  // The hero card opens the battle pass — only meaningful while a pass runs
+  // (in the raffle mode the pass section does not exist at all)
+  const canOpenPass = mode !== 'season' && state.passActive;
 
   const name = user.username ?? 'Игрок';
   const initial = (name[0] ?? 'И').toUpperCase();
 
   return (
     <div className="screen profile-screen">
-      <button className="card profile-hero profile-hero-tap" data-tut="profile-hero" onClick={() => setSection('pass')}>
+      <button
+        className={`card profile-hero ${canOpenPass ? 'profile-hero-tap' : ''}`}
+        data-tut="profile-hero"
+        onClick={() => {
+          if (!canOpenPass) return;
+          setSection('pass');
+        }}
+      >
         <div className="avatar avatar-lg">
           {initial}
           <img
@@ -166,9 +176,9 @@ export function ProfileScreen({ section, setSection, adminSection, setAdminSecti
           <span className="profile-balance-label">Баланс</span>
           <b>{formatMoney(user.balance)}</b>
         </div>
-        {state.passBadge && <span className="menu-badge">ПАСС</span>}
-        {state.passClaimable > 0 && <span className="menu-badge">{state.passClaimable}</span>}
-        <IconArrowRight size={16} className="menu-arrow profile-hero-arrow" />
+        {canOpenPass && state.passBadge && <span className="menu-badge">ПАСС</span>}
+        {canOpenPass && state.passClaimable > 0 && <span className="menu-badge">{state.passClaimable}</span>}
+        {canOpenPass && <IconArrowRight size={16} className="menu-arrow profile-hero-arrow" />}
       </button>
 
       <ProfileStats />
