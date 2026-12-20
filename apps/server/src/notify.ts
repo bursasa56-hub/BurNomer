@@ -198,7 +198,7 @@ async function sendSeasonAnimation(
   chat: number | string,
   text: string,
   keyboard: Record<string, unknown> | undefined,
-): Promise<'animation' | 'text'> {
+): Promise<{ kind: 'animation' | 'text'; messageId: number | null }> {
   if (!bot) throw new Error('Бот недоступен');
   const fallbackParams = {
     text,
@@ -209,14 +209,15 @@ async function sendSeasonAnimation(
   let fileId = seasonStartAnimFileId;
   let localPath = fileId ? null : seasonStartAnimationPath();
   if (!fileId && !localPath) {
-    await bot.api.sendMessage(chat, fallbackParams as never);
-    return 'text';
+    const msg = await bot.api.sendMessage(chat, fallbackParams as never);
+    return { kind: 'text', messageId: msg.message_id };
   }
   try {
+    let msg;
     if (fileId) {
-      await bot.api.sendAnimation(chat, fileId, { caption: text, parse_mode: 'HTML', ...keyboard } as never);
+      msg = await bot.api.sendAnimation(chat, fileId, { caption: text, parse_mode: 'HTML', ...keyboard } as never);
     } else {
-      const msg = await bot.api.sendAnimation(chat, new InputFile(localPath!), {
+      msg = await bot.api.sendAnimation(chat, new InputFile(localPath!), {
         caption: text,
         parse_mode: 'HTML',
         ...keyboard,
@@ -225,17 +226,22 @@ async function sendSeasonAnimation(
       if (fileId) seasonStartAnimFileId = fileId;
       else localPath = null; // Telegram stored it as something unreferenceable — stop re-uploading
     }
-    return 'animation';
+    return { kind: 'animation', messageId: msg.message_id };
   } catch {
     // chat not found / upload failed / caption rejected — text fallback
-    await bot.api.sendMessage(chat, fallbackParams as never);
-    return 'text';
+    const msg = await bot.api.sendMessage(chat, fallbackParams as never);
+    return { kind: 'text', messageId: msg.message_id };
   }
 }
 
 /** Season start to every player DM: the promo animation (looping MP4) with
- *  the announcement as caption */
-export async function broadcastSeasonStart(text: string, attachButton = true): Promise<{ sent: number; total: number }> {
+ *  the announcement as caption. onSent — optional collector of (chatId,
+ *  messageId) so the messages can be silently edited later */
+export async function broadcastSeasonStart(
+  text: string,
+  attachButton = true,
+  onSent?: (chatId: number, messageId: number) => void,
+): Promise<{ sent: number; total: number }> {
   if (!bot) throw new Error('Бот недоступен');
   const keyboard =
     attachButton && config.webappUrl.startsWith('https://')
@@ -249,7 +255,8 @@ export async function broadcastSeasonStart(text: string, attachButton = true): P
   let sent = 0;
   for (const chatId of chatIds) {
     try {
-      await sendSeasonAnimation(chatId, text, keyboard);
+      const { messageId } = await sendSeasonAnimation(chatId, text, keyboard);
+      if (onSent && messageId) onSent(chatId, messageId);
       sent++;
     } catch {
       // chat not found / blocked bot — skip
@@ -264,7 +271,11 @@ export async function broadcastSeasonStart(text: string, attachButton = true): P
  *  animation as in the bot DMs, with the announcement as caption (no link
  *  previews / no NFT cards attached) and a button. The finish is not posted
  *  to the channel. Best-effort: failure is logged, not thrown */
-export async function postToChannel(text: string, attachButton = true): Promise<boolean> {
+export async function postToChannel(
+  text: string,
+  attachButton = true,
+  onSent?: (messageId: number) => void,
+): Promise<boolean> {
   if (!bot) return false;
   // web_app buttons are NOT allowed in channels (BUTTON_TYPE_INVALID) —
   // a plain url: button with the mini app link is used instead
@@ -279,12 +290,39 @@ export async function postToChannel(text: string, attachButton = true): Promise<
     : undefined;
   try {
     const chat: string = `@${CHANNEL_USERNAME}`;
-    const kind = await sendSeasonAnimation(chat, text, keyboard);
+    const { kind, messageId } = await sendSeasonAnimation(chat, text, keyboard);
+    if (onSent && messageId) onSent(messageId);
     console.log(`[notify] channel post sent to @${CHANNEL_USERNAME} (${kind})`);
     return true;
   } catch (e) {
     console.error('[notify] channel post failed:', e instanceof Error ? e.message : e);
     return false;
+  }
+}
+
+/** Silently EDIT the caption of previously sent season-start posts (channel
+ *  + player DMs) — used when the admin rearranges the prizes mid-season.
+ *  No new messages, no notifications. Undeliverable entries are dropped */
+export async function editSeasonPosts(seasonId: number, caption: string): Promise<void> {
+  if (!bot) return;
+  const rows = db
+    .prepare('SELECT chat_ref, message_id FROM season_messages WHERE season_id = ?')
+    .all(seasonId) as Array<{ chat_ref: string; message_id: number }>;
+  for (const r of rows) {
+    const chatId = /^\d+$/.test(r.chat_ref) ? Number(r.chat_ref) : r.chat_ref;
+    try {
+      await bot.api.editMessageCaption(chatId, r.message_id, { caption, parse_mode: 'HTML' });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (msg.includes('not found') || msg.includes('to edit') || msg.includes('remain unchanged')) {
+        db.prepare('DELETE FROM season_messages WHERE season_id = ? AND chat_ref = ? AND message_id = ?').run(
+          seasonId,
+          r.chat_ref,
+          r.message_id,
+        );
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, 40));
   }
 }
 

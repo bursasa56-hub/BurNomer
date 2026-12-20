@@ -226,6 +226,15 @@ CREATE TABLE IF NOT EXISTS season_flags (
   created_at INTEGER NOT NULL
 );
 
+/* Ссылки на стартовые анонсы розыгрыша (канал + лички) — чтобы можно было
+   ТИХО отредактировать их (например, при смене призов) */
+CREATE TABLE IF NOT EXISTS season_messages (
+  season_id INTEGER NOT NULL REFERENCES seasons(id) ON DELETE CASCADE,
+  chat_ref TEXT NOT NULL,
+  message_id INTEGER NOT NULL,
+  PRIMARY KEY (season_id, chat_ref)
+);
+
 CREATE TABLE IF NOT EXISTS task_rewards (
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   task_id TEXT NOT NULL,

@@ -1,6 +1,7 @@
 /** Season mode: parallel economy with its own lifecycle, prizes and admin.
  *  Spec: docs/superpowers/specs/2026-12-13-season-mode-design.md */
 import {
+  CHANNEL_USERNAME,
   formatMoney,
   seasonTopCompare,
   type OwnerGiftInfo,
@@ -19,7 +20,7 @@ import {
 } from '@burnomer/shared';
 import { db, type SeasonGiftRow, type SeasonRow, type SeasonUserRow, type SeasonWinnerDBRow, type UserRow } from './db/index.js';
 import { getState, grantItem, type GameStore } from './game.js';
-import { broadcastSeasonStart, broadcastText, getBot, postToChannel } from './notify.js';
+import { broadcastSeasonStart, broadcastText, editSeasonPosts, getBot, postToChannel } from './notify.js';
 import { config } from './config.js';
 
 export const SEASON_START_BALANCE = 25_000;
@@ -255,6 +256,23 @@ function daysLeftText(endsAt: number): string {
   return `Итоги — ${until} МСК`;
 }
 
+/** Composer of the season-start announcement — reused verbatim when the
+ *  admin rearranges the prizes mid-season to silently EDIT the posts */
+function seasonStartText(info: SeasonInfo): string {
+  return [
+    '🎁 <b>Розыгрыш NFT — старт!</b>',
+    '',
+    `У всех участников — ${formatMoney(SEASON_START_BALANCE)} и чистый лист: рынка и ежедневных бонусов нет.`,
+    'Наращивай баланс — топ-3 заберут призы:',
+    '',
+    formatPrizes(info),
+    '',
+    `⏳ ${daysLeftText(info.endsAt)}`,
+    '',
+    CLICKER_WARNING,
+  ].join('\n');
+}
+
 export function startSeason(durationDays: number): { ok: true; season: SeasonRow } | { ok: false; error: string } {
   if (!SEASON_DURATION_OPTIONS.includes(durationDays)) {
     return { ok: false, error: `Длительность: ${SEASON_DURATION_OPTIONS.join('/')} дней` };
@@ -281,26 +299,68 @@ export function startSeason(durationDays: number): { ok: true; season: SeasonRow
   // channel. If the promo animation could not be delivered to anyone, a
   // plain text broadcast goes out instead
   void (async () => {
-    const startText = [
-      '🎁 <b>Розыгрыш NFT — старт!</b>',
-      '',
-      `У всех участников — ${formatMoney(SEASON_START_BALANCE)} и чистый лист: рынка и ежедневных бонусов нет.`,
-      'Наращивай баланс — топ-3 заберут призы:',
-      '',
-      formatPrizes(info),
-      '',
-      `⏳ ${daysLeftText(info.endsAt)}`,
-      '',
-      CLICKER_WARNING,
-    ].join('\n');
+    const startText = seasonStartText(info);
     // The channel post goes FIRST — it is a single fast message. The DM
     // fan-out (promo animation upload + per-chat delays) can take minutes;
     // a deploy/restart in the middle of it must not lose the channel post
-    await postToChannel(startText, true);
-    const res = await broadcastSeasonStart(startText, true);
+    await postToChannel(startText, true, (messageId) => {
+      db.prepare('INSERT INTO season_messages (season_id, chat_ref, message_id) VALUES (?, ?, ?)').run(
+        id,
+        `@${CHANNEL_USERNAME}`,
+        messageId,
+      );
+    });
+    const res = await broadcastSeasonStart(startText, true, (chatId, messageId) => {
+      db.prepare('INSERT INTO season_messages (season_id, chat_ref, message_id) VALUES (?, ?, ?)').run(
+        id,
+        String(chatId),
+        messageId,
+      );
+    });
     if (res.sent === 0) await broadcastText(startText, true, true);
   })().catch((e) => console.error('[season] start broadcast failed:', e instanceof Error ? e.message : e));
   return { ok: true, season };
+}
+
+/** Admin: move the active season's end date/time and announce why.
+ *  Returns the updated season row */
+export function setSeasonEndsAt(
+  endsAt: number,
+  reason: string,
+): { ok: true; season: SeasonRow } | { ok: false; error: string } {
+  const season = getActiveSeason();
+  if (!season) return { ok: false, error: 'Нет активного розыгрыша' };
+  const now = Date.now();
+  if (!Number.isFinite(endsAt) || endsAt <= now + 5 * 60_000) {
+    return { ok: false, error: 'Новая дата должна быть минимум через 5 минут от сейчас' };
+  }
+  endsAt = Math.round(endsAt);
+  // if the new date is beyond the 24h window, let the reminder fire again
+  const reminder = endsAt - now > 24 * 3_600_000 ? 0 : season.reminder_sent;
+  db.prepare('UPDATE seasons SET ends_at = ?, reminder_sent = ? WHERE id = ?').run(endsAt, reminder, season.id);
+  const updated = { ...season, ends_at: endsAt } as SeasonRow;
+
+  const fmt = new Date(endsAt).toLocaleString('ru-RU', {
+    timeZone: 'Europe/Moscow',
+    day: 'numeric',
+    month: 'long',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  const text = [
+    '⏳ <b>Розыгрыш переносится!</b>',
+    '',
+    `Итоги «${esc(season.name)}» состоятся: <b>${fmt} МСК</b>.`,
+    `Причина: ${esc(reason.trim())}`,
+    '',
+    'Баланс и номера сохраняются — успей докрутить!',
+    '',
+    CLICKER_WARNING,
+  ].join('\n');
+  void broadcastText(text, true, true).catch((e) =>
+    console.error('[season] postpone broadcast failed:', e instanceof Error ? e.message : e),
+  );
+  return { ok: true, season: updated };
 }
 
 type SeasonWinnerDBRowPlus = SeasonWinnerDBRow & { gift_name: string | null };
@@ -667,6 +727,12 @@ export function setSeasonPrizes(
   });
   try {
     tx();
+    // active season → prizes changed: SILENTLY edit the start announcements
+    // (channel post + player DMs) — no new messages, no notifications
+    const active = getActiveSeason();
+    if (active) {
+      void editSeasonPosts(active.id, seasonStartText(seasonInfoOf(active))).catch(() => {});
+    }
     return { ok: true };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : 'Не удалось назначить призы' };

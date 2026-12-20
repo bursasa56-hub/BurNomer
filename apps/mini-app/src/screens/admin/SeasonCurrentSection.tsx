@@ -24,6 +24,11 @@ export function SeasonCurrentSection({ setSection }: { setSection(s: AdminSectio
   /** 0 = idle, 1 = first confirmation shown, 2 = final confirmation shown */
   const [finishStep, setFinishStep] = useState(0);
   const [finishBusy, setFinishBusy] = useState(false);
+  /** Reschedule: datetime-local value + reason, 0 = closed */
+  const [moveStep, setMoveStep] = useState(0);
+  const [moveEndsAt, setMoveEndsAt] = useState('');
+  const [moveReason, setMoveReason] = useState('');
+  const [moveBusy, setMoveBusy] = useState(false);
 
   if (!admin) return <div className="empty-note">Загрузка…</div>;
 
@@ -39,6 +44,32 @@ export function SeasonCurrentSection({ setSection }: { setSection(s: AdminSectio
     if (ok) {
       haptic('success');
       // the mode switcher / admin badges follow the finished season
+      await refresh();
+    }
+  };
+
+  const toLocalInput = (ms: number): string => {
+    const d = new Date(ms);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+
+  const openMove = () => {
+    if (!s) return;
+    setMoveEndsAt(toLocalInput(s.endsAt));
+    setMoveReason('');
+    setMoveStep(1);
+  };
+
+  const move = async () => {
+    const ms = new Date(moveEndsAt).getTime();
+    if (!Number.isFinite(ms) || moveReason.trim().length < 3) return;
+    setMoveBusy(true);
+    const ok = await act(() => api.adminSeasonSetEndsAt(ms, moveReason.trim()));
+    setMoveBusy(false);
+    if (ok) {
+      haptic('success');
+      setMoveStep(0);
       await refresh();
     }
   };
@@ -63,14 +94,17 @@ export function SeasonCurrentSection({ setSection }: { setSection(s: AdminSectio
               <span>Старт</span>
               <b>{formatMsk(s.startsAt)}</b>
             </div>
-            <div className="detail-row">
-              <span>Итоги</span>
-              <b>{formatMsk(s.endsAt)}</b>
-            </div>
+          <div className="detail-row">
+            <span>Итоги</span>
+            <b>{formatMsk(s.endsAt)}</b>
           </div>
-          <button className="btn admin-reset-btn" onClick={() => setFinishStep(1)}>
-            ЗАВЕРШИТЬ СЕЙЧАС
-          </button>
+        </div>
+        <button className="btn" onClick={openMove}>
+          📅 ПЕРЕНЕСТИ ИТОГИ
+        </button>
+        <button className="btn admin-reset-btn" onClick={() => setFinishStep(1)}>
+          ЗАВЕРШИТЬ СЕЙЧАС
+        </button>
         </div>
       ) : (
         <div className="card">
@@ -93,6 +127,34 @@ export function SeasonCurrentSection({ setSection }: { setSection(s: AdminSectio
           {active ? 'ИЗМЕНИТЬ ПРИЗЫ' : 'ВЫБРАТЬ ПРИЗЫ'}
         </button>
       </div>
+
+      {moveStep === 1 && s && (
+        <AdminConfirmModal
+          title="ПЕРЕНЕСТИ ИТОГИ"
+          confirmLabel="ДАЛЕЕ"
+          onConfirm={() => setMoveStep(2)}
+          onCancel={() => setMoveStep(0)}
+          lines={[
+            <>Новая дата итогов: <b>{new Date(new Date(moveEndsAt).getTime()).toLocaleString('ru-RU')}</b></>,
+            <>Причина: <b>{moveReason.trim() || '—'}</b></>,
+            'Всем игрокам придёт объявление о переносе от бота.',
+          ]}
+        />
+      )}
+
+      {moveStep === 2 && (
+        <AdminConfirmModal
+          title="ФИНАЛЬНОЕ ПОДТВЕРЖДЕНИЕ"
+          confirmLabel="ПЕРЕНЕСТИ"
+          busy={moveBusy}
+          onConfirm={() => void move()}
+          onCancel={() => setMoveStep(0)}
+          lines={[
+            <b>Объявление уйдёт всем игрокам сразу.</b>,
+            'Таймер розыгрыша у всех обновится автоматически.',
+          ]}
+        />
+      )}
 
       {finishStep === 1 && s && (
         <AdminConfirmModal

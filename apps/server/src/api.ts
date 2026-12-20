@@ -62,6 +62,7 @@ import {
   seasonPublicInfo,
   seasonStore,
   setSeasonPrizes,
+  setSeasonEndsAt,
   startSeason,
 } from './season.js';
 import { checkSpinPattern } from './seasonAnticheat.js';
@@ -928,6 +929,17 @@ export function registerApi(app: FastifyInstance): void {
   app.post('/api/admin/season/prizes', async (request, reply) => {
     const body = request.body as { t1?: number | null; t2?: number | null; t3?: number | null } | null;
     const result = setSeasonPrizes(body?.t1 ?? null, body?.t2 ?? null, body?.t3 ?? null);
+    if (!result.ok) return reply.code(400).send({ error: result.error });
+    return adminSeasonState();
+  });
+
+  app.post('/api/admin/season/ends-at', async (request, reply) => {
+    const body = request.body as { endsAt?: number; reason?: string } | null;
+    const reason = (body?.reason ?? '').trim();
+    if (reason.length < 3 || reason.length > 500) {
+      return reply.code(400).send({ error: 'Причина переноса: от 3 до 500 символов' });
+    }
+    const result = setSeasonEndsAt(Number(body?.endsAt), reason);
     if (!result.ok) return reply.code(400).send({ error: result.error });
     return adminSeasonState();
   });
