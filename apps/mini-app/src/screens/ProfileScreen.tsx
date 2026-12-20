@@ -9,6 +9,7 @@ import { RewardsScreen } from './RewardsScreen';
 import { PassScreen } from './PassScreen';
 import { HistoryScreen } from './HistoryScreen';
 import { PromoScreen } from './PromoScreen';
+import { ReferralScreen } from './ReferralScreen';
 import { SupportScreen } from './SupportScreen';
 import { AdminScreen, type AdminSection } from './admin/AdminScreen';
 import { useInnerBack } from '../navigation';
@@ -25,7 +26,7 @@ import {
   IconTrophy,
 } from '../components/Icons';
 
-export type ProfileSection = 'overview' | 'pass' | 'rewards' | 'upgrades' | 'history' | 'top' | 'promo' | 'support' | 'admin';
+export type ProfileSection = 'overview' | 'pass' | 'rewards' | 'upgrades' | 'history' | 'top' | 'promo' | 'referral' | 'support' | 'admin';
 
 interface ProfileScreenProps {
   section: ProfileSection;
@@ -125,6 +126,7 @@ export function ProfileScreen({ section, setSection, adminSection, setAdminSecti
             <LeaderboardScreen onOpenPlayer={(id) => setViewPlayerId(id)} />
           ))}
         {section === 'promo' && mode !== 'season' && <PromoScreen />}
+        {section === 'referral' && mode !== 'season' && <ReferralScreen />}
         {section === 'support' && <SupportScreen />}
         {section === 'admin' && <AdminScreen section={adminSection} setSection={setAdminSection} />}
       </div>
@@ -228,6 +230,18 @@ export function ProfileScreen({ section, setSection, adminSection, setAdminSecti
             <span className="menu-text">
               <span className="menu-title">Активировать промокод</span>
               <span className="menu-sub">Введите код и получите награду</span>
+            </span>
+            <IconArrowRight size={16} className="menu-arrow" />
+          </button>
+        )}
+        {mode !== 'season' && (
+          <button className="menu-item" onClick={() => setSection('referral')}>
+            <span className="menu-icon menu-icon-green">
+              <IconGift size={18} />
+            </span>
+            <span className="menu-text">
+              <span className="menu-title">Реферальная система</span>
+              <span className="menu-sub">Приглашай друзей — получай 50 000 и баффы</span>
             </span>
             <IconArrowRight size={16} className="menu-arrow" />
           </button>

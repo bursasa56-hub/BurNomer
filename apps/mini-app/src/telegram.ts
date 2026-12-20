@@ -3,6 +3,8 @@ import { unlockSounds } from './sounds';
 
 export interface TelegramWebApp {
   initData: string;
+  /** Unsigned payload of the t.me/bot?startapp=... deep link (referrals) */
+  initDataUnsafe?: { start_param?: string };
   colorScheme: 'light' | 'dark';
   expand(): void;
   ready(): void;
@@ -36,6 +38,11 @@ export function getWebApp(): TelegramWebApp | null {
 
 export function getInitData(): string {
   return getWebApp()?.initData ?? '';
+}
+
+/** startapp payload of this launch (ref_<tgId> for referral links) */
+export function getStartParam(): string {
+  return getWebApp()?.initDataUnsafe?.start_param ?? '';
 }
 
 export function haptic(type: 'light' | 'medium' | 'heavy' | 'success' | 'error' = 'light'): void {

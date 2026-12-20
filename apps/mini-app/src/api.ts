@@ -1,4 +1,4 @@
-import { getInitData } from './telegram';
+import { getInitData, getStartParam } from './telegram';
 import type {
   ActiveBuff,
   AdminBroadcastResult,
@@ -106,11 +106,12 @@ export async function authenticate(): Promise<void> {
     }
   }
   const initData = getInitData() || 'dev';
+  const startParam = getStartParam();
   // Retry a few times in case the dev server is still starting
   let lastError: unknown = null;
   for (let attempt = 0; attempt < 5; attempt++) {
     try {
-      const res = await request<{ token: string }>('/api/auth', 'POST', { initData });
+      const res = await request<{ token: string }>('/api/auth', 'POST', { initData, startParam });
       token = res.token;
       sessionStorage.setItem(TOKEN_KEY, res.token);
       return;
@@ -159,6 +160,17 @@ export const api = {
   marketBuy: (listingId: number) =>
     request<{ ok: boolean; balance: number }>(`/api/market/${listingId}/buy`, 'POST'),
   playerProfile: (userId: number) => request<PublicPlayerProfile>(`/api/players/${userId}`),
+  referral: () =>
+    request<{
+      link: string | null;
+      invited: number;
+      qualified: number;
+      buffMilestonesPaid: number;
+      nextMilestone: { done: number; target: number };
+      moneyReward: number;
+      playtimeSeconds: number;
+      milestone: number;
+    }>('/api/referral'),
   redeemPromo: (code: string) =>
     request<PromoRedeemResult>('/api/promo/redeem', 'POST', { code }),
   adminStats: () => request<AdminStats>('/api/admin/stats'),

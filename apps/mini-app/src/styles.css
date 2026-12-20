@@ -3942,6 +3942,16 @@ body.tutorial-lock .tabbar { z-index: 96 !important; }
 /* Promo: the codes drop in the channel */
 .promo-channel-hint { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 14px; text-align: center; font-size: 12.5px; font-weight: 600; color: var(--text-dim); line-height: 1.45; }
 
+/* Referral program screen */
+.ref-link-box { display: flex; align-items: center; margin-bottom: 10px; padding: 10px 12px; border-radius: var(--r-md); background: var(--surface-2); border: 1px solid var(--border); }
+.ref-link-value { flex: 1; min-width: 0; background: none; border: none; outline: none; color: var(--text); font-size: 12.5px; font-weight: 700; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.ref-step { display: flex; align-items: flex-start; gap: 10px; padding: 7px 0; font-size: 13px; font-weight: 600; color: var(--text-dim); line-height: 1.45; }
+.ref-step b { color: var(--text); }
+.ref-step-num { flex: none; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 8px; background: rgba(122,255,122,.12); color: var(--green-bright); font-size: 12px; font-weight: 800; }
+.ref-progress { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.ref-progress-label { font-size: 12.5px; font-weight: 600; color: var(--text-dim); }
+.ref-progress-label b { color: var(--text); }
+
 /* Subscription tasks (under the daily rewards) */
 .tasks-card { display: flex; flex-direction: column; gap: 10px; }
 .task-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: var(--r-md); background: var(--surface-2); border: 1px solid var(--border); }
