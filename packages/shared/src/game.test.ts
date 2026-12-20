@@ -221,7 +221,7 @@ test('legendary and secret are pattern-based', () => {
   assert.ok(sevens > 0, 'expected at least one 777 plate in 30000 rolls');
 });
 
-test('blat series and identical-digits decodes', () => {
+test('decodes: only the three special series (ЕКХ / АМР / ВОР)', () => {
   // Known series decode with folk meaning + org
   const ekx = blatDecodeText('E777KX', '77');
   assert.ok(ekx?.includes('ЕКХ'), 'cyrillic series title');
@@ -233,20 +233,17 @@ test('blat series and identical-digits decodes', () => {
   const ekx77 = blatDecodeText('E777KX', '77');
   assert.ok(!ekx77?.includes('для московских кодов'));
 
-  // Three identical digits without a known series — per-letter decode
+  // NO decode for anything that is not one of the three series —
+  // including three identical digits without a series
   const a777bx = blatDecodeText('A777BX', '23');
-  assert.ok(a777bx?.includes('Авторитет'));
-  assert.ok(a777bx?.includes('Хочу'));
-  assert.ok(a777bx?.includes('777'));
-
-  // No decode for an ordinary plate
+  assert.equal(a777bx, null, '777 без серии — без расшифровки');
   assert.equal(blatDecodeText('T287KY', '77'), null);
   assert.equal(blatDecodeText('A123BX', '23'), null);
+  assert.equal(blatDecodeText('X555XX', '77'), null, 'Х555ХХ больше не серия');
 
-  // Show rule: three identical digits (unless all letters are the same) or a
-  // known series (АМР / ЕКХ / ВОР) on mythic+
-  assert.equal(showBlatDecode('A777BX', 'epic'), true, '777 без серии — построчная расшифровка');
-  assert.equal(showBlatDecode('A111AA', 'legendary'), false, 'А111АА не нуждается в построчной расшифровке');
+  // Show rule: a known series (АМР / ЕКХ / ВОР) on mythic+ only
+  assert.equal(showBlatDecode('A777BX', 'epic'), false, '777 без серии — нет расшифровки');
+  assert.equal(showBlatDecode('A111AA', 'legendary'), false, 'А111АА — не серия');
   assert.equal(showBlatDecode('E123KX', 'common'), false, 'серия без трёх одинаковых цифр — не показываем');
   assert.equal(showBlatDecode('E555KX', 'legendary'), true, 'серия + три одинаковые — легендарка с расшифровкой');
   assert.equal(showBlatDecode('X555XX', 'legendary'), false, 'ХХХ больше не серия — без расшифровки');
