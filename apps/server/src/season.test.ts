@@ -17,6 +17,7 @@ const {
   resetSeasonUser,
   seasonHistory,
   seasonTimeLeftText,
+  raffleDetailsText,
   setSeasonPrizes,
   startSeason,
 } = await import('./season.js');
@@ -311,6 +312,20 @@ test('after clearing the history the raffle numbering restarts from 1', () => {
     seasonHistory().map((h) => [h.id, h.name]),
     [[1, 'Розыгрыш 1']],
   );
+});
+
+test('raffleDetailsText composes the /start second post with prizes and timer', () => {
+  // «Розыгрыш 1» is running; its top prize is the gift bound by startSeason
+  const text = raffleDetailsText();
+  assert.ok(text, 'a running raffle must produce the post');
+  assert.ok(text.includes('Сейчас проходит розыгрыш NFT'));
+  assert.ok(text.includes('🥇'), 'tier lines are listed');
+  assert.ok(text.includes('Gift Reserved'), 'the prize name is in the post');
+  assert.ok(text.includes('⏳'), 'the timer line is there');
+  assert.ok(text.includes('Автокликеры'), 'the clicker warning is kept');
+  // no running raffle → no post at all
+  db.prepare("UPDATE seasons SET status = 'finished', finished_at = ? WHERE status = 'active'").run(now);
+  assert.equal(raffleDetailsText(), null);
 });
 
 test('setSeasonPrizes refuses while a raffle is active — prizes are locked', () => {

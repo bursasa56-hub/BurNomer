@@ -8,7 +8,8 @@ import { creditSeasonItem } from './season.js';
 import { verifyWheelToken } from './wheel.js';
 import { recordReferralStart } from './referrals.js';
 import { checkBotCaptcha, hasPendingBotCaptcha, issueBotCaptcha, pendingTaskText } from './botCaptcha.js';
-import { getActiveSeason, seasonTimeLeftText } from './season.js';
+import { getActiveSeason, raffleDetailsText, seasonTimeLeftText } from './season.js';
+import { sendSeasonBanner } from './notify.js';
 
 function appKeyboardBody() {
   return config.webappUrl.startsWith('https://')
@@ -114,6 +115,17 @@ export function createBot(): Bot | null {
     }
     lines.push(canWebApp ? 'Нажми «Открыть BurNomer» ниже и сделай первую крутку.' : 'Открытие мини-аппа внутри Telegram появится совсем скоро!');
     await ctx.reply(lines.join('\n'), keyboard);
+    // second post: the season banner with the full rundown (prizes, rules, timer)
+    if (season) {
+      const details = raffleDetailsText();
+      if (details) {
+        try {
+          await sendSeasonBanner(ctx.chat.id, details);
+        } catch (e) {
+          console.error('[bot] raffle post failed:', e instanceof Error ? e.message : e);
+        }
+      }
+    }
   });
 
   bot.command('help', async (ctx) => {

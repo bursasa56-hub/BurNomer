@@ -236,6 +236,12 @@ async function sendSeasonAnimation(
   }
 }
 
+/** The season banner (promo animation) with an HTML caption to ONE chat —
+ *  the /start second post. Same fallback as the season broadcast */
+export async function sendSeasonBanner(chatId: number, caption: string): Promise<void> {
+  await sendSeasonAnimation(chatId, caption, undefined);
+}
+
 /** Season start to every player DM: the promo animation (looping MP4) with
  *  the announcement as caption. onSent — optional collector of (chatId,
  *  messageId) so the messages can be silently edited later */

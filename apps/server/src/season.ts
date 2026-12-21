@@ -337,6 +337,27 @@ export function seasonTimeLeftText(endsAt: number, now: number = Date.now()): st
   return `${m} мин`;
 }
 
+/** Full raffle announcement for the bot /start second post: prizes, rules,
+ *  timer. Rendered as the banner caption (safe HTML). null = no active season */
+export function raffleDetailsText(now: number = Date.now()): string | null {
+  const season = getActiveSeason();
+  if (!season) return null;
+  const info = seasonInfoOf(season);
+  return [
+    '🎁 <b>Сейчас проходит розыгрыш NFT!</b>',
+    '',
+    'Разыгрываются призы за топ-3 по балансу:',
+    formatPrizes(info),
+    '',
+    `У всех участников — ${formatMoney(SEASON_START_BALANCE)} и чистый лист: рынка и ежедневных бонусов нет.`,
+    'Крути номера, наращивай баланс — топ-3 забирают призы (выдаю лично).',
+    '',
+    `⏳ ${daysLeftText(info.endsAt)} · осталось ${seasonTimeLeftText(info.endsAt, now)}`,
+    '',
+    CLICKER_WARNING,
+  ].join('\n');
+}
+
 export function seasonHistory(): SeasonHistoryEntry[] {
   const rows = db.prepare('SELECT * FROM seasons ORDER BY id DESC LIMIT 50').all() as SeasonRow[];
   const winners = db
