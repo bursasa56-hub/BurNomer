@@ -92,25 +92,15 @@ export function createBot(): Bot | null {
       ? { reply_markup: new InlineKeyboard().webApp('Открыть BurNomer', config.webappUrl) }
       : undefined;
     // active raffle → announce it right in the greeting (the name/number is
-    // admin-only info, players get the timer instead)
+    // admin-only info, players get the timer instead); the long welcome text
+    // is gone — the second post (banner) carries all the details
     const season = getActiveSeason();
-    const lines = [
-      'Добро пожаловать в BurNomer — игру про автомобильные номера.',
-      '',
-      'Генератор выдаёт случайные номера. Чем реже комбинация, тем выше её цена:',
-      'от обычных номеров до легендарных, которые встречаются раз на миллион.',
-      '',
-      'Что можно делать:',
-      '• Крутить номера и продавать их на рынке',
-      '• Ставить лучшие номера в слоты — они приносят пассивный доход',
-      '• Забирать ежедневные награды и прокачивать удачу, скорость и слоты',
-      '• Соревноваться с другими игроками в таблице лидеров',
-    ];
+    const lines: string[] = [];
     if (season) {
       lines.push(
-        '',
         `🎁 Сейчас проходит розыгрыш — до итогов осталось ${seasonTimeLeftText(season.ends_at)}.`,
         'Успей занять место в топе!',
+        '',
       );
     }
     lines.push(canWebApp ? 'Нажми «Открыть BurNomer» ниже и сделай первую крутку.' : 'Открытие мини-аппа внутри Telegram появится совсем скоро!');
