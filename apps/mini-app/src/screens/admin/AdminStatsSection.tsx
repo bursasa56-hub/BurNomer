@@ -58,10 +58,22 @@ export function AdminStatsSection() {
           <span className="stat-value">{stats ? formatMoney(stats.totalSold) : '—'}</span>
           <span className="stat-label">Всего продано на</span>
         </div>
+        <div className="card stat-card">
+          <span className="stat-value">{stats && stats.sessionsCount > 0 ? formatDuration(stats.avgSessionSeconds) : '—'}</span>
+          <span className="stat-label">Средняя сессия · в игре до выхода ({stats?.sessionsCount ?? 0} замеров)</span>
+        </div>
       </div>
       <button className="btn btn-keep admin-refresh-btn" onClick={() => void load()}>
         ОБНОВИТЬ
       </button>
     </div>
   );
+}
+
+function formatDuration(seconds: number): string {
+  const min = Math.max(1, Math.round(seconds / 60));
+  if (min < 60) return `${min} мин`;
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  return m > 0 ? `${h} ч ${m} мин` : `${h} ч`;
 }

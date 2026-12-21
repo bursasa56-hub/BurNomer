@@ -11,7 +11,7 @@ import {
 } from '@burnomer/shared';
 import { db, type BroadcastTemplateRow, type PromoRow, type UserRow } from './db/index.js';
 import { grantItem } from './game.js';
-import { countOnline } from './presence.js';
+import { avgSessionSeconds, countOnline, sessionsCount } from './presence.js';
 import { getActivePass, grantPremium } from './pass.js';
 
 /** No visually confusing chars (0/O, 1/I) in generated codes */
@@ -176,6 +176,8 @@ export function adminStats(): AdminStats {
     activeListings: count("SELECT COUNT(*) AS c FROM market_listings WHERE status = 'active'"),
     marketSales: count("SELECT COUNT(*) AS c FROM market_listings WHERE status = 'sold'"),
     totalSold: (db.prepare('SELECT COALESCE(SUM(total_sold), 0) AS c FROM users').get() as { c: number }).c,
+    avgSessionSeconds: avgSessionSeconds(),
+    sessionsCount: sessionsCount(),
   };
 }
 

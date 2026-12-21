@@ -158,6 +158,10 @@ export interface AdminStats {
   marketSales: number;
   /** Sum of all players' total_sold */
   totalSold: number;
+  /** Average length of finished play sessions, seconds (0 = no data yet) */
+  avgSessionSeconds: number;
+  /** How many finished sessions the average is based on */
+  sessionsCount: number;
 }
 
 export interface AdminPromoCreateInput {

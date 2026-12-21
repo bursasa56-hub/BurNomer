@@ -412,6 +412,19 @@ CREATE TABLE IF NOT EXISTS referral_starts (
   created_at INTEGER NOT NULL
 );
 `);
+
+/** Finished play sessions: continuous activity with gaps under 15 minutes.
+ *  Drives the admin «average time in game before exit» metric */
+db.exec(`
+CREATE TABLE IF NOT EXISTS user_sessions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  started_at INTEGER NOT NULL,
+  ended_at INTEGER NOT NULL,
+  duration_seconds INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_user_sessions_user ON user_sessions(user_id);
+`);
 // quest_progress.claimed_at — added manually (not via addColumnIfMissing) so
 // the backfill runs exactly once: rows completed by the OLD build had their
 // XP paid instantly on completion, so they must land as already claimed

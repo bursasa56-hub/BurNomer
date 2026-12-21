@@ -6,7 +6,9 @@ import type { UserRow } from './db/index.js';
 process.env.DB_PATH = ':memory:';
 
 const { db } = await import('./db/index.js');
-const { countOnline, touchLastSeen } = await import('./presence.js');
+const { avgSessionSeconds, countOnline, resetPresenceState, sessionsCount, touchLastSeen } = await import(
+  './presence.js'
+);
 const { adminStats } = await import('./promo.js');
 
 let tgId = 15000;
@@ -58,4 +60,41 @@ test('adminStats reports the online count', () => {
   const stats = adminStats();
   // players touched at `now` a moment ago are within the 30-second window
   assert.equal(stats.online, 2);
+});
+
+test('a long silence closes the session and adminStats averages it', () => {
+  resetPresenceState();
+  db.prepare('DELETE FROM user_sessions').run();
+  const user = newUser();
+  const t0 = now + 10 * 60_000;
+
+  // active for 5 minutes (touches every ~2 min), then silent for 20 minutes
+  touchLastSeen(user.id, t0);
+  touchLastSeen(user.id, t0 + 2 * 60_000);
+  touchLastSeen(user.id, t0 + 5 * 60_000);
+  // the 20-minute gap = the player exited at their last activity (t0 + 5 min)
+  touchLastSeen(user.id, t0 + 25 * 60_000);
+  // the new visit opens a fresh session — its closure comes later
+  assert.equal(sessionsCount(), 1);
+
+  const row = db.prepare('SELECT duration_seconds FROM user_sessions WHERE user_id = ?').get(user.id) as {
+    duration_seconds: number;
+  };
+  assert.equal(row.duration_seconds, 300, 'session = first activity → last activity');
+  assert.equal(avgSessionSeconds(), 300);
+
+  const stats = adminStats();
+  assert.equal(stats.sessionsCount, 1);
+  assert.equal(stats.avgSessionSeconds, 300);
+});
+
+test('sessions under a minute of tracked activity are not recorded', () => {
+  resetPresenceState();
+  db.prepare('DELETE FROM user_sessions').run();
+  const user = newUser();
+  const t0 = now + 60 * 60_000;
+  touchLastSeen(user.id, t0);
+  touchLastSeen(user.id, t0 + 30 * 60_000); // one touch, then gone — nothing measurable
+  assert.equal(sessionsCount(), 0);
+  assert.equal(avgSessionSeconds(), 0);
 });
