@@ -93,10 +93,6 @@ export function createBot(): Bot | null {
       : undefined;
     // The full welcome text stays in the first post; the raffle details live
     // in the second post (banner) — no duplication here
-    const canWebApp = config.webappUrl.startsWith('https://');
-    const keyboard = canWebApp
-      ? { reply_markup: new InlineKeyboard().webApp('Открыть BurNomer', config.webappUrl) }
-      : undefined;
     const lines = [
       'Добро пожаловать в BurNomer — игру про автомобильные номера.',
       '',
@@ -113,7 +109,7 @@ export function createBot(): Bot | null {
     ];
     await ctx.reply(lines.join('\n'), keyboard);
     // second post: the season banner with the full rundown (prizes, rules, timer)
-    if (season) {
+    if (getActiveSeason()) {
       const details = raffleDetailsText();
       if (details) {
         try {
