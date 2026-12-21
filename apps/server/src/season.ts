@@ -324,6 +324,19 @@ export function startSeason(durationDays: number): { ok: true; season: SeasonRow
 
 type SeasonWinnerDBRowPlus = SeasonWinnerDBRow & { gift_name: string | null };
 
+/** Human-readable time left until the raffle ends (for the /start greeting) */
+export function seasonTimeLeftText(endsAt: number, now: number = Date.now()): string {
+  const ms = endsAt - now;
+  if (ms <= 0) return 'итоги подводятся';
+  const min = Math.floor(ms / 60_000);
+  const d = Math.floor(min / 1440);
+  const h = Math.floor((min % 1440) / 60);
+  const m = min % 60;
+  if (d > 0) return `${d} дн ${h} ч`;
+  if (h > 0) return `${h} ч ${m} мин`;
+  return `${m} мин`;
+}
+
 export function seasonHistory(): SeasonHistoryEntry[] {
   const rows = db.prepare('SELECT * FROM seasons ORDER BY id DESC LIMIT 50').all() as SeasonRow[];
   const winners = db

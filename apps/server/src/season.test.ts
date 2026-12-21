@@ -16,12 +16,21 @@ const {
   nftAnchor,
   resetSeasonUser,
   seasonHistory,
+  seasonTimeLeftText,
   setSeasonPrizes,
   startSeason,
 } = await import('./season.js');
 
 const now = Date.now();
 const DAY = 86_400_000;
+const HOUR = 3_600_000;
+
+test('seasonTimeLeftText formats the remaining raffle time', () => {
+  assert.equal(seasonTimeLeftText(now + 3 * DAY + 2 * HOUR, now), '3 дн 2 ч');
+  assert.equal(seasonTimeLeftText(now + 5 * HOUR + 30 * 60_000, now), '5 ч 30 мин');
+  assert.equal(seasonTimeLeftText(now + 42 * 60_000, now), '42 мин');
+  assert.equal(seasonTimeLeftText(now - 5 * 60_000, now), 'итоги подводятся');
+});
 let userA = 0;
 let userB = 0;
 let finishedOne = 0;

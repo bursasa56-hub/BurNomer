@@ -8,6 +8,7 @@ import { creditSeasonItem } from './season.js';
 import { verifyWheelToken } from './wheel.js';
 import { recordReferralStart } from './referrals.js';
 import { checkBotCaptcha, hasPendingBotCaptcha, issueBotCaptcha, pendingTaskText } from './botCaptcha.js';
+import { getActiveSeason, seasonTimeLeftText } from './season.js';
 
 function appKeyboardBody() {
   return config.webappUrl.startsWith('https://')
@@ -89,25 +90,30 @@ export function createBot(): Bot | null {
     const keyboard = canWebApp
       ? { reply_markup: new InlineKeyboard().webApp('Открыть BurNomer', config.webappUrl) }
       : undefined;
-    await ctx.reply(
-      [
-        'Добро пожаловать в BurNomer — игру про автомобильные номера.',
+    // active raffle → announce it right in the greeting (the name/number is
+    // admin-only info, players get the timer instead)
+    const season = getActiveSeason();
+    const lines = [
+      'Добро пожаловать в BurNomer — игру про автомобильные номера.',
+      '',
+      'Генератор выдаёт случайные номера. Чем реже комбинация, тем выше её цена:',
+      'от обычных номеров до легендарных, которые встречаются раз на миллион.',
+      '',
+      'Что можно делать:',
+      '• Крутить номера и продавать их на рынке',
+      '• Ставить лучшие номера в слоты — они приносят пассивный доход',
+      '• Забирать ежедневные награды и прокачивать удачу, скорость и слоты',
+      '• Соревноваться с другими игроками в таблице лидеров',
+    ];
+    if (season) {
+      lines.push(
         '',
-        'Генератор выдаёт случайные номера. Чем реже комбинация, тем выше её цена:',
-        'от обычных номеров до легендарных, которые встречаются раз на миллион.',
-        '',
-        'Что можно делать:',
-        '• Крутить номера и продавать их на рынке',
-        '• Ставить лучшие номера в слоты — они приносят пассивный доход',
-        '• Забирать ежедневные награды и прокачивать удачу, скорость и слоты',
-        '• Соревноваться с другими игроками в таблице лидеров',
-        '',
-        canWebApp
-          ? 'Нажми «Открыть BurNomer» ниже и сделай первую крутку.'
-          : 'Открытие мини-аппа внутри Telegram появится совсем скоро!',
-      ].join('\n'),
-      keyboard,
-    );
+        `🎁 Сейчас проходит розыгрыш — до итогов осталось ${seasonTimeLeftText(season.ends_at)}.`,
+        'Успей занять место в топе!',
+      );
+    }
+    lines.push(canWebApp ? 'Нажми «Открыть BurNomer» ниже и сделай первую крутку.' : 'Открытие мини-аппа внутри Telegram появится совсем скоро!');
+    await ctx.reply(lines.join('\n'), keyboard);
   });
 
   bot.command('help', async (ctx) => {
